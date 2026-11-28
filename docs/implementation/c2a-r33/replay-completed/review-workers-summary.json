@@ -1,0 +1,26 @@
+{
+  "family": "review:workers",
+  "counts": {
+    "baseline_raw_wrong": 0,
+    "baseline_wrong": 0,
+    "worker_evaluations": 12,
+    "candidate_raw_wrong": 0,
+    "candidate_wrong": 0,
+    "cases": 6,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 0,
+    "multi_signer_changed": 0
+  },
+  "transitions": {
+    "n->n": 6
+  },
+  "eligible": [],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "review-workers-sources.json",
+  "synthetic_model_calls": 0
+}

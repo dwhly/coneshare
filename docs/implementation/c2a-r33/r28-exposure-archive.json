@@ -1,0 +1,163 @@
+{
+  "per_family": {
+    "docs/implementation/c2a-r28/final/attack-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1922,
+      "placed/placed": 958
+    },
+    "docs/implementation/c2a-r28/final/boundary-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1658,
+      "placed/placed": 742
+    },
+    "docs/implementation/c2a-r28/final/exact_q3a-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3020,
+      "placed/placed": 1516
+    },
+    "docs/implementation/c2a-r28/final/exact_q3b-cases.json.gz": {
+      "placed/placed": 924,
+      "needs_sender/ambiguous_identity": 1506
+    },
+    "docs/implementation/c2a-r28/final/exact_q3c-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 2808
+    },
+    "docs/implementation/c2a-r28/final/exhibits-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 346,
+      "placed/placed": 230
+    },
+    "docs/implementation/c2a-r28/final/extra-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1070,
+      "placed/placed": 610
+    },
+    "docs/implementation/c2a-r28/final/h1-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1386,
+      "placed/placed": 774
+    },
+    "docs/implementation/c2a-r28/final/h1_review-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1386,
+      "placed/placed": 774
+    },
+    "docs/implementation/c2a-r28/final/historical-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 13746,
+      "placed/placed": 3414,
+      "bare/no_identity": 13,
+      "needs_sender/identity_unreadable": 1,
+      "needs_sender/form_fields": 5,
+      "needs_sender/model_not_configured": 25
+    },
+    "docs/implementation/c2a-r28/final/layouts-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5504,
+      "placed/placed": 176
+    },
+    "docs/implementation/c2a-r28/final/new-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 420
+    },
+    "docs/implementation/c2a-r28/final/ordinary_ndas-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 88,
+      "placed/placed": 128
+    },
+    "docs/implementation/c2a-r28/final/q2-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3376,
+      "placed/placed": 1904
+    },
+    "docs/implementation/c2a-r28/final/q3a-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3020,
+      "placed/placed": 1516
+    },
+    "docs/implementation/c2a-r28/final/q3b-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1716,
+      "placed/placed": 1200
+    },
+    "docs/implementation/c2a-r28/final/q3b_aligned-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1539,
+      "placed/placed": 891
+    },
+    "docs/implementation/c2a-r28/final/review-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 11213,
+      "placed/placed": 1547
+    },
+    "docs/implementation/c2a-r28/final/stress-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 2623,
+      "placed/placed": 83
+    },
+    "docs/implementation/c2a-r28/final/three_party-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 24,
+      "placed/placed": 12
+    },
+    "docs/implementation/c2a-r28/final/veto-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 796,
+      "placed/placed": 464
+    },
+    "docs/implementation/c2a-r28/final/workers-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 72
+    },
+    "docs/implementation/c2a-r28/final/workers24-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5
+    },
+    "docs/implementation/c2a-r28/final/workers25-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 8
+    },
+    "docs/implementation/c2a-r28/final/workers26-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 10
+    },
+    "docs/implementation/c2a-r28/final/workers_h1_uncaptioned-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1
+    },
+    "docs/implementation/c2a-r28/final/wrapped-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5165,
+      "placed/placed": 115
+    }
+  },
+  "bare_rows": [
+    [
+      "Seven goldens",
+      "bare"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Pat Smith\"} / call 1"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Pat Lee\"} / call 1"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Ann Lee\"} / call 1"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Dan Lee\"} / call 1"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Lee\"} / call 1"
+    ],
+    [
+      "r2 unnamed_signer_never_takes_named_block",
+      "{\"fixture\": \"bare\", \"other_name\": \"Harbor\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"Email:\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"E-mail:\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"Address:\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"Phone:\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"Tel:\"} / call 1"
+    ],
+    [
+      "r8 contact_vocabulary_is_other_without_preceding_host",
+      "{\"caption\": \"Company:\"} / call 1"
+    ]
+  ]
+}

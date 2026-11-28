@@ -1,0 +1,361 @@
+Final D1 assertions executed in a disposable baseline 6c42f99b tree.
+Command: python run_tests.py dealroom_sign/tests/test_placement_d1.py dealroom_sign/tests/test_placement_d1_send.py --tb=line
+FFFFFFFFFFFFFFFFF.......................FFFFFFFFFFFFFFFFFF.FFFF..FFFF.FF [ 28%]
+..FF.FFFF..FFFF....FFFF....FFFF.FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 57%]
+FFFFFFFF...............FFFFFFFFFFF..FFFFFFFFFFFFFFFFFFFFFFF.FFFF..FFFF.F [ 85%]
+...FFFF.FF...FF..FFFF..FF..FFFFF.FFF                                     [100%]
+=================================== FAILURES ===================================
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/workflows.py:96: dealroom_sign.workflows.PlacementRequired: No attributable signature cues. Placement review comes next; nothing was sent.
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/workflows.py:96: dealroom_sign.workflows.PlacementRequired: No attributable signature cues. Placement review comes next; nothing was sent.
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/workflows.py:96: dealroom_sign.workflows.PlacementRequired: No attributable signature cues. Placement review comes next; nothing was sent.
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1_send.py:65: KeyError: 'analysis_version'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:60: AssertionError: {'analysis_version': 'c2a.29', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:96: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:96: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:96: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:96: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:96: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:101: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:101: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:101: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:101: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:106: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:106: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:106: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:106: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:111: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:111: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:116: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:116: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:121: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:121: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:121: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:121: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:126: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:126: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:126: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:126: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:131: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:131: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:131: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:131: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:138: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:138: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:138: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:138: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:151: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:166: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:166: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:166: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:224: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:272: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:272: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:277: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:277: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:282: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:282: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:282: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:282: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:289: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:297: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:297: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:297: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:297: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:304: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:304: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:322: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:328: AssertionError: assert 'bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:342: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:342: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:342: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:342: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:350: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:350: AssertionError: assert ('bare' == 'placed'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:366: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:391: AssertionError: assert 'bare' == 'placed'
+/usr/lib/python3.12/pkgutil.py:528: AttributeError: module 'dealroom_sign' has no attribute 'simple_placement'
+/tmp/d1-red-baseline-6hvxzwkw/backend/dealroom_sign/tests/test_placement_d1.py:403: ModuleNotFoundError: No module named 'dealroom_sign.simple_placement'
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_send.py::test_simple_result_persists_and_converts_once[certificate]
+FAILED dealroom_sign/tests/test_placement_d1_send.py::test_simple_result_persists_and_converts_once[vendor]
+FAILED dealroom_sign/tests/test_placement_d1_send.py::test_changed_simple_evidence_blocks_native_client
+FAILED dealroom_sign/tests/test_placement_d1_send.py::test_hold_exposes_analysis_version_without_proposal_extension
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[certificate]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[certificate-width-80]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[certificate-width-80.1]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[certificate-width-299.9]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[certificate-width-300]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[attestation]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[vendor-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[vendor-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[vendor-filled-date]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[closing-False-1-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[closing-False-1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[closing-True-1-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_positive_exact_native_boxes[closing-True-2-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[certificate]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[certificate-width-80]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[certificate-width-80.1]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[certificate-width-299.9]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[certificate-width-300]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[attestation]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[vendor-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[vendor-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[vendor-filled-date]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[closing-False-1-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[closing-False-1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[closing-True-1-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_second_signer_never_invokes_simple_parser[closing-True-2-False]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_subprocess_equals_in_process[certificate]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_subprocess_equals_in_process[vendor]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_subprocess_equals_in_process[letter]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_subprocess_equals_in_process[email]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_subprocess_equals_in_process[email-two-page]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_width_threshold[80-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_width_threshold[80.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_width_threshold[299.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_width_threshold[300-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_gap_threshold[32-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_gap_threshold[32.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_gap_threshold[89.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_gap_threshold[90-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_alignment_threshold[11.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_closing_alignment_threshold[12-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_body_gap[32-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_body_gap[32.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_baseline_threshold[356.4-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_baseline_threshold[356.5-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_baseline_threshold[755.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_lone_baseline_threshold[756-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_row_spacing[18-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_row_spacing[18.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_row_spacing[39.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_row_spacing[40-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_inline_label_gap[2-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_inline_label_gap[2.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_inline_label_gap[25.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_inline_label_gap[26-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_caption_gap[2-True] - A...
+FAILED dealroom_sign/tests/test_placement_d1.py::test_caption_gap[2.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_caption_gap[15.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_caption_gap[16-True] - ...
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-89.9-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-89.9-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-89.9-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90.1-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90.1-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[ACME HOLDINGS LLC-None-90.1-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-89.9-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-89.9-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-89.9-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90.1-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90.1-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Example Lantern LLC-Example Lantern LLC-90.1-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-89.9-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-89.9-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-89.9-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90.1-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90.1-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Morgan Fiction-None-90.1-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-89.9-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-89.9-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-89.9-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90.1-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90.1-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[Avery Example-None-90.1-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-89.9-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-89.9-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-89.9-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90.1-lone]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90.1-generic]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_common_identity_above_band[RECIPIENT:-None-90.1-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_identity_below_band[39.9]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_identity_below_band[40]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_identity_below_band[40.1]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_simple_timeout_returns_original_hold
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[cue]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[rule]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[line]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[index]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[geometry]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[nan]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[signer]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[digest]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[source]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_check_placement_rejects_changed_simple_evidence[schema]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[two-lines]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Received by]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Accepted by]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Authorized signature]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Witness]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Notary]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Countersignature]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[Approved by]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[cc: Morgan Fiction]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[bcc: Morgan Fiction]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[copy to: Morgan Fiction]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[wrong-name-above]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[other-company]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[unresolved-party]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[wrong-closing-name]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[second-closing]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[quoted-thread]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[table]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[mark-in-box]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[scan]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[filled-signature]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[contact]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_negative_family_with_second_signer[body-after]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_baseline_threshold[277.2-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_baseline_threshold[277.3-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_left_edge_alignment[11.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_generic_left_edge_alignment[12-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_page_margins[36-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_page_margins[36.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_page_margins[395.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_signature_page_margins[396-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_competing_blank_minimum[49.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_gap[12-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_gap[12.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_gap[59.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_gap[60-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_baseline[11.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_side_date_baseline[12-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_running_rows_and_page_numbers_are_ignored
+FAILED dealroom_sign/tests/test_placement_d1.py::test_ordinary_witness_prose_is_not_caption
+FAILED dealroom_sign/tests/test_placement_d1.py::test_label_bottom_alignment[-5-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_label_bottom_alignment[-4.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_label_bottom_alignment[4.9-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_label_bottom_alignment[5-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_companion_minimum_width[50-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_companion_minimum_width[50.1-True]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_real_worker_returns_geometry_only
+FAILED dealroom_sign/tests/test_placement_d1.py::test_invalid_simple_worker_response_keeps_hold[None]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_invalid_simple_worker_response_keeps_hold[value1]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_invalid_simple_worker_response_keeps_hold[value2]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_invalid_simple_worker_response_keeps_hold[value3]
+FAILED dealroom_sign/tests/test_placement_d1.py::test_other_table_is_not_a_signing_blank
+FAILED dealroom_sign/tests/test_placement_d1.py::test_disabled_simple_activation_preserves_hold_and_skips_worker
+FAILED dealroom_sign/tests/test_placement_d1.py::test_disabling_activation_retains_queued_validation_and_conversion
+176 failed, 76 passed in 21.41s

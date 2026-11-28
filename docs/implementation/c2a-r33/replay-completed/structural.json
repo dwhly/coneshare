@@ -1,0 +1,44 @@
+{
+  "baseline": "6c42f99b",
+  "candidate": "/root/worktrees/send-autoplace",
+  "hashes": {
+    "ast:extract": [
+      "7a183545d38c848d516d29ac2a04257efff3141aae88285c6ba0880694b032e6",
+      "7a183545d38c848d516d29ac2a04257efff3141aae88285c6ba0880694b032e6"
+    ],
+    "bytes:extract": [
+      "dc96a61453f5b67092f97cfdc7a98331ddf16b7d1d265d75a7841b26c9daedec",
+      "dc96a61453f5b67092f97cfdc7a98331ddf16b7d1d265d75a7841b26c9daedec"
+    ],
+    "ast:prepare_blocks": [
+      "240b94a87166ca67f4f291cadf0d406650c24caa26940b3688e728d6be9889fc",
+      "240b94a87166ca67f4f291cadf0d406650c24caa26940b3688e728d6be9889fc"
+    ],
+    "ast:score": [
+      "45c3c335ed599c649654fba653224ed4c57725b5c2b834088ac676f0da878950",
+      "45c3c335ed599c649654fba653224ed4c57725b5c2b834088ac676f0da878950"
+    ],
+    "ast:assignment": [
+      "fe29fc0a8ca239b7f321ee4ee9a821dd866cf2b2c9a9c277dc984cb680c8c94e",
+      "fe29fc0a8ca239b7f321ee4ee9a821dd866cf2b2c9a9c277dc984cb680c8c94e"
+    ],
+    "ast:validate_result": [
+      "da40c42e31d8c99f0efc1334241365d2f3b2bf53778185c6f4b1943fc11ab420",
+      "da40c42e31d8c99f0efc1334241365d2f3b2bf53778185c6f4b1943fc11ab420"
+    ],
+    "ast:to_native_fields": [
+      "29a9c1ad3bad6e0c61dc132c2c7d7021abc25704abb59cd971c9f5a5271f5e7b",
+      "29a9c1ad3bad6e0c61dc132c2c7d7021abc25704abb59cd971c9f5a5271f5e7b"
+    ],
+    "bytes:bounded_extract": [
+      "60fff6a912cf0223dfc81cf653f17badee17c33f2e8d1f35ded0f782c3682cfc",
+      "60fff6a912cf0223dfc81cf653f17badee17c33f2e8d1f35ded0f782c3682cfc"
+    ],
+    "bytes:placement_worker.py": [
+      "a7ad1d91980b3e858a7ac5b1fb6cb084e435670b494914013f3d964b8e020415",
+      "a7ad1d91980b3e858a7ac5b1fb6cb084e435670b494914013f3d964b8e020415"
+    ]
+  },
+  "fallback_calls": 1,
+  "legacy_tests_exact": true
+}

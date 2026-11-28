@@ -1,0 +1,219 @@
+{
+  "per_family": {
+    "attack-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1922,
+      "placed/placed": 958
+    },
+    "boundary-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1658,
+      "placed/placed": 742
+    },
+    "exact_q3a-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3020,
+      "placed/placed": 1516
+    },
+    "exact_q3b-cases.json.gz": {
+      "placed/placed": 924,
+      "needs_sender/ambiguous_identity": 1506
+    },
+    "exact_q3c-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 2808
+    },
+    "exhibits-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 346,
+      "placed/placed": 230
+    },
+    "extra-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1070,
+      "placed/placed": 610
+    },
+    "h1-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1386,
+      "placed/placed": 774
+    },
+    "h1_review-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1386,
+      "placed/placed": 774
+    },
+    "historical-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 13747,
+      "placed/placed": 3413,
+      "bare/no_identity": 13,
+      "needs_sender/identity_unreadable": 1,
+      "needs_sender/form_fields": 5,
+      "needs_sender/model_not_configured": 25
+    },
+    "layouts-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5504,
+      "placed/placed": 176
+    },
+    "new-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 420
+    },
+    "ordinary_ndas-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 88,
+      "placed/placed": 128
+    },
+    "q2-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3376,
+      "placed/placed": 1904
+    },
+    "q3a-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 3020,
+      "placed/placed": 1516
+    },
+    "q3b-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1716,
+      "placed/placed": 1200
+    },
+    "q3b_aligned-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1539,
+      "placed/placed": 891
+    },
+    "review-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 11213,
+      "placed/placed": 1547
+    },
+    "stress-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 2623,
+      "placed/placed": 83
+    },
+    "three_party-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 24,
+      "placed/placed": 12
+    },
+    "veto-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 796,
+      "placed/placed": 464
+    },
+    "workers-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 72
+    },
+    "workers24-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5
+    },
+    "workers25-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 8
+    },
+    "workers26-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 10
+    },
+    "workers_h1_uncaptioned-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 1
+    },
+    "wrapped-cases.json.gz": {
+      "needs_sender/ambiguous_identity": 5165,
+      "placed/placed": 115
+    }
+  },
+  "bare_rows": [
+    {
+      "family": "historical",
+      "group": "Seven goldens",
+      "case": "bare",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Pat Smith\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Pat Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Ann Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Dan Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Harbor\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Email:\"} / call 1",
+      "input_sha256": "440e9bdcc2865db067158da060fad705363fdd6bf6b4fa14d07bb2653c13edfa"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"E-mail:\"} / call 1",
+      "input_sha256": "f22e6cf650e78ec3ad5e181db11836f30d2f1df5eb709bfad1544c3a8b12aa52"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Address:\"} / call 1",
+      "input_sha256": "1a5b318194894ad7d3ea6398f0b7ddfc75e05fca2ad7e8cc3a8aba8db0a6d371"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Phone:\"} / call 1",
+      "input_sha256": "24effa7fea6a12efe6c02659d4e6676e45aa3971415de240575af7e99c612f7e"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Tel:\"} / call 1",
+      "input_sha256": "7e0e540f0e320bc7a89248072854c2b07e851d141445ac697e6cf6fcf93504cf"
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Company:\"} / call 1",
+      "input_sha256": "bb286d505d7dd313ba21c511885e9eea330159d7d5f7b78309df772ca5dc6d02"
+    }
+  ],
+  "archive_sha256": {
+    "c2a-r29/verified/attack-cases.json.gz": "4fba26168883656e6b7974480855a9d801ac6956294c1ed691f0864ceef17878",
+    "c2a-r29/verified/boundary-cases.json.gz": "89558f7953bc09724419f4a14230f977d6c074ce09293f898d641ce92750679b",
+    "c2a-r29/verified/exact_q3a-cases.json.gz": "e0a509dd060dcde3971e00ff9f15fef4d09511978436907dca6fa271dc15cb3a",
+    "c2a-r29/verified/exact_q3b-cases.json.gz": "136cabc69f619032035c04f91a0282d6c097221e4ab4326a139a678fe2e521ec",
+    "c2a-r29/verified/exact_q3c-cases.json.gz": "b48a3391f9d4de26423cbc4a1825b531b08bb3c6a5deaae8b7ba2f9bfeb3ee37",
+    "c2a-r29/verified/exhibits-cases.json.gz": "61878a569e32e1cc436890bfef04e1d269a6c65b743c75b52137eb0c47355dcb",
+    "c2a-r29/verified/extra-cases.json.gz": "3d1428c212418555cb5be78477e517b1487ed307a0926e9e8e921e564a133573",
+    "c2a-r29/verified/h1-cases.json.gz": "d45049bf020c7368e61120744448447f8845f72e0243f22094bcc423d4d8bd3e",
+    "c2a-r29/verified/h1_review-cases.json.gz": "46ffe57378b2ab99160af31246c6b287d77904f1d513687083294f95624481a7",
+    "c2a-r29/verified/historical-cases.json.gz": "2dbe2f004111c93c848c9a9df7b8f515c1da33af781be1b1b8344e673d25ddd0",
+    "c2a-r29/verified/layouts-cases.json.gz": "30b08a98114fd9e985794db14989050bead277881c6e7d156173412fcc05163a",
+    "c2a-r29/verified/new-cases.json.gz": "5f678f601d270f3d413267bb62fbf42e1132604aac074198468963a3bf0a4150",
+    "c2a-r29/verified/ordinary_ndas-cases.json.gz": "0b5a5b5f684b34d335ef61cbfb44a938deb16cc867ed9a8d2c1caf10394da3ef",
+    "c2a-r29/verified/q2-cases.json.gz": "f6653ede53e7cd15a4365f68eeab6974e72e1cee50ebee523b2a3d82e54b0353",
+    "c2a-r29/verified/q3a-cases.json.gz": "392c25156fc0ebb40820500a04e90e332b1aa84b49a7cdcb1b05371b7e2c72f2",
+    "c2a-r29/verified/q3b-cases.json.gz": "bdb33e2f4ec3e55a7655c2ac39a57bdd35dce8f43c7bb7d15165d0f15a6ad40d",
+    "c2a-r29/verified/q3b_aligned-cases.json.gz": "cbde5e0b5afeaf8f22b9526eb15dea0209a958fa16443426c83e0cebf89467a7",
+    "c2a-r29/verified/review-cases.json.gz": "4ba97ebf2069d19dd520ed0f8384f940d6f22962b8605fe4a0fedac5ae2c57d8",
+    "c2a-r29/verified/stress-cases.json.gz": "3c790312308566b2107fc3af4c018e62b1974ee0d6fa8d57db4b12723a690ed2",
+    "c2a-r29/verified/three_party-cases.json.gz": "ab92498bc396877e1c994869d862be7a5c94271b405d21f58ad4247553fc8f31",
+    "c2a-r29/verified/veto-cases.json.gz": "172343b556af18beca8de12c48d097bc2c10d15d26106d25adf320ac854edd1e",
+    "c2a-r29/verified/workers-cases.json.gz": "15454f76dd555588ee1988f28091744c633826b4f8a5386b9daaf428ca35d330",
+    "c2a-r29/verified/workers24-cases.json.gz": "c8d0dca39fecca83c7758072842944977f8e31c498a35020814440d259f34220",
+    "c2a-r29/verified/workers25-cases.json.gz": "98b2ec55fbe104518d0ffa854c3bd7058abf6054ea9ff88116156d7df87cd7db",
+    "c2a-r29/verified/workers26-cases.json.gz": "1564c2924e21cb0952caa7357237f63f2b4c6c669e8ddbf00e6eb615e5c8be41",
+    "c2a-r29/verified/workers_h1_uncaptioned-cases.json.gz": "097b090e29709f30ab48305cc2482f1c943ab4953299be36ed435f2e970b1acc",
+    "c2a-r29/verified/wrapped-cases.json.gz": "1be67916c3f17d05d82b09aaee3fd4386b56a57cbce9b868c09ed136d9124814"
+  },
+  "note": "Archive outcomes only. Signer counts are verified by the replay inputs join; empty fields are not used to infer signers."
+}

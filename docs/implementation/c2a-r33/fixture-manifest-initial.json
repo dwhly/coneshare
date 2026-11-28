@@ -1,0 +1,531 @@
+[
+  {
+    "name": "certificate",
+    "sha256": "1a7139c090943d8efc865a8ccf3d84b4a54962e039cf2b8e080b7312387e89db",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        180,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "certificate-width-80",
+    "sha256": "ae20c9b43a16b2fb33771c5661500f4c94c3cb68771265699f48bef065c370de",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        80,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "certificate-width-80.1",
+    "sha256": "c950c43009b954df460e416284c72c8a26643f5fa69641d0818c3b782bbdc91f",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        80.1,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "certificate-width-299.9",
+    "sha256": "7a9f011caba7a6dd1869f81724b97a85ec6a5238e72094cfbf82937a6d0daab7",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        220,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "certificate-width-300",
+    "sha256": "cf824934dab98412bedd13feb0e1e846a46e2644e5b41805e2f59d9c415a1c4d",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        220,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "attestation",
+    "sha256": "c283bba8e91434c5d5384b62c0803078ecc68cd79839ed98f44b78cb5a877908",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        120,
+        582,
+        177.92,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "vendor-False",
+    "sha256": "7ea64e3eafc82977169f4b35b313ace4e662adb9f2b20ab7abe79ae49eb31f1f",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        170,
+        382,
+        180,
+        18
+      ],
+      [
+        "NAME",
+        1,
+        170,
+        416,
+        180,
+        13
+      ],
+      [
+        "TEXT",
+        1,
+        170,
+        446,
+        180,
+        13
+      ],
+      [
+        "TEXT",
+        1,
+        170,
+        476,
+        180,
+        13
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "vendor-True",
+    "sha256": "285eed51619a62bec9aa40fc997324be68eb4d1f1fb744c84aad262d7156ea66",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        170,
+        382,
+        180,
+        18
+      ],
+      [
+        "NAME",
+        1,
+        170,
+        416,
+        180,
+        13
+      ],
+      [
+        "TEXT",
+        1,
+        170,
+        446,
+        180,
+        13
+      ],
+      [
+        "TEXT",
+        1,
+        170,
+        476,
+        180,
+        13
+      ],
+      [
+        "DATE",
+        1,
+        170,
+        506,
+        180,
+        13
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "vendor-filled-title",
+    "sha256": "12c840dd4854ffc49606e04e05cb91682dc10830326cbf18c5bb16697f9a98de",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        170,
+        382,
+        180,
+        18
+      ],
+      [
+        "NAME",
+        1,
+        170,
+        416,
+        180,
+        13
+      ],
+      [
+        "TEXT",
+        1,
+        170,
+        476,
+        180,
+        13
+      ],
+      [
+        "DATE",
+        1,
+        170,
+        506,
+        180,
+        13
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "closing-False-1-False",
+    "sha256": "c51bbb6ed2b64d720e33e0d1f9fdd8c72be616ac7073aff242bf58644af92801",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        72,
+        474,
+        220,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "closing-False-1-True",
+    "sha256": "161b5abf7b4bcb03e10af83ea9ea3d74db0f08341cc8a2726349521acd9c111b",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        72,
+        474,
+        220,
+        18
+      ],
+      [
+        "DATE",
+        1,
+        110,
+        566,
+        120,
+        13
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "closing-True-1-False",
+    "sha256": "df7a2d61ad77286e5a9212d74bf34f8897e64f114f65679845fab88c5b3918c0",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        1,
+        72,
+        474,
+        220,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "closing-True-2-False",
+    "sha256": "c8ef4ff74610900835fbe8b351ecc425d26de75267f6244e05a5c1c3d58d976f",
+    "expected_native_points": [
+      [
+        "SIGNATURE",
+        2,
+        72,
+        474,
+        220,
+        18
+      ]
+    ],
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "two-lines",
+    "sha256": "cbb2d913eb259fadbbc69c1474888d928ea50581354c0ba4ee949c9d643fd8de",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Received by",
+    "sha256": "51867126de0585d07d4c67a9a67e5c106f67bfc6ce9da4740e6a4dbd3d6723a2",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Accepted by",
+    "sha256": "0d79ba52e8b15ba1ae04d55227e086276d151196876af75efbcfdd55708d1118",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Authorized signature",
+    "sha256": "ac025cce41cc62bf87ad554a9d5d3b391bcae7cf44a45a6255b39fb0e24f7e79",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Witness",
+    "sha256": "1badc910ffc214b7abf817d0134a7783634ae5f2c8444d1210662a2e0c6fdaa8",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Notary",
+    "sha256": "fdbf4b2bd62c65cf5fcb3f50627dd3e985ee26cc646739c3aed694a6820aefa3",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Countersignature",
+    "sha256": "b2fa5203a2fe5ee4440824662ec73797c8d6330ca6d59e9157870994d23137e0",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "Approved by",
+    "sha256": "3f7c78b426a5834d7999265165fc3bea4dd9c068254559c9a9dcf5c26b333218",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "cc: Morgan Fiction",
+    "sha256": "67f6aa2758b27f867eb7605b6cd66fc17d5a03717542aab425aa885a3e4ef0db",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "bcc: Morgan Fiction",
+    "sha256": "0920235e955a4e12b92c2158d329f50183546972d74a6e838245d98d142e982d",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "copy to: Morgan Fiction",
+    "sha256": "5fa799ae1120699fa853c5174d05f70a7e67c3e8cfde6ee12e354bf66ce633de",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "wrong-name-above",
+    "sha256": "a98a2d1dadb5c304aff21351497433dc12c9a72d650341170019c5e83b693e98",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "other-company",
+    "sha256": "f987d27f2c958ec990cd6b288b3f6aca7eaff9646fe4b39de1c7ea00a46cbf76",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "unresolved-party",
+    "sha256": "beafed858e82941fb31a8948c440f4fb1f294a24b566c551588acba5cd76e995",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "wrong-closing-name",
+    "sha256": "31fe7b29071dd40aff3171fe8c119cfe7c0033cf0941a0e0c23a02ccfb73cb9d",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "second-closing",
+    "sha256": "76d7d78cd823868e7d9aff1a46b28e39a8b37b9bf37725f64614d47cfdbe28f0",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "quoted-thread",
+    "sha256": "98112da4b1a855362ec57f28a3333909374dc68d6e399575fb437c5a5147aade",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "table",
+    "sha256": "93c901fff2eefb2669e6aa97c52c85b9265c5f3adad5a63dda069b17f5ae2de2",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "mark-in-box",
+    "sha256": "a86b4a40be17ac3b7657c69f435d9be52b49b0d60ffb6cf3823627bb5f0124cb",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "scan",
+    "sha256": "48d1d38335ff4583df4a9fb432a6d3e3aa5ab040a4924c85195bdf6359f6842c",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "filled-signature",
+    "sha256": "b73bf763672008ef4c0d23d0e382adfd78075357c882d072dbe98b3a5d534191",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "contact",
+    "sha256": "2034dcb23a270002196ce06fa862a9bd8e9fbd681f00ebac859409c7bc3b6271",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  },
+  {
+    "name": "body-after",
+    "sha256": "b671b8fed742854920e281f9915c118d206b5c1d424aa3ddf283fb695b14d1f5",
+    "expected": "legacy hold",
+    "signer": {
+      "name": "Avery Example",
+      "email": "avery@example.test"
+    }
+  }
+]

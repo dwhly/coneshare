@@ -13,6 +13,7 @@ from .evidence import ingest, snapshot_fields, instant
 from .legacy import legacy_request
 from .models import NdaAcceptance, ObservedSignEvent, SignCredential, SignatureRequest, Workflow
 from .placement import place, to_native_fields, validate_result
+from . import simple_placement
 from .presentation import clean_title, requester_snapshot
 from .storage import publish, source_bytes, stage, verify_seal
 from .validation import digest, request_digest, validate_recipients
@@ -94,7 +95,10 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
         analysis = place(pdf, recipients)
         if analysis['status'] != 'placed':
             raise PlacementRequired(analysis)
-        recipients = [dict(r, fields=to_native_fields(analysis, r['email'])) for r in recipients]
+        validator, converter = placement_handlers(analysis)
+        if not validator(analysis, recipients):
+            raise SignError('placement_evidence_changed')
+        recipients = [dict(r, fields=converter(analysis, r['email'])) for r in recipients]
         recipients = validate_recipients(recipients, pdf, trusted_placement=True)
     command_id = uuid.uuid4()
     with transaction.atomic():
@@ -120,8 +124,18 @@ class PlacementRequired(Exception):
     def __init__(self, result):
         self.result = {'status': 'needs_sender', 'reason': result['reason'],
                        'suggestions': result['fields'], 'placement_status': result['status'],
-                       'model': result['model'], 'reason_code': result.get('reason_code', 'placement_review')}
+                       'model': result['model'], 'reason_code': result.get('reason_code', 'placement_review'),
+                       'analysis_version': result.get('analysis_version')}
         super().__init__(result['reason'])
+
+
+def placement_handlers(analysis):
+    schema = analysis.get('placement_schema')
+    if schema == 'simple-v1':
+        return simple_placement.validate_result, simple_placement.to_native_fields
+    if schema is not None:
+        raise SignError('placement_evidence_changed')
+    return validate_result, to_native_fields
 
 
 def check_placement(workflow):
@@ -131,11 +145,12 @@ def check_placement(workflow):
     if fact:
         data = fact.payload.get('data', {})
         analysis = data.get('placement', {})
+        validator, converter = placement_handlers(analysis)
         if (data.get('source_sha256') != workflow.source_sha256
                 or data.get('recipients_sha256') != request_digest(workflow.recipients)
                 or analysis.get('status') != 'placed'
-                or not validate_result(analysis, workflow.recipients)
-                or any(to_native_fields(analysis, r['email']) != r['fields'] for r in workflow.recipients)):
+                or not validator(analysis, workflow.recipients)
+                or any(converter(analysis, r['email']) != r['fields'] for r in workflow.recipients)):
             raise SignError('placement_evidence_changed')
 
 

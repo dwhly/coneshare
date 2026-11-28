@@ -5,6 +5,7 @@ it cannot invent geometry, supply confidence for ambiguous rules, or assign bare
 Cropped/rotated sources are held for normalized prepare rather than changing source bytes.
 """
 import io
+import importlib
 import json
 import math
 import os
@@ -47,7 +48,7 @@ ROLE_DESCRIPTION_WIDE = re.compile(
     r'["“\']([A-Z][A-Za-z ]{2,30})["”\']\)', re.M)
 STOP = {'inc', 'llc', 'ltd', 'co', 'corp', 'corporation', 'company', 'the', 'and', 'of', 'gmbh', 'plc'}
 GENERIC_DOMAINS = {'gmail', 'googlemail', 'outlook', 'hotmail', 'yahoo', 'icloud', 'aol', 'proton', 'protonmail', 'live', 'msn'}
-VERSION = 'c2a.29'
+VERSION = 'c2a.33'
 SHORT_CAPTION = re.compile(r"^[A-Za-z][\w .'/&-]{0,30}:\s*$")
 COMPANION_SEMANTICS = {'NAME', 'DATE', 'TITLE', 'OTHER'}
 PAGE_NUMBER = re.compile(r'^\W*(page\s*)?\d+(\s*(of|/)\s*\d+)?\W*$', re.I)
@@ -1401,7 +1402,7 @@ def hold(result, code, reason):
     return result
 
 
-def place(pdf, signers, *, model_client=None):
+def _legacy_place(pdf, signers, *, model_client=None):
     deadline = time.monotonic() + seconds('PLACEMENT_TOTAL_SECONDS', 12, 20)
     result = {'status': 'needs_sender', 'reason': '', 'reason_code': '', 'fields': [], 'assignments': [],
               'analysis_version': VERSION, 'method': 'rules',
@@ -1512,4 +1513,16 @@ def place(pdf, signers, *, model_client=None):
         return hold(result, 'placement_timeout', 'Placement took too long')
     if result['status'] != 'placed':
         result['fields'] = []
+    return result
+
+
+def place(pdf, signers, *, model_client=None):
+    deadline = time.monotonic() + seconds('PLACEMENT_TOTAL_SECONDS', 12, 20)
+    result = _legacy_place(pdf, signers, model_client=model_client)
+    if not isinstance(signers, list):
+        return result
+    if len(signers) == 1 and result['status'] == 'bare' and result['reason_code'] == 'no_identity':
+        # Deferred for the circular parser dependency and historical source loaders.
+        simple_placement = importlib.import_module((__package__ or 'dealroom_sign') + '.simple_placement')
+        return simple_placement.fallback(pdf, signers, result, deadline)
     return result
