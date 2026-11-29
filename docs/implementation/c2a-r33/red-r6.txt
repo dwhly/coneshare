@@ -1,0 +1,175 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+__ test_letter_holds_with_centred_role_caption_beyond_footer_rule[signatory] ___
+
+caption = 'Authorized Signatory', rule_y = 735, bottom = 747
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption,rule_y,bottom', [
+        ('Authorized Signatory', 735, 747), ('Accepted and agreed', 735, 747),
+        ('Chief Executive Officer', 735, 747), ('Authorized Signatory', 735, 767)],
+        ids=['signatory', 'block-wording', 'officer-title', 'signatory-margin'])
+    def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
+        # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
+        rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Authorized Signatory')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_centred_role_caption_beyond_footer_rule[block-wording] _
+
+caption = 'Accepted and agreed', rule_y = 735, bottom = 747
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption,rule_y,bottom', [
+        ('Authorized Signatory', 735, 747), ('Accepted and agreed', 735, 747),
+        ('Chief Executive Officer', 735, 747), ('Authorized Signatory', 735, 767)],
+        ids=['signatory', 'block-wording', 'officer-title', 'signatory-margin'])
+    def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
+        # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
+        rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (... 'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Accepted and agreed')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_centred_role_caption_beyond_footer_rule[officer-title] _
+
+caption = 'Chief Executive Officer', rule_y = 735, bottom = 747
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption,rule_y,bottom', [
+        ('Authorized Signatory', 735, 747), ('Accepted and agreed', 735, 747),
+        ('Chief Executive Officer', 735, 747), ('Authorized Signatory', 735, 767)],
+        ids=['signatory', 'block-wording', 'officer-title', 'signatory-margin'])
+    def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
+        # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
+        rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...ncerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Chief Executive Officer')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_centred_role_caption_beyond_footer_rule[signatory-margin] _
+
+caption = 'Authorized Signatory', rule_y = 735, bottom = 767
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption,rule_y,bottom', [
+        ('Authorized Signatory', 735, 747), ('Accepted and agreed', 735, 747),
+        ('Chief Executive Officer', 735, 747), ('Authorized Signatory', 735, 767)],
+        ids=['signatory', 'block-wording', 'officer-title', 'signatory-margin'])
+    def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
+        # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
+        rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 767, 'Authorized Signatory')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_centred_role_caption_beyond_footer_rule[signatory]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_centred_role_caption_beyond_footer_rule[block-wording]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_centred_role_caption_beyond_footer_rule[officer-title]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_centred_role_caption_beyond_footer_rule[signatory-margin]

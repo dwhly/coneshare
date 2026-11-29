@@ -312,3 +312,15 @@ def test_footer_row_outside_margin_must_sit_against_rule(gap, places, legacy):
         assert signature['evidence']['line'] == [78, 464, 298]
     else:
         assert_hold([rows + [line(730, 468, 72)]], legacy)
+
+
+@pytest.mark.parametrize('caption,rule_y,bottom', [
+    ('Authorized Signatory', 735, 747), ('Accepted and agreed', 735, 747),
+    ('Chief Executive Officer', 735, 747), ('Authorized Signatory', 735, 767)],
+    ids=['signatory', 'block-wording', 'officer-title', 'signatory-margin'])
+def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
+    # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
+    rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+    baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+    assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+    assert simple_placement.parse(pdf([rows]), SIGNER, time.monotonic() + 10) is None

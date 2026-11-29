@@ -156,7 +156,10 @@ def decorative_rule(line, rows, width, height):
     for row, distance in far_side:
         value = row['text']
         if (not between(distance, 0, 60) or legacy.person_text(value) or legacy.company_text(value)
-                or legacy.party_role_text(value) or label(value)):
+                or legacy.party_role_text(value) or label(value)
+                or legacy.identity_label(value.strip(), legacy.PARTY_ROLE_WORDS) or CAPTION.fullmatch(value.strip())
+                or legacy.LABEL.match(value.strip()) or value.rstrip().endswith(':')):
+            # Role, block wording, captions and labels beyond a rule mean a signing blank, not a footer.
             return False
         # Running footer text sits in the outer margin or directly under its rule; prose
         # resuming farther below a footer rule keeps the rule in play (letterheads above a

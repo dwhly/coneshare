@@ -207,3 +207,6 @@ The runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIM
 
 ## r5 manager refinement
 The coder's r5 left `test_placement_d1_r2.py::...[body-below-footer-rule]` red (correctly not edited): prose 15 pt below a footer rule satisfied the new neutral-row predicate. Manager added one footer-only condition in `decorative_rule`: a far-side row outside the outer 36 pt margin must start within 12 pt of its rule. Header letterhead rows are exempt (body text cannot resume above a header). New threshold tests `test_footer_row_outside_margin_must_sit_against_rule[12 / 12.1]`. Result: 411 D1+goldens passed, 55 focused passed, structural legacy exact. The real one-signer letter (geometry only, no content) places `simple_closing` with one SIGNATURE and no model call.
+
+## r6 manager fix (Gate 3 r4 BLOCKER)
+Far-side rows beyond a decorative-rule candidate now also keep the rule when they are `identity_label` (role, block wording, company, person, label), `CAPTION`, `LABEL.match`, or end with ':'. New parametrised holds (legacy outcome pinned): 'Authorized Signatory', 'Accepted and agreed', 'Chief Executive Officer' at 735/747 x=220, plus the margin variant 735/767. Red on 648c9f76: 4 failed (`red-r6.txt`). Green: 415 D1+goldens, 55 focused, structural legacy exact. Real one-signer letter (geometry only) still places `simple_closing`.
