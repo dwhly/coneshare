@@ -1,0 +1,214 @@
+FFFFF.                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[paren-signature] _
+
+caption = '(Signature)', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                         'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                             ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                                  'bracket-signature', 'signed-for'])
+    def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:336: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...72, 450, 'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, '(Signature)')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[paren-signatory] _
+
+caption = '(Authorized Signatory)', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                         'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                             ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                                  'bracket-signature', 'signed-for'])
+    def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:336: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...incerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, '(Authorized Signatory)')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[signatory-company] _
+
+caption = 'Authorized Signatory, Harbor Partners'
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                         'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                             ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                                  'bracket-signature', 'signed-for'])
+    def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:336: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Authorized Signatory, Harbor Partners')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[recipient-signature] _
+
+caption = 'Recipient signature', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                         'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                             ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                                  'bracket-signature', 'signed-for'])
+    def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:336: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (... 'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Recipient signature')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[bracket-signature] _
+
+caption = '[Signature of Recipient]', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                         'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                             ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                                  'bracket-signature', 'signed-for'])
+    def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+        baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
+>       assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+
+dealroom_sign/tests/test_placement_d1_r3.py:336: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...cerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, '[Signature of Recipient]')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'status': 'placed'} != {'status': 'bare'}
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[paren-signature]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[paren-signatory]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[signatory-company]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[recipient-signature]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule[bracket-signature]

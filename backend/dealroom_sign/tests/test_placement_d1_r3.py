@@ -321,6 +321,17 @@ def test_footer_row_outside_margin_must_sit_against_rule(gap, places, legacy):
 def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule_y, bottom, legacy):
     # Gate 3 r4 BLOCKER: a centred role/block caption under a full-width rule is a countersignature blank.
     rows = letter()[0] + [line(rule_y, 400, 72), text(caption, bottom, 220)]
+    assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+    assert simple_placement.parse(pdf([rows]), SIGNER, time.monotonic() + 10) is None
+
+
+@pytest.mark.parametrize('caption', ['(Signature)', '(Authorized Signatory)', 'Authorized Signatory, Harbor Partners',
+                                     'Recipient signature', '[Signature of Recipient]', 'Signed for and on behalf'],
+                         ids=['paren-signature', 'paren-signatory', 'signatory-company', 'recipient-signature',
+                              'bracket-signature', 'signed-for'])
+def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
+    # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
+    rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
     baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
     assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
     assert simple_placement.parse(pdf([rows]), SIGNER, time.monotonic() + 10) is None

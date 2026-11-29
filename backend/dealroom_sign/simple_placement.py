@@ -138,6 +138,31 @@ def association(line, rows):
     return label(row['text']), True
 
 
+SIGNING_TOKEN = re.compile(r'\b(?:sign|signs|signed|signing|signature|signatures|signatory|signatories|countersign\w*'
+                           r'|witness\w*|accept(?:ed|ance)?|agree(?:d|ment)?|acknowledg\w*|approv\w*|initials?'
+                           r'|notar\w*|attest\w*|' + legacy.ROLE_HEAD + r')\b', re.I)
+
+
+def signing_caption(value):
+    # Fail-closed: any row that could caption a signing blank keeps the rule in play.
+    # Checks the raw row, the punctuation-stripped row and each identity part, and
+    # rejects signing tokens, role heads or party-role words anywhere in the row.
+    raw = value.strip()
+    core = re.sub(r'^[\s()\[\]{}<>"\'*.,;:_\-–—]+|[\s()\[\]{}<>"\'*.,;:_\-–—]+$', '', raw)
+    if raw.endswith(':') or SIGNING_TOKEN.search(raw):
+        return True
+    words = {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'\-]*", raw)}
+    if words & {w.lower() for w in legacy.PARTY_ROLE_WORDS}:
+        return True
+    parts = {raw, core} | {p.strip(' ()[]') for p in legacy.IDENTITY_SPLIT.split(core) if p.strip(' ()[]')}
+    for part in parts:
+        if (legacy.person_text(part) or legacy.company_text(part) or legacy.party_role_text(part) or label(part)
+                or legacy.identity_label(part, legacy.PARTY_ROLE_WORDS) or CAPTION.fullmatch(part)
+                or legacy.LABEL.match(part)):
+            return True
+    return False
+
+
 def decorative_rule(line, rows, width, height):
     if line.kind != 'drawn' or line.x1 - line.x0 < .60 * width - EPS:
         return False
@@ -155,10 +180,7 @@ def decorative_rule(line, rows, width, height):
         return False
     for row, distance in far_side:
         value = row['text']
-        if (not between(distance, 0, 60) or legacy.person_text(value) or legacy.company_text(value)
-                or legacy.party_role_text(value) or label(value)
-                or legacy.identity_label(value.strip(), legacy.PARTY_ROLE_WORDS) or CAPTION.fullmatch(value.strip())
-                or legacy.LABEL.match(value.strip()) or value.rstrip().endswith(':')):
+        if not between(distance, 0, 60) or signing_caption(value):
             # Role, block wording, captions and labels beyond a rule mean a signing blank, not a footer.
             return False
         # Running footer text sits in the outer margin or directly under its rule; prose
