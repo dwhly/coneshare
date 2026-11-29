@@ -23,6 +23,7 @@ CLOSING = re.compile(r'^(sincerely|regards|best regards|kind regards|yours since
 CAPTION = re.compile(r'^(witness|notary|countersignature|approved[ -]by)\s*:?$', re.I)
 COPY = re.compile(r'^(cc|bcc|copy to)\s*:', re.I)
 THREAD = re.compile(r'^(>|on .+ wrote:|[- ]*original message[- ]*|[- ]*forwarded message[- ]*)', re.I)
+FILLED_IDENTITY = re.compile(r'(name|printed name|company)\s*:\s*(.+)', re.I)
 RULES = {'simple_lone_line', 'simple_generic_block', 'simple_closing'}
 EPS = 0.00001  # PDF decimal arithmetic, not a geometric tolerance.
 
@@ -93,11 +94,12 @@ def extract_pages(pdf, deadline):
                               lines=unique, marks=marks, vertical=vertical))
     running = Counter(normalized(r['text']) for p in pages for r in p['rows'] if r['rect'][3] <= 36 or r['rect'][1] >= p['size'][1]-36)
     for page in pages:
-        h = page['size'][1]
+        w, h = page['size']
+        # Check association against all rows, including page numbers and running text.
+        page['lines'] = [line for line in page['lines'] if not decorative_rule(line, page['rows'], w, h)]
         page['rows'] = [r for r in page['rows'] if not (
             (r['rect'][3] <= 36 or r['rect'][1] >= h-36)
             and (legacy.PAGE_NUMBER.fullmatch(r['text']) or running[normalized(r['text'])] == len(pages) and len(pages) > 1))]
-        page['lines'] = [l for l in page['lines'] if 36 <= l.y <= h-36]
     return pages
 
 
@@ -115,6 +117,24 @@ def association(line, rows):
     return label(row['text']), True
 
 
+def decorative_rule(line, rows, width, height):
+    if line.kind != 'drawn' or line.x1 - line.x0 < .60 * width - EPS:
+        return False
+    # Use the same outer margins as running text. Any row that crosses the
+    # rule or continues on its outer side in the body area keeps it in play.
+    if line.y <= .10 * height + EPS:
+        margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
+                          for _, top, _, bottom in (row['rect'] for row in rows)
+                          if top < line.y - EPS)
+    elif line.y >= .85 * height - EPS:
+        margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
+                          for _, top, _, bottom in (row['rect'] for row in rows)
+                          if bottom > line.y + EPS)
+    else:
+        return False
+    return margin_only and not association(line, rows)[1]
+
+
 def identity_conflict(line, rows, signer):
     for row in rows:
         x0, top, x1, bottom = row['rect']
@@ -124,7 +144,7 @@ def identity_conflict(line, rows, signer):
         if label(value) or CLOSING.fullmatch(value):
             continue
         # Filled generic companions retain their values in the identity check.
-        filled = re.fullmatch(r'(name|printed name|company)\s*:\s*(.+)', value, re.I)
+        filled = FILLED_IDENTITY.fullmatch(value)
         if filled:
             expected = signer.get('company', '') if filled[1].casefold() == 'company' else signer['name']
             if normalized(filled[2]) != normalized(expected):
@@ -140,6 +160,27 @@ def identity_conflict(line, rows, signer):
     return False
 
 
+def closing_block_conflict(block, signer):
+    signer_name = normalized(signer['name'])
+    for row in block:
+        value = row['text'].strip()
+        if legacy.party_role_text(value):
+            return True
+        if normalized(value) == signer_name:
+            continue
+        filled = FILLED_IDENTITY.fullmatch(value)
+        if filled and filled[1].casefold() != 'company':
+            if normalized(filled[2]) != signer_name:
+                return True
+            continue
+        value = re.sub(r'^prepared\s+by\b', 'By', value, flags=re.I)
+        value = re.sub(r'^(?:company|title|its)\s*:\s*', '', value, flags=re.I)
+        if any((name := legacy.person_text(part)) and normalized(name) != signer_name
+               for part in legacy.identity_parts(value)):
+            return True
+    return False
+
+
 def rectangle(line, cue):
     signature = cue == 'SIGNATURE'
     height = 18 if signature else 13
@@ -147,17 +188,18 @@ def rectangle(line, cue):
             min(line.x1-line.x0, 220) if signature else line.x1-line.x0, height]
 
 
-def safe_fields(selected, page, signer, rule):
+def safe_fields(selected, page, signer, rule, *, signer_block=()):
     fields, boxes = [], []
     w, h = page['size']
+    identity_rows = [row for row in page['rows'] if row not in signer_block]
     for line, cue in selected:
-        if identity_conflict(line, page['rows'], signer):
+        if identity_conflict(line, identity_rows, signer):
             return None
         if cue == 'SIGNATURE' and not between(line.x1-line.x0, 80, 300):
             return None
         if cue != 'SIGNATURE' and line.x1-line.x0 < 50-EPS:
             return None
-        if line.x0 < 36-EPS or line.x1 > w-36+EPS:
+        if line.x0 < 36-EPS or line.x1 > w-36+EPS or not between(line.y, 36, h-36):
             return None
         # Reject ink crossing any portion of the source blank, including the
         # unused tail of a signature line wider than the native field.
@@ -208,6 +250,15 @@ def parse(pdf, signer, deadline):
         if not between(name['rect'][1]-closing['rect'][3], 32, 90) or abs(name['rect'][0]-closing['rect'][0]) > 12+EPS:
             return None
         x, baseline = name['rect'][0], name['rect'][1]-6
+        signer_block = [name]
+        for row in following[1:4]:
+            left, top, _, _ = row['rect']
+            _, prior_top, _, prior_bottom = signer_block[-1]['rect']
+            if top < prior_bottom - EPS or top - prior_top > 20 + EPS or abs(left - x) > 12 + EPS:
+                break
+            signer_block.append(row)
+        if closing_block_conflict(signer_block, signer):
+            return None
         sig = legacy.Line(page['number'], x, x+min(220, w-36-x), baseline, 'closing_gap')
         in_gap = [l for l in lines if closing['rect'][3] <= l.y <= name['rect'][1]]
         if len(in_gap) > 1:
@@ -224,7 +275,7 @@ def parse(pdf, signer, deadline):
             if association(remainder[0], rows)[0] != 'DATE':
                 return None
             selected.append((remainder[0], 'DATE'))
-        return safe_fields(selected, page, signer, 'simple_closing')
+        return safe_fields(selected, page, signer, 'simple_closing', signer_block=signer_block)
     labelled = [(l, *association(l, rows)) for l in lines]
     signatures = [l for l, cue, associated in labelled if cue == 'SIGNATURE']
     if signatures:

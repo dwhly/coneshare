@@ -1,0 +1,95 @@
+Baseline: a2003f3a9fd97e94fc8b1858bd3164b5f815a918
+Product sources and inherited tests match baseline.
+Independent signature box in PDF points (page, x, y, width, height): (1, 78, 446, 220, 18)
+PDF SHA-256 plain 3510af1c444ba60df88418a2d442ce758ef0eaa8584e223ab3a45553fdd5812f
+PDF SHA-256 footer 45520112a94639deaf803283c89005f1f594143091802bd42e09fb283c7b424c
+PDF SHA-256 header 058363a8672649bc49132681cee43b2a7800ca25dad218982437b16610e06938
+PDF SHA-256 both 62e32bc8d8bc1f8373812410b4357f95b768ef05e2152f705f975aec7b012ffd
+Command: /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement_d1_r2.py --tb=short
+.FFF.......F...FFF..FFF                                                  [100%]
+=================================== FAILURES ===================================
+___________ test_letter_places_one_signature_in_measured_gap[footer] ___________
+dealroom_sign/tests/test_placement_d1_r2.py:57: in test_letter_places_one_signature_in_measured_gap
+    assert actual['status'] == 'placed', actual
+E   AssertionError: {'analysis_version': 'c2a.33', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+E   assert 'bare' == 'placed'
+E     
+E     - placed
+E     + bare
+___________ test_letter_places_one_signature_in_measured_gap[header] ___________
+dealroom_sign/tests/test_placement_d1_r2.py:57: in test_letter_places_one_signature_in_measured_gap
+    assert actual['status'] == 'placed', actual
+E   AssertionError: {'analysis_version': 'c2a.33', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+E   assert 'bare' == 'placed'
+E     
+E     - placed
+E     + bare
+____________ test_letter_places_one_signature_in_measured_gap[both] ____________
+dealroom_sign/tests/test_placement_d1_r2.py:57: in test_letter_places_one_signature_in_measured_gap
+    assert actual['status'] == 'placed', actual
+E   AssertionError: {'analysis_version': 'c2a.33', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+E   assert 'bare' == 'placed'
+E     
+E     - placed
+E     + bare
+_ test_letter_holds_with_competing_rule_or_identity_above[associated-outer-margin-rule] _
+dealroom_sign/tests/test_placement_d1_r2.py:91: in test_letter_holds_with_competing_rule_or_identity_above
+    assert actual['fields'] == []
+E   AssertionError: assert [{'confidence...age': 1, ...}] == []
+E     
+E     Left contains one more item: {'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}
+E     Use -v to get more diff
+_____ test_letter_block_does_not_hide_conflicts[prepared-by-other-person] ______
+dealroom_sign/tests/test_placement_d1_r2.py:108: in test_letter_block_does_not_hide_conflicts
+    assert actual['fields'] == []
+E   AssertionError: assert [{'confidence...age': 1, ...}] == []
+E     
+E     Left contains one more item: {'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}
+E     Use -v to get more diff
+______ test_letter_block_does_not_hide_conflicts[other-person-third-row] _______
+dealroom_sign/tests/test_placement_d1_r2.py:108: in test_letter_block_does_not_hide_conflicts
+    assert actual['fields'] == []
+E   AssertionError: assert [{'confidence...age': 1, ...}] == []
+E     
+E     Left contains one more item: {'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}
+E     Use -v to get more diff
+_______ test_letter_block_does_not_hide_conflicts[party-role-third-row] ________
+dealroom_sign/tests/test_placement_d1_r2.py:108: in test_letter_block_does_not_hide_conflicts
+    assert actual['fields'] == []
+E   AssertionError: assert [{'confidence...age': 1, ...}] == []
+E     
+E     Left contains one more item: {'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}
+E     Use -v to get more diff
+_______ test_letter_block_includes_rows_at_spacing_and_alignment_limits ________
+dealroom_sign/tests/test_placement_d1_r2.py:115: in test_letter_block_includes_rows_at_spacing_and_alignment_limits
+    assert place_letter(source, [SIGNER])['reason_code'] == 'simple_closing'
+E   AssertionError: assert 'no_identity' == 'simple_closing'
+E     
+E     - simple_closing
+E     + no_identity
+________________ test_decorative_rule_at_threshold[distance-60] ________________
+dealroom_sign/tests/test_placement_d1_r2.py:121: in test_decorative_rule_at_threshold
+    assert place_letter(source, [SIGNER])['reason_code'] == 'simple_closing'
+E   AssertionError: assert 'no_identity' == 'simple_closing'
+E     
+E     - simple_closing
+E     + no_identity
+_____________ test_decorative_rule_at_threshold[width-60-percent] ______________
+dealroom_sign/tests/test_placement_d1_r2.py:121: in test_decorative_rule_at_threshold
+    assert place_letter(source, [SIGNER])['reason_code'] == 'simple_closing'
+E   AssertionError: assert 'no_identity' == 'simple_closing'
+E     
+E     - simple_closing
+E     + no_identity
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_places_one_signature_in_measured_gap[footer]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_places_one_signature_in_measured_gap[header]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_places_one_signature_in_measured_gap[both]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_holds_with_competing_rule_or_identity_above[associated-outer-margin-rule]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_block_does_not_hide_conflicts[prepared-by-other-person]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_block_does_not_hide_conflicts[other-person-third-row]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_block_does_not_hide_conflicts[party-role-third-row]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_block_includes_rows_at_spacing_and_alignment_limits
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_decorative_rule_at_threshold[distance-60]
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_decorative_rule_at_threshold[width-60-percent]
+10 failed, 13 passed in 13.32s

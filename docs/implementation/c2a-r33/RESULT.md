@@ -123,3 +123,23 @@ The suite runs without fail-fast, skips or filters, compares a freshly collected
 Before release: complete missing fixture variants with independent geometry/red runs, run both full proofs on that final candidate, inspect every family/transition and retained raw flag, refresh this report/source hashes, and keep activation off until manager review. Do not call this checkpoint a completed D1 release.
 
 The evidence bundle must stay below 20 MiB compressed. Generate it outside the repo with `python docs/implementation/c2a-r33/bundle.py /tmp/c2a-r33-evidence.tar.gz`; the script enforces the cap. Raw long-run logs stay outside the checkout. Changes are intentionally uncommitted.
+
+## r2 letter placement
+
+The fictional Harbor Light Analytics letter has 20 text rows on a 612 × 792 pt page. Its independently specified signature box is page 1, x=78, y=446, width=220, height=18 pt. The box ends at y=464, 6 pt above the typed name. The plain, footer-only, header-only, and two-rule variants each produce exactly one `SIGNATURE` and preserve the legacy result with a second signer. The three variants with rules change from bare to placed compared with r1.
+
+The decorative-rule check uses the existing outer 36 pt page margins to identify header and footer rows on the far side of a rule. It measures the 60 pt distance to the nearest row edge and checks association against raw rows, including page numbers and running text. Non-decorative rules remain competing spots even in the outer margins. Eligible fields still satisfy the existing page insets.
+
+`simple_closing` checks the matched name and up to three contiguous rows for party roles and other people, including `Prepared by` captions. Row spacing is measured top to top, and each left edge is checked against the typed name. The common identity veto applies to the surrounding rows. The company row in the 15 pt-spaced fixture begins 51 pt below the signature baseline, so the plain fixture already placed on r1. The separate 20 pt spacing and 12 pt alignment case puts a company row inside the 40 pt veto band and reproduces that defect.
+
+The test-first run on `a2003f3a` recorded **10 failures and 13 passes**. It includes the four fixture hashes and independent box. The negative controls cover a body row below a footer-zone rule, a mid-page rule, rule association and distance, companies above the closing, misaligned or detached rows, and other people and party roles inside the closing block. [Baseline evidence](red-r2.txt)
+
+The structural gate matched the archived byte and AST hashes against `6c42f99b`, including the legacy decision body and dispatch guard. The complete `placement.py` and `placement_worker.py` files are also byte-identical to `a2003f3a`. [Structural hashes](structural-candidate.json) [r2 source hashes](final-source-hashes.json)
+
+| Verification | Result |
+| --- | --- |
+| r1 D1 tests, r2 regressions, and seven goldens | 282 passed (252 r1, 23 r2, 7 goldens) |
+| Focused `test_placement.py` and `test_placement_send.py` suite | 55 passed |
+| Legacy structural gate and comparison with the r1 hashes | Passed |
+
+Both test runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. The model stayed off and provider responses in the historical golden tests were mocked. The full suite and frozen replay remain the manager's verification steps. The r2 changes are uncommitted.
