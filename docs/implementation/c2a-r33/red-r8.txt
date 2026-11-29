@@ -1,0 +1,225 @@
+FFFFF.                                                                   [100%]
+=================================== FAILURES ===================================
+__ test_letter_holds_with_execution_caption_beyond_footer_rule[for-on-behalf] __
+
+caption = 'For and on behalf of Harbor Partners'
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                         'Executed by', 'authorised representative', 'duly authorised representative',
+                                         'Harbor Partners Directors'],
+                             ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                                  'plural-role'])
+    def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+        # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+        # only pass when they contain digits or lowercase words (fail-closed by design).
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+>       assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+
+dealroom_sign/tests/test_placement_d1_r3.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...'text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'For and on behalf of Harbor Partners')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E         {'status': 'placed'} != {'status': 'bare'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+____ test_letter_holds_with_execution_caption_beyond_footer_rule[on-behalf] ____
+
+caption = 'On behalf of Harbor Partners', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                         'Executed by', 'authorised representative', 'duly authorised representative',
+                                         'Harbor Partners Directors'],
+                             ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                                  'plural-role'])
+    def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+        # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+        # only pass when they contain digits or lowercase words (fail-closed by design).
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+>       assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+
+dealroom_sign/tests/test_placement_d1_r3.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...ly,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'On behalf of Harbor Partners')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E         {'status': 'placed'} != {'status': 'bare'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+___ test_letter_holds_with_execution_caption_beyond_footer_rule[executed-by] ___
+
+caption = 'Executed by', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                         'Executed by', 'authorised representative', 'duly authorised representative',
+                                         'Harbor Partners Directors'],
+                             ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                                  'plural-role'])
+    def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+        # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+        # only pass when they contain digits or lowercase words (fail-closed by design).
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+>       assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+
+dealroom_sign/tests/test_placement_d1_r3.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...72, 450, 'Sincerely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'Executed by')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E         {'status': 'placed'} != {'status': 'bare'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_execution_caption_beyond_footer_rule[authorised-rep] __
+
+caption = 'authorised representative', legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                         'Executed by', 'authorised representative', 'duly authorised representative',
+                                         'Harbor Partners Directors'],
+                             ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                                  'plural-role'])
+    def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+        # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+        # only pass when they contain digits or lowercase words (fail-closed by design).
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+>       assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+
+dealroom_sign/tests/test_placement_d1_r3.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...erely,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'authorised representative')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E         {'status': 'placed'} != {'status': 'bare'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+_ test_letter_holds_with_execution_caption_beyond_footer_rule[duly-authorised] _
+
+caption = 'duly authorised representative'
+legacy = <module 'd1_legacy_baseline'>
+
+    @pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                         'Executed by', 'authorised representative', 'duly authorised representative',
+                                         'Harbor Partners Directors'],
+                             ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                                  'plural-role'])
+    def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+        # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+        # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+        # only pass when they contain digits or lowercase words (fail-closed by design).
+        rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+>       assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+
+dealroom_sign/tests/test_placement_d1_r3.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pages = [[('text', 72, 100, 'Example project update'), ('text', 72, 300, 'The fictional project is ready for your review.'), (...,'), ('text', 72, 508, 'Avery Example'), ('line', 72, 735, 400), ('text', 220, 747, 'duly authorised representative')]]
+legacy = <module 'd1_legacy_baseline'>
+signer = {'email': 'avery@example.test', 'name': 'Avery Example'}
+
+    def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
+        source = pdf(pages)
+        actual = place_letter(source, [signer])
+        expected = in_process(legacy, source, [signer], Mock())
+        if legacy_outcome is not None:
+            assert (expected['status'], expected['reason_code']) == legacy_outcome
+        parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
+>       assert canonical(actual) == canonical(expected)
+E       AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E         
+E         Omitting 3 identical items, use -vv to show
+E         Differing items:
+E         {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E         {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E         {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E         {'status': 'placed'} != {'status': 'bare'}...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+dealroom_sign/tests/test_placement_d1_r3.py:26: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_execution_caption_beyond_footer_rule[for-on-behalf]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_execution_caption_beyond_footer_rule[on-behalf]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_execution_caption_beyond_footer_rule[executed-by]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_execution_caption_beyond_footer_rule[authorised-rep]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_execution_caption_beyond_footer_rule[duly-authorised]

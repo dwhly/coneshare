@@ -140,7 +140,8 @@ def association(line, rows):
 
 SIGNING_TOKEN = re.compile(r'\b(?:sign|signs|signed|signing|signature|signatures|signatory|signatories|countersign\w*'
                            r'|witness\w*|accept(?:ed|ance)?|agree(?:d|ment)?|acknowledg\w*|approv\w*|initials?'
-                           r'|notar\w*|attest\w*|' + legacy.ROLE_HEAD + r')\b', re.I)
+                           r'|notar\w*|attest\w*|behalf|execut\w*|authori[sz]\w*|representatives?|duly'
+                           r'|(?:' + legacy.ROLE_HEAD + r')s?)\b', re.I)
 
 
 def signing_caption(value):

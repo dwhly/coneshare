@@ -332,6 +332,19 @@ def test_letter_holds_with_centred_role_caption_beyond_footer_rule(caption, rule
 def test_letter_holds_with_punctuated_or_compound_caption_beyond_footer_rule(caption, legacy):
     # Gate 3 r5 BLOCKER: punctuation or compound captions must not pass as running footer text.
     rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
-    baseline = in_process(legacy, pdf([rows]), [SIGNER], Mock())
-    assert_hold([rows], legacy, legacy_outcome=(baseline['status'], baseline['reason_code']))
+    assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
+    assert simple_placement.parse(pdf([rows]), SIGNER, time.monotonic() + 10) is None
+
+
+@pytest.mark.parametrize('caption', ['For and on behalf of Harbor Partners', 'On behalf of Harbor Partners',
+                                     'Executed by', 'authorised representative', 'duly authorised representative',
+                                     'Harbor Partners Directors'],
+                         ids=['for-on-behalf', 'on-behalf', 'executed-by', 'authorised-rep', 'duly-authorised',
+                              'plural-role'])
+def test_letter_holds_with_execution_caption_beyond_footer_rule(caption, legacy):
+    # Gate 3 r6 BLOCKER: execution/behalf captions under a footer-zone rule are signing blanks.
+    # Note (S-3): person_text also holds any 2-5 capitalised-word row, so running footers
+    # only pass when they contain digits or lowercase words (fail-closed by design).
+    rows = letter()[0] + [line(735, 400, 72), text(caption, 747, 220)]
+    assert_hold([rows], legacy, legacy_outcome=('bare', 'no_identity'))
     assert simple_placement.parse(pdf([rows]), SIGNER, time.monotonic() + 10) is None
