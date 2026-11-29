@@ -166,4 +166,21 @@ The test-first run against `e379b807` recorded **39 failures and 51 passes** acr
 | Legacy structural gate against `6c42f99b` | Passed. The structural JSON is byte-identical to the r2 report. |
 | Original D1 cohort with refreshed aligned Date fixture | 13 expected placements and 23 exact holds, with zero wrong placements or provider or network calls |
 
-The targeted runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. The model stayed off, with mocked responses where historical golden tests exercise the model path. The changes are uncommitted. The complete Send suite and frozen replay remain pending for the manager's `run-suite.sh` and `run-replay.sh` runs on r3. [Green evidence](green-r3.txt) [Review diff](dealroom.diff) [Structural hashes](structural-candidate.json) [r3 source hashes](final-source-hashes.json)
+The targeted runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. The model stayed off, with mocked responses where historical golden tests exercise the model path. The changes are uncommitted. The complete Send suite and frozen replay remain pending for the manager's `run-suite.sh` and `run-replay.sh` runs on r3. The r3 review diff and source hashes are archived at `7fa5470f`. [Green evidence](green-r3.txt) [Structural hashes](structural-candidate.json)
+
+## r4 Gate 3 fixes
+
+- **R1.** Any non-margin row within 60 pt on the body side keeps a header or footer rule in contention. Colon-ended captions also retain the rule beyond 60 pt through 90 pt. The colon-less and 61/90 pt letter variants and both certificate variants are legacy `bare/no_identity`. The exact 600 pt certificate already held on r3 because the caption follows the first blank. A second certificate with its caption above both blanks reproduced the erroneous placement. The uppercase letter is legacy `needs_sender/ambiguous_identity`, and the direct r3 parser still proposed a signature. The hold tests pin the legacy outcomes and require the parser to decline each fixture.
+- **Harbor letters.** The former 75 pt header rule sat 40 pt from the first body row, so both original header geometries are now hold tests. The positive header rule sits at 54 pt, with a 61 pt body gap and the same expected signature box. A separate positive fixture puts the footer rule at 735 pt, 210 pt below the nearest body row, with one margin row beyond it.
+- **R2.** The whole-row caption family now covers `Witnesses:`, `WITNESS(ES):`, `Witness signature`, `In the presence of:` and `Signed in the presence of:` at 40, 60 and 89 pt. The ordinary witness-prose positive continues to exercise the whole-row boundary.
+- **R3 and N6.** A closing Date needs a unique associated Date label and a clear path from the end of the signer block. Extra rows in that gap or in the Date identity band cause a hold. The office-use fixtures cover both regions independently, and a Date with its own label below the line still places. The closing path now requires left alignment and the 180 pt limit. The right-side rule is confined to generic blocks.
+
+The test-first run on `7fa5470f` recorded **25 failures and 94 passes**. [Red evidence](red-r4.txt)
+
+| Verification | Result |
+| --- | --- |
+| All D1 tests and seven exact goldens | 401 passed (252 r1, 23 r2, 90 r3, 29 added in r4, and 7 goldens) |
+| Focused `test_placement.py` and `test_placement_send.py` | 55 passed |
+| Legacy structural gate against `6c42f99b` | Passed with byte-identical structural JSON |
+
+The runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. Real model calls were disabled and historical provider tests used mocks. All work stayed local. The complete Send suite and frozen replay remain release gates for r4. [Green evidence](green-r4.txt) [Structural hashes](structural-candidate.json) [r4 source hashes](final-source-hashes.json) [Review diff](dealroom.diff)

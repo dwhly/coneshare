@@ -13,11 +13,15 @@ from dealroom_sign.tests.test_placement_d1 import canonical, legacy, simple_enab
 from dealroom_sign.tests.test_placement_d1_r2 import harbor_letter, place_letter
 from dealroom_sign.tests.test_placement_r14 import in_process
 
+LEGACY_BARE = ('bare', 'no_identity')
 
-def assert_hold(pages, legacy, signer=SIGNER):
+
+def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
     source = pdf(pages)
     actual = place_letter(source, [signer])
     expected = in_process(legacy, source, [signer], Mock())
+    if legacy_outcome is not None:
+        assert (expected['status'], expected['reason_code']) == legacy_outcome
     parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
     assert canonical(actual) == canonical(expected)
     assert parsed is None
@@ -45,6 +49,46 @@ def test_letter_holds_with_countersignature_line(far_side, legacy):
     assert_hold([rows + far_side], legacy)
 
 
+@pytest.mark.parametrize('caption,bottom,legacy_outcome', [
+    pytest.param('Acknowledged and agreed by Morgan Fiction', 690, LEGACY_BARE, id='colon-less'),
+    pytest.param('ACKNOWLEDGED AND AGREED', 690, ('needs_sender', 'ambiguous_identity'), id='uppercase'),
+    pytest.param('Acknowledged and agreed by Morgan Fiction:', 659, LEGACY_BARE, id='caption-61-points-above'),
+    pytest.param('Acknowledged and agreed by Morgan Fiction:', 630, LEGACY_BARE, id='caption-90-points-above'),
+])
+def test_letter_holds_with_footer_acceptance_blank(caption, bottom, legacy_outcome, legacy):
+    rows = letter()[0] + [text(caption, bottom), line(720, 400, 72), text('Page 1', 767, 280)]
+    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
+
+
+@pytest.mark.parametrize('signature_y,caption_bottom', [(600, 690), (700, 665)],
+                         ids=['review-geometry', 'caption-above-both-blanks'])
+def test_certificate_holds_with_footer_acceptance_blank(signature_y, caption_bottom, legacy):
+    rows = certificate(y=signature_y)[0] + [
+        text('Acknowledged and agreed by Morgan Fiction', caption_bottom),
+        line(720, 400, 72), text('Page 1', 767, 280),
+    ]
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+
+
+@pytest.mark.parametrize('rules', [(), ('footer',)], ids=['header', 'both'])
+def test_harbor_letter_holds_with_header_rule_near_body(rules, legacy):
+    rows = harbor_letter(rules) + [line(75, 468, 72)]
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+
+
+def test_harbor_letter_places_with_measured_footer_clearance():
+    # One margin row follows the rule, 210 pt below the closest body row.
+    signature, = fields([harbor_letter() + [line(735, 468, 72)]], 'simple_closing')
+    assert signature['evidence']['line'] == [78, 464, 298]
+
+
+def test_letter_places_with_noncaption_row_more_than_60_points_from_footer():
+    rows = letter()[0] + [text('This concludes the project update.', 659),
+                          line(720, 400, 72), text('Page 1', 767, 280)]
+    signature, = fields([rows], 'simple_closing')
+    assert signature['evidence']['line'] == [72, 492, 292]
+
+
 @pytest.mark.parametrize('extra', [
     pytest.param([line(75, 400, 72)], id='empty-far-side'),
     pytest.param([text('Page 1', 32, 280), line(75, 400, 72), text('For review:', 120)],
@@ -61,6 +105,7 @@ def test_letter_holds_with_unaccounted_header_zone_line(extra, legacy):
     'Attest:', 'Attested:', 'Attest by', 'Attested by', 'ATTESTATION',
     'Notary:', 'Notary Public', 'Countersignature:', 'Approved by:', 'Approved-by:',
     'Signature of Witness',
+    'Witnesses:', 'WITNESS(ES):', 'Witness signature', 'In the presence of:', 'Signed in the presence of:',
 ])
 def test_caption_above_lone_line_holds(caption, distance, legacy):
     assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
@@ -91,6 +136,24 @@ def test_letter_date_at_grouping_limits_places():
     assert signature['type'] == 'SIGNATURE'
     assert date['type'] == 'DATE'
     assert date['evidence']['line'] == [84, 672, 204]
+
+
+@pytest.mark.parametrize('office_bottom,date_y', [
+    pytest.param(545, 580, id='office-use-in-gap'),
+    pytest.param(545, 650, id='office-use-in-gap-outside-identity-band'),
+    pytest.param(610, 580, id='office-use-below-in-identity-band'),
+])
+def test_letter_date_holds_with_office_use_row(office_bottom, date_y, legacy):
+    rows = letter()[0] + [text('For office use only', office_bottom)] + date_blank(date_y, 72)
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+
+
+def test_letter_date_with_own_label_below_places():
+    rows = letter()[0] + [line(580, 120, 72), text('Date:', 600)]
+    signature, date = fields([rows], 'simple_closing')
+    assert signature['type'] == 'SIGNATURE'
+    assert date['type'] == 'DATE'
+    assert date['evidence']['line'] == [72, 580, 192]
 
 
 @pytest.mark.parametrize('prefix', ['', 'Company: '], ids=['bare', 'labelled'])

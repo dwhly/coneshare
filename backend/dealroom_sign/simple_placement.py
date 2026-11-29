@@ -21,8 +21,9 @@ LABELS = {'signature': 'SIGNATURE', 'by': 'SIGNATURE', 'name': 'NAME', 'printed 
           'title': 'TITLE', 'its': 'TITLE', 'company': 'COMPANY', 'date': 'DATE'}
 CLOSING = re.compile(r'^(sincerely|regards|best regards|kind regards|yours sincerely|yours truly),?$', re.I)
 CAPTION = re.compile(
-    r'^(witness(ed)?( by)?|attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|'
-    r'signature of witness)\s*:?$', re.I,
+    r'^(witness(?:es|ed|\(es\))?(?: by| signature)?|(?:signed )?in the presence of|'
+    r'attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|signature of witness)\s*:?$',
+    re.I,
 )
 COPY = re.compile(r'^(cc|bcc|copy to)\s*:', re.I)
 THREAD = re.compile(r'^(>|on .+ wrote:|[- ]*original message[- ]*|[- ]*forwarded message[- ]*)', re.I)
@@ -118,7 +119,7 @@ def extract_pages(pdf, deadline):
     return pages
 
 
-def association(line, rows):
+def associated_rows(line, rows):
     matches = []
     for row in rows:
         x0, top, x1, bottom = row['rect']
@@ -126,6 +127,11 @@ def association(line, rows):
         below = between(top-line.y, 0, 16) and abs(x0-line.x0) <= 12+EPS
         if inline or below:
             matches.append(row)
+    return matches
+
+
+def association(line, rows):
+    matches = associated_rows(line, rows)
     if len(matches) != 1:
         return None, bool(matches)
     row = matches[0]
@@ -141,23 +147,35 @@ def decorative_rule(line, rows, width, height):
         far_side = [row['rect'][3] for row in rows if row['rect'][1] < line.y - EPS]
         margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
                           for bottom in far_side)
-        near_side = (row for row in rows if between(row['rect'][1] - line.y, 0, 60))
+        near_side = ((row, row['rect'][1] - line.y) for row in rows)
     elif line.y >= .85 * height - EPS:
         far_side = [row['rect'][1] for row in rows if row['rect'][3] > line.y + EPS]
         margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
                           for top in far_side)
-        near_side = (row for row in rows if between(line.y - row['rect'][3], 0, 60))
+        near_side = ((row, line.y - row['rect'][3]) for row in rows)
     else:
         return False
-    return (bool(far_side) and margin_only
-            and not any(not margin_row(row, height) and row['text'].rstrip().endswith(':') for row in near_side)
-            and not association(line, rows)[1])
+    if not far_side or not margin_only or association(line, rows)[1]:
+        return False
+    for row, distance in near_side:
+        if margin_row(row, height):
+            continue
+        if between(distance, 0, 60):
+            return False
+        # A caption farther from the rule can still introduce a competing blank.
+        if between(distance, 60, 90) and row['text'].rstrip().endswith(':'):
+            return False
+    return True
+
+
+def in_identity_band(line, row):
+    _, top, _, bottom = row['rect']
+    return between(line.y-bottom, 0, 90) or between(top-line.y, 0, 40) or top <= line.y <= bottom
 
 
 def identity_conflict(line, rows, signer):
     for row in rows:
-        x0, top, x1, bottom = row['rect']
-        if not (between(line.y-bottom, 0, 90) or between(top-line.y, 0, 40) or top <= line.y <= bottom):
+        if not in_identity_band(line, row):
             continue
         value = row['text'].strip()
         if label(value) or CLOSING.fullmatch(value):
@@ -301,9 +319,17 @@ def parse(pdf, signer, deadline):
             return None
         if remainder:
             date = remainder[0]
+            block_bottom = signer_block[-1]['rect'][3]
             left_aligned = abs(date.x0 - sig.x0) <= 12 + EPS and date.y - sig.y <= 180 + EPS
-            if (date.y <= signer_block[-1]['rect'][3] or not (left_aligned or right_side_date(date, sig))
-                    or association(date, rows)[0] != 'DATE'):
+            if date.y <= block_bottom or not left_aligned:
+                return None
+            date_labels = associated_rows(date, rows)
+            if len(date_labels) != 1 or label(date_labels[0]['text']) != 'DATE':
+                return None
+            date_label = date_labels[0]
+            if any(row is not date_label and row not in signer_block and (
+                in_identity_band(date, row) or (row['rect'][3] > block_bottom + EPS and row['rect'][1] < date.y - EPS)
+            ) for row in rows):
                 return None
             selected.append((date, 'DATE'))
         return safe_fields(selected, page, signer, 'simple_closing', signer_block=signer_block)

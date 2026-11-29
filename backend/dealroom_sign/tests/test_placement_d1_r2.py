@@ -11,7 +11,7 @@ from dealroom_sign.tests.test_placement import no_network  # noqa: F401
 from dealroom_sign.tests.test_placement_d1 import canonical, legacy, simple_enabled  # noqa: F401
 from dealroom_sign.tests.test_placement_r14 import in_process
 
-RULES = {'header': line(75, 468, 72), 'footer': line(747, 468, 72)}
+RULES = {'header': line(54, 468, 72), 'footer': line(747, 468, 72)}
 LETTER_VARIANTS = [(), ('footer',), ('header',), ('header', 'footer')]
 LETTER_IDS = ['plain', 'footer', 'header', 'both']
 

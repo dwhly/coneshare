@@ -59,10 +59,10 @@ index d90da4be..17cacd6a 100644
 +    return result
 diff --git a/backend/dealroom_sign/simple_placement.py b/backend/dealroom_sign/simple_placement.py
 new file mode 100644
-index 00000000..bf8418ee
+index 00000000..18ea8fd3
 --- /dev/null
 +++ b/backend/dealroom_sign/simple_placement.py
-@@ -0,0 +1,465 @@
+@@ -0,0 +1,491 @@
 +"""Isolated deterministic simple-document rules and simple-v1 evidence.
 +
 +Raw rows exist only in the disposable parser. The parent accepts geometry,
@@ -86,8 +86,9 @@ index 00000000..bf8418ee
 +          'title': 'TITLE', 'its': 'TITLE', 'company': 'COMPANY', 'date': 'DATE'}
 +CLOSING = re.compile(r'^(sincerely|regards|best regards|kind regards|yours sincerely|yours truly),?$', re.I)
 +CAPTION = re.compile(
-+    r'^(witness(ed)?( by)?|attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|'
-+    r'signature of witness)\s*:?$', re.I,
++    r'^(witness(?:es|ed|\(es\))?(?: by| signature)?|(?:signed )?in the presence of|'
++    r'attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|signature of witness)\s*:?$',
++    re.I,
 +)
 +COPY = re.compile(r'^(cc|bcc|copy to)\s*:', re.I)
 +THREAD = re.compile(r'^(>|on .+ wrote:|[- ]*original message[- ]*|[- ]*forwarded message[- ]*)', re.I)
@@ -183,7 +184,7 @@ index 00000000..bf8418ee
 +    return pages
 +
 +
-+def association(line, rows):
++def associated_rows(line, rows):
 +    matches = []
 +    for row in rows:
 +        x0, top, x1, bottom = row['rect']
@@ -191,6 +192,11 @@ index 00000000..bf8418ee
 +        below = between(top-line.y, 0, 16) and abs(x0-line.x0) <= 12+EPS
 +        if inline or below:
 +            matches.append(row)
++    return matches
++
++
++def association(line, rows):
++    matches = associated_rows(line, rows)
 +    if len(matches) != 1:
 +        return None, bool(matches)
 +    row = matches[0]
@@ -206,23 +212,35 @@ index 00000000..bf8418ee
 +        far_side = [row['rect'][3] for row in rows if row['rect'][1] < line.y - EPS]
 +        margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
 +                          for bottom in far_side)
-+        near_side = (row for row in rows if between(row['rect'][1] - line.y, 0, 60))
++        near_side = ((row, row['rect'][1] - line.y) for row in rows)
 +    elif line.y >= .85 * height - EPS:
 +        far_side = [row['rect'][1] for row in rows if row['rect'][3] > line.y + EPS]
 +        margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
 +                          for top in far_side)
-+        near_side = (row for row in rows if between(line.y - row['rect'][3], 0, 60))
++        near_side = ((row, line.y - row['rect'][3]) for row in rows)
 +    else:
 +        return False
-+    return (bool(far_side) and margin_only
-+            and not any(not margin_row(row, height) and row['text'].rstrip().endswith(':') for row in near_side)
-+            and not association(line, rows)[1])
++    if not far_side or not margin_only or association(line, rows)[1]:
++        return False
++    for row, distance in near_side:
++        if margin_row(row, height):
++            continue
++        if between(distance, 0, 60):
++            return False
++        # A caption farther from the rule can still introduce a competing blank.
++        if between(distance, 60, 90) and row['text'].rstrip().endswith(':'):
++            return False
++    return True
++
++
++def in_identity_band(line, row):
++    _, top, _, bottom = row['rect']
++    return between(line.y-bottom, 0, 90) or between(top-line.y, 0, 40) or top <= line.y <= bottom
 +
 +
 +def identity_conflict(line, rows, signer):
 +    for row in rows:
-+        x0, top, x1, bottom = row['rect']
-+        if not (between(line.y-bottom, 0, 90) or between(top-line.y, 0, 40) or top <= line.y <= bottom):
++        if not in_identity_band(line, row):
 +            continue
 +        value = row['text'].strip()
 +        if label(value) or CLOSING.fullmatch(value):
@@ -366,9 +384,17 @@ index 00000000..bf8418ee
 +            return None
 +        if remainder:
 +            date = remainder[0]
++            block_bottom = signer_block[-1]['rect'][3]
 +            left_aligned = abs(date.x0 - sig.x0) <= 12 + EPS and date.y - sig.y <= 180 + EPS
-+            if (date.y <= signer_block[-1]['rect'][3] or not (left_aligned or right_side_date(date, sig))
-+                    or association(date, rows)[0] != 'DATE'):
++            if date.y <= block_bottom or not left_aligned:
++                return None
++            date_labels = associated_rows(date, rows)
++            if len(date_labels) != 1 or label(date_labels[0]['text']) != 'DATE':
++                return None
++            date_label = date_labels[0]
++            if any(row is not date_label and row not in signer_block and (
++                in_identity_band(date, row) or (row['rect'][3] > block_bottom + EPS and row['rect'][1] < date.y - EPS)
++            ) for row in rows):
 +                return None
 +            selected.append((date, 'DATE'))
 +        return safe_fields(selected, page, signer, 'simple_closing', signer_block=signer_block)
@@ -1111,7 +1137,7 @@ index 00000000..4fa53d35
 +    assert to_native_fields(placed, SIGNER['email']) == expected
 diff --git a/backend/dealroom_sign/tests/test_placement_d1_r2.py b/backend/dealroom_sign/tests/test_placement_d1_r2.py
 new file mode 100644
-index 00000000..136e79d9
+index 00000000..4f5adf6a
 --- /dev/null
 +++ b/backend/dealroom_sign/tests/test_placement_d1_r2.py
 @@ -0,0 +1,121 @@
@@ -1128,7 +1154,7 @@ index 00000000..136e79d9
 +from dealroom_sign.tests.test_placement_d1 import canonical, legacy, simple_enabled  # noqa: F401
 +from dealroom_sign.tests.test_placement_r14 import in_process
 +
-+RULES = {'header': line(75, 468, 72), 'footer': line(747, 468, 72)}
++RULES = {'header': line(54, 468, 72), 'footer': line(747, 468, 72)}
 +LETTER_VARIANTS = [(), ('footer',), ('header',), ('header', 'footer')]
 +LETTER_IDS = ['plain', 'footer', 'header', 'both']
 +
@@ -1371,10 +1397,10 @@ index 61506a65..8ee52e0a 100644
  
 diff --git a/backend/dealroom_sign/tests/test_placement_d1_r3.py b/backend/dealroom_sign/tests/test_placement_d1_r3.py
 new file mode 100644
-index 00000000..9281a189
+index 00000000..799b9446
 --- /dev/null
 +++ b/backend/dealroom_sign/tests/test_placement_d1_r3.py
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,237 @@
 +"""Gate 3 regressions for competing blanks, captions and closing geometry."""
 +
 +import time
@@ -1390,11 +1416,15 @@ index 00000000..9281a189
 +from dealroom_sign.tests.test_placement_d1_r2 import harbor_letter, place_letter
 +from dealroom_sign.tests.test_placement_r14 import in_process
 +
++LEGACY_BARE = ('bare', 'no_identity')
 +
-+def assert_hold(pages, legacy, signer=SIGNER):
++
++def assert_hold(pages, legacy, signer=SIGNER, *, legacy_outcome=None):
 +    source = pdf(pages)
 +    actual = place_letter(source, [signer])
 +    expected = in_process(legacy, source, [signer], Mock())
++    if legacy_outcome is not None:
++        assert (expected['status'], expected['reason_code']) == legacy_outcome
 +    parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
 +    assert canonical(actual) == canonical(expected)
 +    assert parsed is None
@@ -1422,6 +1452,46 @@ index 00000000..9281a189
 +    assert_hold([rows + far_side], legacy)
 +
 +
++@pytest.mark.parametrize('caption,bottom,legacy_outcome', [
++    pytest.param('Acknowledged and agreed by Morgan Fiction', 690, LEGACY_BARE, id='colon-less'),
++    pytest.param('ACKNOWLEDGED AND AGREED', 690, ('needs_sender', 'ambiguous_identity'), id='uppercase'),
++    pytest.param('Acknowledged and agreed by Morgan Fiction:', 659, LEGACY_BARE, id='caption-61-points-above'),
++    pytest.param('Acknowledged and agreed by Morgan Fiction:', 630, LEGACY_BARE, id='caption-90-points-above'),
++])
++def test_letter_holds_with_footer_acceptance_blank(caption, bottom, legacy_outcome, legacy):
++    rows = letter()[0] + [text(caption, bottom), line(720, 400, 72), text('Page 1', 767, 280)]
++    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
++
++
++@pytest.mark.parametrize('signature_y,caption_bottom', [(600, 690), (700, 665)],
++                         ids=['review-geometry', 'caption-above-both-blanks'])
++def test_certificate_holds_with_footer_acceptance_blank(signature_y, caption_bottom, legacy):
++    rows = certificate(y=signature_y)[0] + [
++        text('Acknowledged and agreed by Morgan Fiction', caption_bottom),
++        line(720, 400, 72), text('Page 1', 767, 280),
++    ]
++    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
++
++
++@pytest.mark.parametrize('rules', [(), ('footer',)], ids=['header', 'both'])
++def test_harbor_letter_holds_with_header_rule_near_body(rules, legacy):
++    rows = harbor_letter(rules) + [line(75, 468, 72)]
++    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
++
++
++def test_harbor_letter_places_with_measured_footer_clearance():
++    # One margin row follows the rule, 210 pt below the closest body row.
++    signature, = fields([harbor_letter() + [line(735, 468, 72)]], 'simple_closing')
++    assert signature['evidence']['line'] == [78, 464, 298]
++
++
++def test_letter_places_with_noncaption_row_more_than_60_points_from_footer():
++    rows = letter()[0] + [text('This concludes the project update.', 659),
++                          line(720, 400, 72), text('Page 1', 767, 280)]
++    signature, = fields([rows], 'simple_closing')
++    assert signature['evidence']['line'] == [72, 492, 292]
++
++
 +@pytest.mark.parametrize('extra', [
 +    pytest.param([line(75, 400, 72)], id='empty-far-side'),
 +    pytest.param([text('Page 1', 32, 280), line(75, 400, 72), text('For review:', 120)],
@@ -1438,6 +1508,7 @@ index 00000000..9281a189
 +    'Attest:', 'Attested:', 'Attest by', 'Attested by', 'ATTESTATION',
 +    'Notary:', 'Notary Public', 'Countersignature:', 'Approved by:', 'Approved-by:',
 +    'Signature of Witness',
++    'Witnesses:', 'WITNESS(ES):', 'Witness signature', 'In the presence of:', 'Signed in the presence of:',
 +])
 +def test_caption_above_lone_line_holds(caption, distance, legacy):
 +    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
@@ -1468,6 +1539,24 @@ index 00000000..9281a189
 +    assert signature['type'] == 'SIGNATURE'
 +    assert date['type'] == 'DATE'
 +    assert date['evidence']['line'] == [84, 672, 204]
++
++
++@pytest.mark.parametrize('office_bottom,date_y', [
++    pytest.param(545, 580, id='office-use-in-gap'),
++    pytest.param(545, 650, id='office-use-in-gap-outside-identity-band'),
++    pytest.param(610, 580, id='office-use-below-in-identity-band'),
++])
++def test_letter_date_holds_with_office_use_row(office_bottom, date_y, legacy):
++    rows = letter()[0] + [text('For office use only', office_bottom)] + date_blank(date_y, 72)
++    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
++
++
++def test_letter_date_with_own_label_below_places():
++    rows = letter()[0] + [line(580, 120, 72), text('Date:', 600)]
++    signature, date = fields([rows], 'simple_closing')
++    assert signature['type'] == 'SIGNATURE'
++    assert date['type'] == 'DATE'
++    assert date['evidence']['line'] == [72, 580, 192]
 +
 +
 +@pytest.mark.parametrize('prefix', ['', 'Company: '], ids=['bare', 'labelled'])
