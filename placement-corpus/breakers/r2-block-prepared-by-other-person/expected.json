@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-block-prepared-by-other-person",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "90a5ab3a02cc0866d4da3b57c1eeb367064936bf135bb0f2d8aa70834da91394",
+ "notes": "signer block contains a conflict that must not be hidden"
+}

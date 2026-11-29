@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-glumobileinc-20070319-s-1a-ex-10-09-436630-ex-10-09-content--fda483",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "fda483c622a73682e4b3d7c27db09bd7a6c51ed080f8ee0029b8a1f690682132",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Albert A. Pimentel",
+   "email": "albert.a.pimentel@example.test"
+  },
+  {
+   "name": "Jamie Samson",
+   "email": "jamie.samson@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "albert.a.pimentel@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    59.7,
+    285.7,
+    190.8,
+    321.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Albert A. Pimentel",
+    "run": [
+     79.7,
+     309.7,
+     150.8,
+     317.8
+    ]
+   }
+  },
+  {
+   "signer": "jamie.samson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    327.0,
+    285.7,
+    443.3,
+    321.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Jamie Samson",
+    "run": [
+     347.0,
+     309.7,
+     403.3,
+     317.8
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Albert A. Pimentel",
+     "email": "albert.a.pimentel@example.test"
+    },
+    {
+     "name": "Jamie Samson",
+     "email": "jamie.samson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Albert A. Pimentel",
+   "signers": [
+    {
+     "name": "Albert A. Pimentel",
+     "email": "albert.a.pimentel@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Jamie Samson",
+   "signers": [
+    {
+     "name": "Jamie Samson",
+     "email": "jamie.samson@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-bangiinc-05-25-2005-ex-10-premium-managed-hosting-agreement-fa6421",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "fa64219e1d671f17b214f84473fd32957899a96b869088dcbab3dd41b3b22cdb",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Ryan Thompson",
+   "email": "ryan.thompson@example.test"
+  },
+  {
+   "name": "Chester Ku",
+   "email": "chester.ku@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "ryan.thompson@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    34.5,
+    370.6,
+    160.8,
+    406.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Ryan Thompson",
+    "run": [
+     54.5,
+     394.6,
+     120.8,
+     402.8
+    ]
+   }
+  },
+  {
+   "signer": "chester.ku@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    271.8,
+    370.6,
+    380.4,
+    406.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Chester Ku",
+    "run": [
+     291.8,
+     394.6,
+     340.4,
+     402.8
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Ryan Thompson",
+     "email": "ryan.thompson@example.test"
+    },
+    {
+     "name": "Chester Ku",
+     "email": "chester.ku@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Ryan Thompson",
+   "signers": [
+    {
+     "name": "Ryan Thompson",
+     "email": "ryan.thompson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Chester Ku",
+   "signers": [
+    {
+     "name": "Chester Ku",
+     "email": "chester.ku@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

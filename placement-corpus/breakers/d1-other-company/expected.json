@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-other-company",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "f987d27f2c958ec990cd6b288b3f6aca7eaff9646fe4b39de1c7ea00a46cbf76",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

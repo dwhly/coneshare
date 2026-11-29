@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-two-lines",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "cbb2d913eb259fadbbc69c1474888d928ea50581354c0ba4ee949c9d643fd8de",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

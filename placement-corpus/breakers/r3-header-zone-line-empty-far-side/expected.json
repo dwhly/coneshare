@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-header-zone-line-empty-far-side",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "dfb2e38bbeee8cd91ce964337fa6766d4483863d0085efeaa7963d3b8a320805",
+ "notes": "unaccounted header-zone line"
+}

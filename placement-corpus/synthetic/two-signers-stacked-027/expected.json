@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-stacked-027",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  },
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    401,
+    300,
+    419
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    621,
+    300,
+    639
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "b7342ccd3badc10e1188c07b830c4ff7d4206746aeb8c02d1c026815bdcea913",
+ "notes": "Two signers, two stacked `By:`/`Name:` blocks. Page order is Emery Dummy then Harper Imaginary; the request lists them as ['Harper Imaginary', 'Emery Dummy']. Each signer must land only in their own block."
+}

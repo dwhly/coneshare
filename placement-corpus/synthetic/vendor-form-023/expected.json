@@ -1,0 +1,66 @@
+{
+ "id": "synthetic/vendor-form-023",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    200,
+    281,
+    380,
+    299
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    200,
+    326,
+    380,
+    339
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    366,
+    380,
+    379
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    406,
+    380,
+    419
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "4dc88a609bab486884dade925d42c9073259e3677ffffd872c778399bd995bce",
+ "notes": "Labelled blanks (Signature/Name/Title/Company), label left of each line, spacing 40, x=200. Non-signature fields are optional in the expectation."
+}

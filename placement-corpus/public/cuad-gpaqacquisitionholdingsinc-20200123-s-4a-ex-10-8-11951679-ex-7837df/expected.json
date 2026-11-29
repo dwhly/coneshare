@@ -1,0 +1,48 @@
+{
+ "id": "public/cuad-gpaqacquisitionholdingsinc-20200123-s-4a-ex-10-8-11951679-ex-7837df",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "7837df24989af83a369b3f1e8cf7aaf8b2cb38d85faef493496dac19830debde",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Mark P. Huston",
+   "email": "mark.p.huston@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "mark.p.huston@example.test",
+   "type": "SIGNATURE",
+   "page": 17,
+   "zone": [
+    346.9,
+    164.8,
+    469.4,
+    201.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Mark P. Huston",
+    "run": [
+     366.9,
+     188.8,
+     429.4,
+     197.0
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "single:Mark P. Huston",
+   "signers": [
+    {
+     "name": "Mark P. Huston",
+     "email": "mark.p.huston@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

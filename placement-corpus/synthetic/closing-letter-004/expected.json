@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-004",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    465.75,
+    328,
+    483.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "4f9c48d59af4e8cb737d1ce1d8384b10c3bc9ed79bece1cc4c3b48465bb27cc4",
+ "notes": "Letter closing \"Yours sincerely,\"; typed name Taylor Mockson 48 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=108."
+}

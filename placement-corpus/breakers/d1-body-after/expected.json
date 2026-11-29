@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-body-after",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "b671b8fed742854920e281f9915c118d206b5c1d424aa3ddf283fb695b14d1f5",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

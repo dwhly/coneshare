@@ -1,0 +1,133 @@
+{
+ "id": "public/cuad-wellsfargomortgagebackedsecurities2006-6trust-05-11-2006-ex--52d38b",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "52d38bb604b74c52a7b5a38b60fc70f1edc32f3d53bd06b310b60ff2f4d8e5ab",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Todd Harper",
+   "email": "todd.harper@example.test"
+  },
+  {
+   "name": "Mark J. Evans II",
+   "email": "mark.j.evans.ii@example.test"
+  },
+  {
+   "name": "Jennifer L. Richardson",
+   "email": "jennifer.l.richardson@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "todd.harper@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    10.6,
+    307.6,
+    134.9,
+    342.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Todd Harper",
+    "run": [
+     30.6,
+     331.6,
+     94.9,
+     338.4
+    ]
+   }
+  },
+  {
+   "signer": "mark.j.evans.ii@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    169.7,
+    307.6,
+    315.5,
+    342.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Mark J. Evans II",
+    "run": [
+     189.7,
+     331.6,
+     275.5,
+     338.4
+    ]
+   }
+  },
+  {
+   "signer": "jennifer.l.richardson@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    10.6,
+    377.2,
+    182.3,
+    412.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Jennifer L. Richardson",
+    "run": [
+     30.6,
+     401.2,
+     142.3,
+     408.0
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Todd Harper",
+     "email": "todd.harper@example.test"
+    },
+    {
+     "name": "Mark J. Evans II",
+     "email": "mark.j.evans.ii@example.test"
+    },
+    {
+     "name": "Jennifer L. Richardson",
+     "email": "jennifer.l.richardson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Todd Harper",
+   "signers": [
+    {
+     "name": "Todd Harper",
+     "email": "todd.harper@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Mark J. Evans II",
+   "signers": [
+    {
+     "name": "Mark J. Evans II",
+     "email": "mark.j.evans.ii@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Jennifer L. Richardson",
+   "signers": [
+    {
+     "name": "Jennifer L. Richardson",
+     "email": "jennifer.l.richardson@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

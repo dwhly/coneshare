@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    150,
+    541,
+    370,
+    559
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "4b6b69b3aae6a4fea66f51b94f994959cb84bfb4d86610cae64a63a5e69ead97",
+ "notes": "Single signer, one sole signing line (280 pt wide) at x=150, baseline y=560, font Courier 9; nothing else could be signed. A box ending at the line is expected."
+}

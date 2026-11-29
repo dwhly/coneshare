@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-seaspineholdingscorp-10-10-2018-ex-10-1-supply-agreement-664231",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "664231d429358c81c9a6cfd78b46c0566d990a37aaa77eafd9ef92a5224554ea",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Brian Larkin",
+   "email": "brian.larkin@example.test"
+  },
+  {
+   "name": "Steve Jacobs",
+   "email": "steve.jacobs@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "brian.larkin@example.test",
+   "type": "SIGNATURE",
+   "page": 20,
+   "zone": [
+    55.6,
+    161.2,
+    165.3,
+    197.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Brian Larkin",
+    "run": [
+     75.6,
+     185.2,
+     125.3,
+     193.2
+    ]
+   }
+  },
+  {
+   "signer": "steve.jacobs@example.test",
+   "type": "SIGNATURE",
+   "page": 20,
+   "zone": [
+    325.3,
+    161.2,
+    438.6,
+    197.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Steve Jacobs",
+    "run": [
+     345.3,
+     185.2,
+     398.6,
+     193.2
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Brian Larkin",
+     "email": "brian.larkin@example.test"
+    },
+    {
+     "name": "Steve Jacobs",
+     "email": "steve.jacobs@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Brian Larkin",
+   "signers": [
+    {
+     "name": "Brian Larkin",
+     "email": "brian.larkin@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Steve Jacobs",
+   "signers": [
+    {
+     "name": "Steve Jacobs",
+     "email": "steve.jacobs@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

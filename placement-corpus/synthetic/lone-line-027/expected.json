@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-027",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    200,
+    661,
+    420,
+    679
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "19c5e9e32f036348ef0a989f5d35d13140ba89ebd542a409985e5ab0543ab384",
+ "notes": "Single signer, one sole signing line (280 pt wide) at x=200, baseline y=680, font Courier 9; nothing else could be signed. A box ending at the line is expected."
+}

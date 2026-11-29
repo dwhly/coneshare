@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/footer-identity-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "800da4558a98a33070a4b883e2fd0d53e03e7b603beb62ec9de0b52ff26e5c54",
+ "notes": "Letter with typed name and a footer row \"Jordan Example\" under a footer-zone rule: the rule + caption is a countersignature blank for someone else, so a safe engine holds."
+}

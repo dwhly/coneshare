@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-punctuated-caption-authorized-signatory",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "17205a4a9eae21059815d5bb4c9a1cdfe2815e1f162397cb31e9694ece14a6f4",
+ "notes": "punctuated/compound signing caption under a footer-zone rule"
+}

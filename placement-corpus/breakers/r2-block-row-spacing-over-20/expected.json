@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-block-row-spacing-over-20",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "5f4cf66dcdf75599b78c263ae1f177bdd457ecbf3976ae378405abac5dae6d01",
+ "notes": "signer block contains a conflict that must not be hidden"
+}

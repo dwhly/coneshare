@@ -1,0 +1,41 @@
+{
+ "id": "synthetic/sig-block-012",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test",
+   "company": "Lantern Works LLC"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "1e20de1a6e1f534580d46a3ec2d33943f00635a50a3f4bacc4b797b0074d6a7a",
+ "notes": "Single-signer block in the engine NDA-fixture style (recital on page 1 naming both companies; company heading, line, \"Name / title:\", Date column), signing line baseline 209 on page 2."
+}

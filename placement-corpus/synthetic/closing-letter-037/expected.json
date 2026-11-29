@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-037",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    78,
+    482.5,
+    298,
+    500.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "8d22d0490ab7e2dabecc2e9b3614334d604b98674700876bccafc7c804051e8c",
+ "notes": "Letter closing \"Thank you,\"; typed name Riley Sample 64 pt below the closing; the empty gap is the signing space. Helvetica 10 pt, left edge x=78."
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-cerus-corporation-first-amend-to-supply-and-manufacturing-ag-64d4b2",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "64d4b2c029e910d378998d29734ab11e67a2aabdd3f991e0d2a613e38e9a1343",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Tore Wistedt",
+   "email": "tore.wistedt@example.test"
+  },
+  {
+   "name": "Kevin D. Green",
+   "email": "kevin.d.green@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "tore.wistedt@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    46.5,
+    39.4,
+    170.8,
+    76.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Tore Wistedt",
+    "run": [
+     66.5,
+     63.4,
+     130.8,
+     72.9
+    ]
+   }
+  },
+  {
+   "signer": "kevin.d.green@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    278.1,
+    39.4,
+    413.3,
+    76.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Kevin D. Green",
+    "run": [
+     298.1,
+     63.4,
+     373.3,
+     72.9
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Tore Wistedt",
+     "email": "tore.wistedt@example.test"
+    },
+    {
+     "name": "Kevin D. Green",
+     "email": "kevin.d.green@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Tore Wistedt",
+   "signers": [
+    {
+     "name": "Tore Wistedt",
+     "email": "tore.wistedt@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Kevin D. Green",
+   "signers": [
+    {
+     "name": "Kevin D. Green",
+     "email": "kevin.d.green@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

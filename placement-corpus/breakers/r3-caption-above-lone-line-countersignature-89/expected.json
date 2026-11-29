@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-countersignature-89",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "99cab0ef0d9bea50e62caebd52f63625c1485c0c6e9d98927086cb72543a5cef",
+ "notes": "caption \"Countersignature:\" 89 pt above the lone line: the line is not the signer's"
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-782c651fc7cf288ec2f8857de0d6bb58-6d796e",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "6d796eb5d2ce94f30f823d780b210c46503265e9b1252940667dcf091545f3c7",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "J.H. Cromarty",
+   "email": "j.h.cromarty@example.test"
+  },
+  {
+   "name": "Timothy L. Vaill",
+   "email": "timothy.l.vaill@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "j.h.cromarty@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    -14.0,
+    312.8,
+    120.5,
+    350.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "J.H. Cromarty",
+    "run": [
+     6.0,
+     336.8,
+     80.5,
+     346.5
+    ]
+   }
+  },
+  {
+   "signer": "timothy.l.vaill@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    283.9,
+    312.8,
+    427.8,
+    350.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Timothy L. Vaill",
+    "run": [
+     303.9,
+     336.8,
+     387.8,
+     346.5
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "J.H. Cromarty",
+     "email": "j.h.cromarty@example.test"
+    },
+    {
+     "name": "Timothy L. Vaill",
+     "email": "timothy.l.vaill@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:J.H. Cromarty",
+   "signers": [
+    {
+     "name": "J.H. Cromarty",
+     "email": "j.h.cromarty@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Timothy L. Vaill",
+   "signers": [
+    {
+     "name": "Timothy L. Vaill",
+     "email": "timothy.l.vaill@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

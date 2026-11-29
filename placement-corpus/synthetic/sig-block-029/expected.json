@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-029",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    581,
+    272,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a977273c3b6517c4783f58f31fdc89c53854425237f6ee9757575809d3a049cd",
+ "notes": "Single-signer signature block, layout `under`: signing line at baseline 600; printed name Jordan Placeholder attached to it. Times 9."
+}

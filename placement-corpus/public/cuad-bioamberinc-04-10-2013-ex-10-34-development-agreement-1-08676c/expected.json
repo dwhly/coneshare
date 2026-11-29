@@ -1,0 +1,48 @@
+{
+ "id": "public/cuad-bioamberinc-04-10-2013-ex-10-34-development-agreement-1-08676c",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "08676c1ea03a5e316cd1f2d737cfb77cc5f45678e15b0ccf06ac20a48f81863c",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Jack Staboch",
+   "email": "jack.staboch@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "jack.staboch@example.test",
+   "type": "SIGNATURE",
+   "page": 12,
+   "zone": [
+    31.3,
+    82.1,
+    146.2,
+    118.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Jack Staboch",
+    "run": [
+     51.3,
+     106.1,
+     106.2,
+     114.3
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "single:Jack Staboch",
+   "signers": [
+    {
+     "name": "Jack Staboch",
+     "email": "jack.staboch@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-witness-caption-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "78f3f677003f359e633a244c4730f29411d8062db97c06e496a39584bc653b67",
+ "notes": "A single line captioned \"Notary Public\" (below the line) names no signer, and the caption marks a third party."
+}

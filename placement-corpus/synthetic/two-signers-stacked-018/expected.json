@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-018",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test",
+   "company": "Riverstone Printing LLC"
+  },
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    381,
+    288,
+    399
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    400,
+    481,
+    414
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "9b39bcc6cf650fa7b72a55ae5dffc32c7be462bc1bf5c284e986c8c793f8b781",
+ "notes": "Two signers in the engine NDA-fixture style; page order Riley Sample (Riverstone Printing LLC) then Morgan Fiction (Northfield Sample Co.); request order ['Riley Sample', 'Morgan Fiction']. Each signer must land only in their own block."
+}

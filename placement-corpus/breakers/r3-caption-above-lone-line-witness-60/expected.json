@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-witness-60",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "b9787e7b3c6e380493b0ee599f50a187cdab7626f7234bcffa8aa0fc0c6643b8",
+ "notes": "caption \"Witness:\" 60 pt above the lone line: the line is not the signer's"
+}

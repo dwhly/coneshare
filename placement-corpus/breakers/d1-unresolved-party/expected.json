@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-unresolved-party",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "beafed858e82941fb31a8948c440f4fb1f294a24b566c551588acba5cd76e995",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

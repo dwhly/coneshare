@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    78,
+    460.5,
+    298,
+    478.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "665c3c4c248c19d3c6d60529066531340fc679ed1b2a3505d2831102bc144d2f",
+ "notes": "Letter closing \"Yours sincerely,\"; typed name Avery Example 72 pt below the closing; the empty gap is the signing space. Helvetica 10 pt, left edge x=78."
+}

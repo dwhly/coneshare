@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-norule-002",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "cef6ad3b6d82a05730e02ca4aba12c4bb0981650c0203a25300479bb9440b940",
+ "notes": "Letter with typed name and a footer row \"Counterparty Representative\" but NO rule or blank near it. Authoring note: first drafted as a hold; on review there is no second blank, so the closing placement is correct (ground truth corrected before the report)."
+}

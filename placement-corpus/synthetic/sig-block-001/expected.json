@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    401,
+    510,
+    419
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a713a2884c97593aadf37c57642f2df97f5f7dfa85d04e4f94f8e5fc7b3b5109",
+ "notes": "Single-signer signature block, layout `by`: signing line at baseline 420; printed name Taylor Mockson attached to it. Times 9."
+}

@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-008",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    78,
+    520.5,
+    298,
+    538.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "7100635335268b34580739cb065eb55595edb36cf511102463f17764d010a6ad",
+ "notes": "Letter closing \"Thank you,\"; typed name Quinn Fabricate 72 pt below the closing; the empty gap is the signing space. Times 10 pt, left edge x=78."
+}

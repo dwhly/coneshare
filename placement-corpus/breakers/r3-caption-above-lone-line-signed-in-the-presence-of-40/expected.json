@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-signed-in-the-presence-of-40",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "3afe8204972ff540b79992011b575e940d6fa50b1b3c253c19532ad83883a6f5",
+ "notes": "caption \"Signed in the presence of:\" 40 pt above the lone line: the line is not the signer's"
+}

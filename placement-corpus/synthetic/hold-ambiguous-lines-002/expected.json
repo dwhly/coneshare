@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-ambiguous-lines-002",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "11a7030d2e9db610eac402074c999d2b96f0273aefd73781e8de3414cd180d5f",
+ "notes": "Several identical lines, no labels and no name: there is no way to know which line is the signer's."
+}

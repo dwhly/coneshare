@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-002",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  },
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "72b919cd87a16e6c75f4d75f19dfff884e3932871fa9cd0942442eb0eb062a66",
+ "notes": "Two signers side by side: left column Sasha Illustrative, right column Quinn Fabricate; request order ['Quinn Fabricate', 'Sasha Illustrative']."
+}

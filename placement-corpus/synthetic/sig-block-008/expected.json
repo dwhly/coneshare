@@ -1,0 +1,41 @@
+{
+ "id": "synthetic/sig-block-008",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    311,
+    288,
+    329
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    330,
+    481,
+    344
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "d845df279bd1359df253d6509a62387f332ca925e9a635b5cd228e41496850cf",
+ "notes": "Single-signer block in the engine NDA-fixture style (recital on page 1 naming both companies; company heading, line, \"Name / title:\", Date column), signing line baseline 330 on page 2."
+}

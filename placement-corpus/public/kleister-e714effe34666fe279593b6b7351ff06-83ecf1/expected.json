@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-e714effe34666fe279593b6b7351ff06-83ecf1",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "83ecf154dd83e3c3994c561cc81ca01cd3141f3316fc1fcb681a9463ef384c08",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Fedele V. Scutti",
+   "email": "fedele.v.scutti@example.test"
+  },
+  {
+   "name": "Clifford L. Neuman",
+   "email": "clifford.l.neuman@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "fedele.v.scutti@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    202.1,
+    474.2,
+    347.5,
+    513.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Fedele V. Scutti",
+    "run": [
+     222.1,
+     498.2,
+     307.5,
+     509.7
+    ]
+   }
+  },
+  {
+   "signer": "clifford.l.neuman@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    221.6,
+    601.0,
+    384.7,
+    640.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Clifford L. Neuman",
+    "run": [
+     241.6,
+     625.0,
+     344.7,
+     636.5
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Fedele V. Scutti",
+     "email": "fedele.v.scutti@example.test"
+    },
+    {
+     "name": "Clifford L. Neuman",
+     "email": "clifford.l.neuman@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Fedele V. Scutti",
+   "signers": [
+    {
+     "name": "Fedele V. Scutti",
+     "email": "fedele.v.scutti@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Clifford L. Neuman",
+   "signers": [
+    {
+     "name": "Clifford L. Neuman",
+     "email": "clifford.l.neuman@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

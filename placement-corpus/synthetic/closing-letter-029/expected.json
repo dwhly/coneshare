@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-029",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    444.5,
+    328,
+    462.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "fa0f6b82390b6266bd977c6b9e39f6e08bd8ad116e2e9e528a46aaa29511e340",
+ "notes": "Letter closing \"Best regards,\"; typed name Rowan Specimen 56 pt below the closing; the empty gap is the signing space. Courier 10 pt, left edge x=108."
+}

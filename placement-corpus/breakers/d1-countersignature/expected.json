@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-countersignature",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "b2fa5203a2fe5ee4440824662ec73797c8d6330ca6d59e9157870994d23137e0",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-scan-line-006",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "cbb41fdf2be2dbd7d33f98d34a30ec3b27bd34ca8a93ceca3b4eb3c7902cb32d",
+ "notes": "A bare line with no text context at all (as in a scan): the placement has nothing to attribute it to."
+}

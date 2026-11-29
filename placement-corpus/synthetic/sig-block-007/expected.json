@@ -1,0 +1,41 @@
+{
+ "id": "synthetic/sig-block-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "33d6de18501d3241a97aa6241240a7b82c89d1824d1882fb90fc410c3e9e8f76",
+ "notes": "Single-signer block in the engine NDA-fixture style (recital on page 1 naming both companies; company heading, line, \"Name / title:\", Date column), signing line baseline 209 on page 2."
+}

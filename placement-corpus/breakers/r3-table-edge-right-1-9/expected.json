@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-table-edge-right-1-9",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "8bf72133af74718208e23ed3386921ec36d37dd78bb2a660abd628fb4b0c7659",
+ "notes": "line touches a table edge: it is a cell border, not a blank"
+}

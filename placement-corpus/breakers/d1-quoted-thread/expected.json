@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-quoted-thread",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "98112da4b1a855362ec57f28a3333909374dc68d6e399575fb437c5a5147aade",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

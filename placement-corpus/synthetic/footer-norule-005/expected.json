@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-norule-005",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "099dd0338abada05f6f32315e250435d506b4f93b987eb26b34eab9c06d77060",
+ "notes": "Letter with typed name and a footer row \"Buyer\" but NO rule or blank near it. Authoring note: first drafted as a hold; on review there is no second blank, so the closing placement is correct (ground truth corrected before the report)."
+}

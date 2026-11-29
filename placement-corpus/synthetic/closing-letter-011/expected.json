@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-011",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    459.0,
+    328,
+    477.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "40e235d69863082f6ddfc25f87c571ec3d1da311a26ae7ce915e04192c141f35",
+ "notes": "Letter closing \"Kind regards,\"; typed name Sasha Illustrative 72 pt below the closing; the empty gap is the signing space. Courier 12 pt, left edge x=108."
+}

@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-029",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    200,
+    581,
+    420,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "c583616f0c830e3fa4a61fe5e6316bea79df34847173d0244245ebfe4106d9bf",
+ "notes": "Single signer, one sole signing line (220 pt wide) at x=200, baseline y=600, font Helvetica 11; nothing else could be signed. A box ending at the line is expected."
+}

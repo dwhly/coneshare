@@ -1,0 +1,247 @@
+{
+ "id": "public/cuad-veoneer-inc-02-21-2020-ex-10-11-joint-venture-agreement-ac0246",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "ac02468941fdcda11199308ac28d7e7c4ffcf3c3e5eaf99b4dff7f3618200460",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Mats Backman",
+   "email": "mats.backman@example.test"
+  },
+  {
+   "name": "Amelie Wendels",
+   "email": "amelie.wendels@example.test"
+  },
+  {
+   "name": "Eric R. Swanson",
+   "email": "eric.r.swanson@example.test"
+  },
+  {
+   "name": "Yasushi Kawaguchi",
+   "email": "yasushi.kawaguchi@example.test"
+  },
+  {
+   "name": "John T. Jensen",
+   "email": "john.t.jensen@example.test"
+  },
+  {
+   "name": "Steven M.",
+   "email": "steven.m@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "mats.backman@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    45.9,
+    132.2,
+    173.4,
+    169.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Mats Backman",
+    "run": [
+     65.9,
+     156.2,
+     133.4,
+     165.7
+    ]
+   }
+  },
+  {
+   "signer": "amelie.wendels@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    45.4,
+    179.0,
+    177.2,
+    216.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Amelie Wendels",
+    "run": [
+     65.4,
+     203.0,
+     137.2,
+     212.4
+    ]
+   }
+  },
+  {
+   "signer": "eric.r.swanson@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    45.8,
+    274.9,
+    179.1,
+    312.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Eric R. Swanson",
+    "run": [
+     65.8,
+     298.9,
+     139.1,
+     308.4
+    ]
+   }
+  },
+  {
+   "signer": "yasushi.kawaguchi@example.test",
+   "type": "SIGNATURE",
+   "page": 3,
+   "zone": [
+    45.5,
+    396.1,
+    189.8,
+    433.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Yasushi Kawaguchi",
+    "run": [
+     65.5,
+     420.1,
+     149.8,
+     429.6
+    ]
+   }
+  },
+  {
+   "signer": "john.t.jensen@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    45.7,
+    157.5,
+    171.5,
+    195.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "John T. Jensen",
+    "run": [
+     65.7,
+     181.5,
+     131.5,
+     191.0
+    ]
+   }
+  },
+  {
+   "signer": "steven.m@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    45.8,
+    303.9,
+    155.2,
+    341.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Steven M.",
+    "run": [
+     65.8,
+     327.9,
+     115.2,
+     337.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Mats Backman",
+     "email": "mats.backman@example.test"
+    },
+    {
+     "name": "Amelie Wendels",
+     "email": "amelie.wendels@example.test"
+    },
+    {
+     "name": "Eric R. Swanson",
+     "email": "eric.r.swanson@example.test"
+    },
+    {
+     "name": "Yasushi Kawaguchi",
+     "email": "yasushi.kawaguchi@example.test"
+    },
+    {
+     "name": "John T. Jensen",
+     "email": "john.t.jensen@example.test"
+    },
+    {
+     "name": "Steven M.",
+     "email": "steven.m@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Mats Backman",
+   "signers": [
+    {
+     "name": "Mats Backman",
+     "email": "mats.backman@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Amelie Wendels",
+   "signers": [
+    {
+     "name": "Amelie Wendels",
+     "email": "amelie.wendels@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Eric R. Swanson",
+   "signers": [
+    {
+     "name": "Eric R. Swanson",
+     "email": "eric.r.swanson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Yasushi Kawaguchi",
+   "signers": [
+    {
+     "name": "Yasushi Kawaguchi",
+     "email": "yasushi.kawaguchi@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:John T. Jensen",
+   "signers": [
+    {
+     "name": "John T. Jensen",
+     "email": "john.t.jensen@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Steven M.",
+   "signers": [
+    {
+     "name": "Steven M.",
+     "email": "steven.m@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

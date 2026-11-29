@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-002",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test",
+   "company": "Maple Quay Holdings Inc."
+  },
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test",
+   "company": "Harbor Light Analytics LLC"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "74b92b47b512686c3121d6abdc7e3f628cf2bbf51df44365225f5e1ed5530d91",
+ "notes": "Two signers in the engine NDA-fixture style; page order Devon Notional (Maple Quay Holdings Inc.) then Riley Sample (Harbor Light Analytics LLC); request order ['Devon Notional', 'Riley Sample']. Each signer must land only in their own block."
+}

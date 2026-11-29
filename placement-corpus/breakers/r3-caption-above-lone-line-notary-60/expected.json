@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-notary-60",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "88c20d56f1eca0e457e9a29c70ca9f4a4e1af1a3a6b350f0b92d383e9c37fe42",
+ "notes": "caption \"Notary:\" 60 pt above the lone line: the line is not the signer's"
+}

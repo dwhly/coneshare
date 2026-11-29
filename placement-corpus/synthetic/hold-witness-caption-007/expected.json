@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-witness-caption-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "ad6081e2523120e6cbc4c75b355bafcdf8c0ddb94e7dfe860d36437cd43569bc",
+ "notes": "A single line captioned \"Countersignature\" (below the line) names no signer, and the caption marks a third party."
+}

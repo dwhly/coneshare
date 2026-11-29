@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-name-in-body-004",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "607b38377908bb32a0c9f82414e8afcf0bdc46584a7ee6d948b2ceecf37990aa",
+ "notes": "The name appears only in prose; the page has no signing line or block."
+}

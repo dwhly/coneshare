@@ -1,0 +1,15 @@
+{
+ "id": "breakers/r3-company-mismatch-labelled",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test",
+   "company": "Example Lantern LLC"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "8e28683c7eb435aaaf124b41ab45980de7e0dd39c813469d90ef30e710fbddab",
+ "notes": "signer block names a different company than the signer"
+}

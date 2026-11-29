@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-usasyntheticfuelcorp-10-21-2010-ex-10-10-strategic-alliance--c6fc7b",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "c6fc7bacef8be4812bcb9300556a635da0f7d7f8e85d3c40cbc53822260b7f85",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Brian L. Acton",
+   "email": "brian.l.acton@example.test"
+  },
+  {
+   "name": "H.H. Graves",
+   "email": "h.h.graves@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "brian.l.acton@example.test",
+   "type": "SIGNATURE",
+   "page": 20,
+   "zone": [
+    312.8,
+    95.4,
+    432.8,
+    131.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Brian L. Acton",
+    "run": [
+     332.8,
+     119.4,
+     392.8,
+     127.6
+    ]
+   }
+  },
+  {
+   "signer": "h.h.graves@example.test",
+   "type": "SIGNATURE",
+   "page": 20,
+   "zone": [
+    312.8,
+    157.2,
+    424.0,
+    193.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "H.H. Graves",
+    "run": [
+     332.8,
+     181.2,
+     384.0,
+     189.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Brian L. Acton",
+     "email": "brian.l.acton@example.test"
+    },
+    {
+     "name": "H.H. Graves",
+     "email": "h.h.graves@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Brian L. Acton",
+   "signers": [
+    {
+     "name": "Brian L. Acton",
+     "email": "brian.l.acton@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:H.H. Graves",
+   "signers": [
+    {
+     "name": "H.H. Graves",
+     "email": "h.h.graves@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-010",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test",
+   "company": "Northfield Sample Co."
+  },
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test",
+   "company": "Maple Quay Holdings Inc."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    221,
+    288,
+    239
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    240,
+    481,
+    254
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "0bc7b405dd877a1bf2f6f54dd7bf6caecd052acd3ae7452879dbce821ea578fa",
+ "notes": "Two signers in the engine NDA-fixture style; page order Casey Testwell (Northfield Sample Co.) then Jordan Placeholder (Maple Quay Holdings Inc.); request order ['Casey Testwell', 'Jordan Placeholder']. Each signer must land only in their own block."
+}

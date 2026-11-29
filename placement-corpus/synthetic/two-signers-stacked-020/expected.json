@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-020",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test",
+   "company": "Lantern Works LLC"
+  },
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test",
+   "company": "Riverstone Printing LLC"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    381,
+    288,
+    399
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    400,
+    481,
+    414
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "25abd1b1615bf9923ce8dfaa34b429a6f6ee231fb305fe651043d4a13b7dee99",
+ "notes": "Two signers in the engine NDA-fixture style; page order Rowan Specimen (Lantern Works LLC) then Taylor Mockson (Riverstone Printing LLC); request order ['Rowan Specimen', 'Taylor Mockson']. Each signer must land only in their own block."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-other-person-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "291a571df86735af6cb8e1aed761a894626ef59ba627509a4ce9fdb709e73c6c",
+ "notes": "Only block names Emery Dummy; the requested signer is Avery Example. Any placement would be for the wrong person."
+}

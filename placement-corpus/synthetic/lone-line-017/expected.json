@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-017",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    120,
+    621,
+    340,
+    639
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "1368a277cebd8b83e3c530dc66f9b88f0abf604877ae760bb97c66261f549dd6",
+ "notes": "Single signer, one sole signing line (280 pt wide) at x=120, baseline y=640, font Courier 11; nothing else could be signed. A box ending at the line is expected."
+}

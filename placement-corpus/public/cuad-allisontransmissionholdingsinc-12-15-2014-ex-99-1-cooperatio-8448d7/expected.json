@@ -1,0 +1,238 @@
+{
+ "id": "public/cuad-allisontransmissionholdingsinc-12-15-2014-ex-99-1-cooperatio-8448d7",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "8448d77468a7ac3183ce5d9b6986ed563e273fbfbba1d74098de05c893887d2a",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Eric C. Scroggins",
+   "email": "eric.c.scroggins@example.test"
+  },
+  {
+   "name": "George F. Hamel",
+   "email": "george.f.hamel@example.test"
+  },
+  {
+   "name": "Gregory P. Spivy",
+   "email": "gregory.p.spivy@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "eric.c.scroggins@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    353.2,
+    82.1,
+    481.4,
+    118.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Eric C. Scroggins",
+    "run": [
+     373.2,
+     106.1,
+     441.4,
+     114.3
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    82.1,
+    479.5,
+    118.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     106.1,
+     439.5,
+     114.3
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    146.5,
+    479.5,
+    182.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     170.5,
+     439.5,
+     178.7
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    210.9,
+    479.5,
+    247.1
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     234.9,
+     439.5,
+     243.1
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    275.3,
+    479.5,
+    311.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     299.3,
+     439.5,
+     307.5
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    339.7,
+    479.5,
+    375.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     363.7,
+     439.5,
+     371.9
+    ]
+   }
+  },
+  {
+   "signer": "george.f.hamel@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.2,
+    404.0,
+    479.5,
+    440.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "George F. Hamel",
+    "run": [
+     373.2,
+     428.0,
+     439.5,
+     436.2
+    ]
+   }
+  },
+  {
+   "signer": "gregory.p.spivy@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    297.7,
+    448.2,
+    424.0,
+    484.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Gregory P. Spivy",
+    "run": [
+     317.7,
+     472.2,
+     384.0,
+     480.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Eric C. Scroggins",
+     "email": "eric.c.scroggins@example.test"
+    },
+    {
+     "name": "George F. Hamel",
+     "email": "george.f.hamel@example.test"
+    },
+    {
+     "name": "Gregory P. Spivy",
+     "email": "gregory.p.spivy@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Eric C. Scroggins",
+   "signers": [
+    {
+     "name": "Eric C. Scroggins",
+     "email": "eric.c.scroggins@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:George F. Hamel",
+   "signers": [
+    {
+     "name": "George F. Hamel",
+     "email": "george.f.hamel@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Gregory P. Spivy",
+   "signers": [
+    {
+     "name": "Gregory P. Spivy",
+     "email": "gregory.p.spivy@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

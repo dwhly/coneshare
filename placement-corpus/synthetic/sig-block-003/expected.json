@@ -1,0 +1,41 @@
+{
+ "id": "synthetic/sig-block-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test",
+   "company": "Maple Quay Holdings Inc."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    241,
+    288,
+    259
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    260,
+    481,
+    274
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "e5c77f7f8dead5f3792a63f041ca814cc223cf691bdd1c7af973c9d1d068d7f9",
+ "notes": "Single-signer block in the engine NDA-fixture style (recital on page 1 naming both companies; company heading, line, \"Name / title:\", Date column), signing line baseline 260 on page 2."
+}

@@ -1,0 +1,66 @@
+{
+ "id": "synthetic/vendor-form-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    150,
+    461,
+    330,
+    479
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    150,
+    500,
+    330,
+    513
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    150,
+    534,
+    330,
+    547
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    150,
+    568,
+    330,
+    581
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "068ae390338d48fe438713ba5a0b9ee5da79eb77d2d09e613e3e6a24391a755b",
+ "notes": "Labelled blanks (Signature/Name/Title/Company), label left of each line, spacing 34, x=150. Non-signature fields are optional in the expectation."
+}

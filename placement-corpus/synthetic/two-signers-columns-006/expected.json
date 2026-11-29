@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-006",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  },
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "b08bf53c37179403156ac5d3d92876d0eebc0d2cf7359e17a03eac944f7dfb54",
+ "notes": "Two signers side by side: left column Avery Example, right column Morgan Fiction; request order ['Avery Example', 'Morgan Fiction']."
+}

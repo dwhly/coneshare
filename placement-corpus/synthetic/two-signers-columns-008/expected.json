@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-008",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  },
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "40688d412d503e40a4fc6c751de213a8f6e9baf53e7ab806ff86a90211b71a98",
+ "notes": "Two signers side by side: left column Rowan Specimen, right column Quinn Fabricate; request order ['Rowan Specimen', 'Quinn Fabricate']."
+}

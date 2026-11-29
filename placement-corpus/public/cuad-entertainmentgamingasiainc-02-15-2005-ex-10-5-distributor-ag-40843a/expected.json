@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-entertainmentgamingasiainc-02-15-2005-ex-10-5-distributor-ag-40843a",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "40843ae37bda539870e579ea6250436ff53ee0b8279ce69467519c9147e489e5",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Steven J. Blad",
+   "email": "steven.j.blad@example.test"
+  },
+  {
+   "name": "David K. Heap",
+   "email": "david.k.heap@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "steven.j.blad@example.test",
+   "type": "SIGNATURE",
+   "page": 15,
+   "zone": [
+    346.9,
+    188.8,
+    465.0,
+    225.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Steven J. Blad",
+    "run": [
+     366.9,
+     212.8,
+     425.0,
+     221.0
+    ]
+   }
+  },
+  {
+   "signer": "david.k.heap@example.test",
+   "type": "SIGNATURE",
+   "page": 15,
+   "zone": [
+    346.9,
+    323.2,
+    466.9,
+    359.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David K. Heap",
+    "run": [
+     366.9,
+     347.2,
+     426.9,
+     355.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Steven J. Blad",
+     "email": "steven.j.blad@example.test"
+    },
+    {
+     "name": "David K. Heap",
+     "email": "david.k.heap@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Steven J. Blad",
+   "signers": [
+    {
+     "name": "Steven J. Blad",
+     "email": "steven.j.blad@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David K. Heap",
+   "signers": [
+    {
+     "name": "David K. Heap",
+     "email": "david.k.heap@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-5100360b6dc2bade6771d2dca08b1d3f-ad7357",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "ad735780e6d910e47b22ae22ec00a65827cefcd21a4afbac524bfa62aeeb7040",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Bruce L. Caswell",
+   "email": "bruce.l.caswell@example.test"
+  },
+  {
+   "name": "David R. Francis",
+   "email": "david.r.francis@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "bruce.l.caswell@example.test",
+   "type": "SIGNATURE",
+   "page": 13,
+   "zone": [
+    65.2,
+    392.0,
+    222.4,
+    431.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Bruce L. Caswell",
+    "run": [
+     85.2,
+     416.0,
+     182.4,
+     427.0
+    ]
+   }
+  },
+  {
+   "signer": "david.r.francis@example.test",
+   "type": "SIGNATURE",
+   "page": 13,
+   "zone": [
+    404.5,
+    392.0,
+    560.5,
+    431.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David R. Francis",
+    "run": [
+     424.5,
+     416.0,
+     520.5,
+     427.0
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Bruce L. Caswell",
+     "email": "bruce.l.caswell@example.test"
+    },
+    {
+     "name": "David R. Francis",
+     "email": "david.r.francis@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Bruce L. Caswell",
+   "signers": [
+    {
+     "name": "Bruce L. Caswell",
+     "email": "bruce.l.caswell@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David R. Francis",
+   "signers": [
+    {
+     "name": "David R. Francis",
+     "email": "david.r.francis@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

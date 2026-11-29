@@ -1,0 +1,79 @@
+{
+ "id": "synthetic/vendor-form-024",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    200,
+    461,
+    380,
+    479
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    200,
+    496,
+    380,
+    509
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    526,
+    380,
+    539
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    556,
+    380,
+    569
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "DATE",
+   "page": 1,
+   "zone": [
+    200,
+    586,
+    380,
+    599
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "e1016be93155e30e8bcf5e552e58fccea6dffefb196c9ddd7a9d243c13cd3256",
+ "notes": "Labelled blanks (Signature/Name/Title/Company/Date), label left of each line, spacing 30, x=200. Non-signature fields are optional in the expectation."
+}

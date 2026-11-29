@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-137b97581e7b68b665e86b37d0a25500-fc9e16",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "fc9e16f244d0a752e1c471ca9938504f5508a454bcc01fc0f92a6a48623625c3",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "KEITH JACKSON",
+   "email": "keith.jackson@example.test"
+  },
+  {
+   "name": "ROBERT V. DICKINSON",
+   "email": "robert.v.dickinson@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "keith.jackson@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    4.8,
+    288.0,
+    152.0,
+    325.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "KEITH JACKSON",
+    "run": [
+     24.8,
+     312.0,
+     112.0,
+     321.7
+    ]
+   }
+  },
+  {
+   "signer": "robert.v.dickinson@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    4.8,
+    462.8,
+    181.1,
+    500.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "ROBERT V. DICKINSON",
+    "run": [
+     24.8,
+     486.8,
+     141.1,
+     496.6
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "KEITH JACKSON",
+     "email": "keith.jackson@example.test"
+    },
+    {
+     "name": "ROBERT V. DICKINSON",
+     "email": "robert.v.dickinson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:KEITH JACKSON",
+   "signers": [
+    {
+     "name": "KEITH JACKSON",
+     "email": "keith.jackson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:ROBERT V. DICKINSON",
+   "signers": [
+    {
+     "name": "ROBERT V. DICKINSON",
+     "email": "robert.v.dickinson@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-identity-beyond-footer-rule-company",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "dbe37fe2f2766f9846c491fce249cf4914ecd0b6dbfc2c0da2776f14fbfce469",
+ "notes": "another identity sits under a footer-zone rule: it is a countersignature blank"
+}

@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-stacked-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  },
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    401,
+    300,
+    419
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    621,
+    300,
+    639
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a1c490849fc78f20617eb8f30b3e5fdac4e131fd4f612be9d6bd61e623f645ce",
+ "notes": "Two signers, two stacked `By:`/`Name:` blocks. Page order is Devon Notional then Sasha Illustrative; the request lists them as ['Devon Notional', 'Sasha Illustrative']. Each signer must land only in their own block."
+}

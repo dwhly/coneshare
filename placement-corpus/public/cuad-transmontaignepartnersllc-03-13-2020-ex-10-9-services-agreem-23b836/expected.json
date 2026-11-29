@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-transmontaignepartnersllc-03-13-2020-ex-10-9-services-agreem-23b836",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "23b8364f24d6eeb07378af8a1c0c61cb7f076b0b9d98bfe941f4b164bf1f6240",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Daniel R. Revers",
+   "email": "daniel.r.revers@example.test"
+  },
+  {
+   "name": "Michael A. Hammell",
+   "email": "michael.a.hammell@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "daniel.r.revers@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    310.3,
+    108.4,
+    446.1,
+    146.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Daniel R. Revers",
+    "run": [
+     330.3,
+     132.4,
+     406.1,
+     142.5
+    ]
+   }
+  },
+  {
+   "signer": "michael.a.hammell@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    310.3,
+    160.2,
+    460.0,
+    198.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Michael A. Hammell",
+    "run": [
+     330.3,
+     184.2,
+     420.0,
+     194.3
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Daniel R. Revers",
+     "email": "daniel.r.revers@example.test"
+    },
+    {
+     "name": "Michael A. Hammell",
+     "email": "michael.a.hammell@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Daniel R. Revers",
+   "signers": [
+    {
+     "name": "Daniel R. Revers",
+     "email": "daniel.r.revers@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Michael A. Hammell",
+   "signers": [
+    {
+     "name": "Michael A. Hammell",
+     "email": "michael.a.hammell@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

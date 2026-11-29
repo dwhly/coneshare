@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    435.0,
+    310,
+    453.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "068983c528612ba726e19b738809b1e5a216eba201d5214e27528785fdc82fb3",
+ "notes": "Letter closing \"Regards,\"; typed name Avery Example 48 pt below the closing; the empty gap is the signing space. Courier 12 pt, left edge x=90."
+}

@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-012",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  },
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    581,
+    262,
+    599
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    581,
+    520,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "80c46badbcf58aca749e6c151e344c3ee90165979a3975cfca0106a086440d34",
+ "notes": "Two signers side by side: left column Jordan Placeholder, right column Harper Imaginary; request order ['Jordan Placeholder', 'Harper Imaginary']."
+}

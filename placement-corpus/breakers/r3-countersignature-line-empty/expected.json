@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-countersignature-line-empty",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "1c87abc9c271e67f2f0453aad093541cbb41a0c963b8d9b8d88812d2635fa2f7",
+ "notes": "countersignature line for someone else in the footer zone"
+}

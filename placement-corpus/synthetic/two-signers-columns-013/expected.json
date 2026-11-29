@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-013",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  },
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "b64c3b3cb073e0be2f0e1207f6effff2332417b29b2bbe36003713eab35d9e2d",
+ "notes": "Two signers side by side: left column Taylor Mockson, right column Riley Sample; request order ['Riley Sample', 'Taylor Mockson']."
+}

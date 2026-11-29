@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    465.75,
+    310,
+    483.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "d1f4b4bd78c5370cdfeffd6710d5bf824beda10ce59d2afb0d3e76de9ae50cd6",
+ "notes": "Letter closing \"Respectfully,\"; typed name Harper Imaginary 48 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=90."
+}

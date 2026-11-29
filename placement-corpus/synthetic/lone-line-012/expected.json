@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-012",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    150,
+    621,
+    370,
+    639
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "80a57f2f561f2e3596e26d28379209609b84040f2ada57ea3aba85644606aa9a",
+ "notes": "Single signer, one sole signing line (280 pt wide) at x=150, baseline y=640, font Helvetica 9; nothing else could be signed. A box ending at the line is expected."
+}

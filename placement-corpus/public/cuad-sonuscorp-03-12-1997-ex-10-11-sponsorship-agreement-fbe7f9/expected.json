@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-sonuscorp-03-12-1997-ex-10-11-sponsorship-agreement-fbe7f9",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "fbe7f9349304b2ecff1463adea019f000538ea7b1057d1ddd5e39e7f23ce6b4e",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Douglas F. Good",
+   "email": "douglas.f.good@example.test"
+  },
+  {
+   "name": "C. M. O'Brian",
+   "email": "c.m.o.brian@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "douglas.f.good@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    32.2,
+    122.0,
+    173.7,
+    156.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Douglas F. Good",
+    "run": [
+     52.2,
+     146.0,
+     133.7,
+     152.8
+    ]
+   }
+  },
+  {
+   "signer": "c.m.o.brian@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    32.2,
+    183.8,
+    165.1,
+    218.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "C. M. O'Brian",
+    "run": [
+     52.2,
+     207.8,
+     125.1,
+     214.7
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Douglas F. Good",
+     "email": "douglas.f.good@example.test"
+    },
+    {
+     "name": "C. M. O'Brian",
+     "email": "c.m.o.brian@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Douglas F. Good",
+   "signers": [
+    {
+     "name": "Douglas F. Good",
+     "email": "douglas.f.good@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:C. M. O'Brian",
+   "signers": [
+    {
+     "name": "C. M. O'Brian",
+     "email": "c.m.o.brian@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

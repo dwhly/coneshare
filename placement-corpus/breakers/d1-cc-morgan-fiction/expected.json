@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-cc-morgan-fiction",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "67f6aa2758b27f867eb7605b6cd66fc17d5a03717542aab425aa885a3e4ef0db",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

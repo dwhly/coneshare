@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-date-outside-group-left-edge-offset-over-12",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "853517bcd3e64924bf8c9b034cd0f6d9043eeaedb2d8c4f9e277d5cb0ea7288c",
+ "notes": "date blank outside the signature group"
+}

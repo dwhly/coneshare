@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-mark-in-box",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "a86b4a40be17ac3b7657c69f435d9be52b49b0d60ffb6cf3823627bb5f0124cb",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

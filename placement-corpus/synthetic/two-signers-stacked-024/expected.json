@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-024",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test",
+   "company": "Harbor Light Analytics LLC"
+  },
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    221,
+    288,
+    239
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    240,
+    481,
+    254
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "a0019926e5f8e5f433f6dc4fa3c71167ab04abad84910873b17cb0b12ff0269f",
+ "notes": "Two signers in the engine NDA-fixture style; page order Emery Dummy (Harbor Light Analytics LLC) then Quinn Fabricate (Northfield Sample Co.); request order ['Emery Dummy', 'Quinn Fabricate']. Each signer must land only in their own block."
+}

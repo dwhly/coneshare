@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-second-closing",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "76d7d78cd823868e7d9aff1a46b28e39a8b37b9bf37725f64614d47cfdbe28f0",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

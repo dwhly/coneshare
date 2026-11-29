@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-030",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    306,
+    401,
+    506,
+    419
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "ffb6d0c607c7fb3da95a343ede8cedaaaa969a11fda70a404e7ba9799e7cad72",
+ "notes": "Single-signer signature block, layout `caption`: signing line at baseline 420; printed name Rowan Specimen attached to it. Times 10."
+}

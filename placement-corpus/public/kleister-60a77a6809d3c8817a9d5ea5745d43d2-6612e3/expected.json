@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-60a77a6809d3c8817a9d5ea5745d43d2-6612e3",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "6612e3a77b647a39b61689a1703bf5dc6390b1e619fd6b1e085d2d3fd89f823e",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Robert J. Shovlin",
+   "email": "robert.j.shovlin@example.test"
+  },
+  {
+   "name": "Douglas VanOort",
+   "email": "douglas.vanoort@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "robert.j.shovlin@example.test",
+   "type": "SIGNATURE",
+   "page": 11,
+   "zone": [
+    5.5,
+    33.4,
+    147.2,
+    71.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Robert J. Shovlin",
+    "run": [
+     25.5,
+     57.4,
+     107.2,
+     67.4
+    ]
+   }
+  },
+  {
+   "signer": "douglas.vanoort@example.test",
+   "type": "SIGNATURE",
+   "page": 11,
+   "zone": [
+    10.0,
+    215.0,
+    151.7,
+    253.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Douglas VanOort",
+    "run": [
+     30.0,
+     239.0,
+     111.7,
+     249.0
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Robert J. Shovlin",
+     "email": "robert.j.shovlin@example.test"
+    },
+    {
+     "name": "Douglas VanOort",
+     "email": "douglas.vanoort@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Robert J. Shovlin",
+   "signers": [
+    {
+     "name": "Robert J. Shovlin",
+     "email": "robert.j.shovlin@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Douglas VanOort",
+   "signers": [
+    {
+     "name": "Douglas VanOort",
+     "email": "douglas.vanoort@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

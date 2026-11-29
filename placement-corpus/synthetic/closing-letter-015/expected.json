@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-015",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    511.0,
+    292,
+    529.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a6d0be28df082771136a9a8731525a287c7d7733bf3f48d9afc9f2490f8902ea",
+ "notes": "Letter closing \"Sincerely,\"; typed name Riley Sample 64 pt below the closing; the empty gap is the signing space. Helvetica 12 pt, left edge x=72."
+}

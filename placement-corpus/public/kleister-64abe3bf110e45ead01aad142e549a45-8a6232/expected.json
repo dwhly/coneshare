@@ -1,0 +1,175 @@
+{
+ "id": "public/kleister-64abe3bf110e45ead01aad142e549a45-8a6232",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "8a6232bd0eac9de082ef4719fe58bec2f392c23c1cc0ac79d6cbb8be460425b7",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "G.J. Van der Ptoeg",
+   "email": "g.j.van.der.ptoeg@example.test"
+  },
+  {
+   "name": "M.H.J. Hedeman Joosten",
+   "email": "m.h.j.hedeman.joosten@example.test"
+  },
+  {
+   "name": "Francis P. Jenkins",
+   "email": "francis.p.jenkins@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "g.j.van.der.ptoeg@example.test",
+   "type": "SIGNATURE",
+   "page": 6,
+   "zone": [
+    4.8,
+    143.2,
+    149.3,
+    180.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "G.J. Van der Ptoeg",
+    "run": [
+     24.8,
+     167.2,
+     109.3,
+     176.9
+    ]
+   }
+  },
+  {
+   "signer": "m.h.j.hedeman.joosten@example.test",
+   "type": "SIGNATURE",
+   "page": 6,
+   "zone": [
+    4.8,
+    191.9,
+    174.8,
+    229.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "M.H.J. Hedeman Joosten",
+    "run": [
+     24.8,
+     215.9,
+     134.8,
+     225.7
+    ]
+   }
+  },
+  {
+   "signer": "francis.p.jenkins@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    353.7,
+    44.9,
+    497.4,
+    82.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Francis P. Jenkins",
+    "run": [
+     373.7,
+     68.9,
+     457.4,
+     78.6
+    ]
+   }
+  },
+  {
+   "signer": "g.j.van.der.ptoeg@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    4.8,
+    143.2,
+    149.3,
+    180.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "G.J. Van der Ptoeg",
+    "run": [
+     24.8,
+     167.2,
+     109.3,
+     176.9
+    ]
+   }
+  },
+  {
+   "signer": "m.h.j.hedeman.joosten@example.test",
+   "type": "SIGNATURE",
+   "page": 9,
+   "zone": [
+    4.8,
+    191.9,
+    174.8,
+    229.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "M.H.J. Hedeman Joosten",
+    "run": [
+     24.8,
+     215.9,
+     134.8,
+     225.7
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "G.J. Van der Ptoeg",
+     "email": "g.j.van.der.ptoeg@example.test"
+    },
+    {
+     "name": "M.H.J. Hedeman Joosten",
+     "email": "m.h.j.hedeman.joosten@example.test"
+    },
+    {
+     "name": "Francis P. Jenkins",
+     "email": "francis.p.jenkins@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:G.J. Van der Ptoeg",
+   "signers": [
+    {
+     "name": "G.J. Van der Ptoeg",
+     "email": "g.j.van.der.ptoeg@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:M.H.J. Hedeman Joosten",
+   "signers": [
+    {
+     "name": "M.H.J. Hedeman Joosten",
+     "email": "m.h.j.hedeman.joosten@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Francis P. Jenkins",
+   "signers": [
+    {
+     "name": "Francis P. Jenkins",
+     "email": "francis.p.jenkins@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

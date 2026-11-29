@@ -1,0 +1,133 @@
+{
+ "id": "public/kleister-98139c00032e1383c5576cf950f29bff-b851e6",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "b851e6091f67eba3840015359e91a4b8c9a9dcdd365527e435921890afbaf932",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Randall Huebner",
+   "email": "randall.huebner@example.test"
+  },
+  {
+   "name": "Bob Kraus",
+   "email": "bob.kraus@example.test"
+  },
+  {
+   "name": "Ed Kraus",
+   "email": "ed.kraus@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "randall.huebner@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    271.6,
+    517.3,
+    427.6,
+    557.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Randall Huebner",
+    "run": [
+     291.6,
+     541.3,
+     387.6,
+     553.3
+    ]
+   }
+  },
+  {
+   "signer": "bob.kraus@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    370.6,
+    517.3,
+    496.6,
+    557.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Bob Kraus",
+    "run": [
+     390.6,
+     541.3,
+     456.6,
+     553.3
+    ]
+   }
+  },
+  {
+   "signer": "ed.kraus@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    439.6,
+    517.3,
+    559.0,
+    557.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Ed Kraus",
+    "run": [
+     459.6,
+     541.3,
+     519.0,
+     553.3
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Randall Huebner",
+     "email": "randall.huebner@example.test"
+    },
+    {
+     "name": "Bob Kraus",
+     "email": "bob.kraus@example.test"
+    },
+    {
+     "name": "Ed Kraus",
+     "email": "ed.kraus@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Randall Huebner",
+   "signers": [
+    {
+     "name": "Randall Huebner",
+     "email": "randall.huebner@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Bob Kraus",
+   "signers": [
+    {
+     "name": "Bob Kraus",
+     "email": "bob.kraus@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Ed Kraus",
+   "signers": [
+    {
+     "name": "Ed Kraus",
+     "email": "ed.kraus@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

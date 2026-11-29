@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-015",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    306,
+    581,
+    506,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "f85e7da1337f0641522f185a4066bc03772769ec32edbd02223b088901b5cdce",
+ "notes": "Single-signer signature block, layout `under`: signing line at baseline 600; printed name Sasha Illustrative attached to it. Times 10."
+}

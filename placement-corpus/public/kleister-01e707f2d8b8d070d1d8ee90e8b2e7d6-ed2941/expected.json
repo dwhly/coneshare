@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-01e707f2d8b8d070d1d8ee90e8b2e7d6-ed2941",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "ed29419974948ec6252c8926af7a16e72f732e8f27b107cee24cae97972fab90",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Ronald S. Stowell",
+   "email": "ronald.s.stowell@example.test"
+  },
+  {
+   "name": "Dennis W. Wells",
+   "email": "dennis.w.wells@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "ronald.s.stowell@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    306.8,
+    673.5,
+    451.3,
+    711.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Ronald S. Stowell",
+    "run": [
+     326.8,
+     697.5,
+     411.3,
+     707.5
+    ]
+   }
+  },
+  {
+   "signer": "dennis.w.wells@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    292.4,
+    723.0,
+    431.2,
+    761.0
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Dennis W. Wells",
+    "run": [
+     312.4,
+     747.0,
+     391.2,
+     757.0
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Ronald S. Stowell",
+     "email": "ronald.s.stowell@example.test"
+    },
+    {
+     "name": "Dennis W. Wells",
+     "email": "dennis.w.wells@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Ronald S. Stowell",
+   "signers": [
+    {
+     "name": "Ronald S. Stowell",
+     "email": "ronald.s.stowell@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Dennis W. Wells",
+   "signers": [
+    {
+     "name": "Dennis W. Wells",
+     "email": "dennis.w.wells@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

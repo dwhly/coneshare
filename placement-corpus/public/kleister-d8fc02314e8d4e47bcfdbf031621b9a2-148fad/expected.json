@@ -1,0 +1,48 @@
+{
+ "id": "public/kleister-d8fc02314e8d4e47bcfdbf031621b9a2-148fad",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "148fadbb0bb3e33631cfff7830d11decfcaf52320d296465ff4777846f99a4a4",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Trish Donnelly",
+   "email": "trish.donnelly@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "trish.donnelly@example.test",
+   "type": "SIGNATURE",
+   "page": 5,
+   "zone": [
+    33.3,
+    225.0,
+    163.9,
+    262.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Trish Donnelly",
+    "run": [
+     53.3,
+     249.0,
+     123.9,
+     258.7
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "single:Trish Donnelly",
+   "signers": [
+    {
+     "name": "Trish Donnelly",
+     "email": "trish.donnelly@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

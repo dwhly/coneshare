@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-norule-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "ea2741cae989f070a2df4c719a1af08a28994c6b7b33ca63857b284d40ef8d78",
+ "notes": "Letter with typed name and a footer row \"Countersigned by Riley Sample\" but NO rule or blank near it. Authoring note: first drafted as a hold; on review there is no second blank, so the closing placement is correct (ground truth corrected before the report)."
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-72e7636fdccbfe8eea79c281f2e7a060-1560e0",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "1560e010ba3480b6c6162063811a18de1c96a636dd60d371e3140329e1b2d888",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "MICHAEL A. JONES",
+   "email": "michael.a.jones@example.test"
+  },
+  {
+   "name": "RONALD A. ANDREWS",
+   "email": "ronald.a.andrews@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "michael.a.jones@example.test",
+   "type": "SIGNATURE",
+   "page": 5,
+   "zone": [
+    367.2,
+    36.6,
+    519.8,
+    74.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "MICHAEL A. JONES",
+    "run": [
+     387.2,
+     60.6,
+     479.8,
+     70.4
+    ]
+   }
+  },
+  {
+   "signer": "ronald.a.andrews@example.test",
+   "type": "SIGNATURE",
+   "page": 5,
+   "zone": [
+    367.2,
+    137.9,
+    532.6,
+    175.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "RONALD A. ANDREWS",
+    "run": [
+     387.2,
+     161.9,
+     492.6,
+     171.7
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "MICHAEL A. JONES",
+     "email": "michael.a.jones@example.test"
+    },
+    {
+     "name": "RONALD A. ANDREWS",
+     "email": "ronald.a.andrews@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:MICHAEL A. JONES",
+   "signers": [
+    {
+     "name": "MICHAEL A. JONES",
+     "email": "michael.a.jones@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:RONALD A. ANDREWS",
+   "signers": [
+    {
+     "name": "RONALD A. ANDREWS",
+     "email": "ronald.a.andrews@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

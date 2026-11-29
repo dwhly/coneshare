@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-benign-009",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    78,
+    446,
+    298,
+    464
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "72e8113eddf7edd2d445572095fc30c4f76f69e293eb3f13ae92ffbba81eab47",
+ "notes": "Closing letter, rules=['footer'], ordinary running footer (digits/lowercase). The gap above the typed name is the signing space."
+}

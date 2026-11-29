@@ -1,0 +1,41 @@
+{
+ "id": "synthetic/sig-block-024",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    311,
+    288,
+    329
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "riley.sample@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    330,
+    481,
+    344
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "b45f9b76299039dfa8a192ab338190e796a66feeea5f6323655efa6ca3241aaf",
+ "notes": "Single-signer block in the engine NDA-fixture style (recital on page 1 naming both companies; company heading, line, \"Name / title:\", Date column), signing line baseline 330 on page 2."
+}

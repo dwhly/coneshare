@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-witness-caption-006",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "bbff4992c667630f5a5480c7ced1b55b632850686d0c451427b1ccb24517bad2",
+ "notes": "A single line captioned \"Attested by\" (below the line) names no signer, and the caption marks a third party."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-signed-in-the-presence-of-89",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "3f6ed05c174993cf770f2e2fa9732003daeb897cbe385ae10af2f06e106ad0f4",
+ "notes": "caption \"Signed in the presence of:\" 89 pt above the lone line: the line is not the signer's"
+}

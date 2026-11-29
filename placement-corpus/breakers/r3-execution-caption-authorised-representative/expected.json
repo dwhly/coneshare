@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-execution-caption-authorised-representative",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "402b51dd20330fc5045ebcc7be6cab811c65e6a8649c4bc3752ccb0991441e00",
+ "notes": "execution/behalf caption under a footer-zone rule"
+}

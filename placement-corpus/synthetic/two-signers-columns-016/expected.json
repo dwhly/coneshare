@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-016",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  },
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "39f2982fc0db7250220af41f3d9e8df704c45eb1fca0283185bae026c33c8899",
+ "notes": "Two signers side by side: left column Emery Dummy, right column Casey Testwell; request order ['Casey Testwell', 'Emery Dummy']."
+}

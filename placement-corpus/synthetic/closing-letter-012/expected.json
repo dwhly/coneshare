@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-012",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    443.75,
+    310,
+    461.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "960a56dcfd21c602654ac7e744afa976e74c2639a67b49d3735488630862f521",
+ "notes": "Letter closing \"Kind regards,\"; typed name Jordan Placeholder 56 pt below the closing; the empty gap is the signing space. Helvetica 11 pt, left edge x=90."
+}

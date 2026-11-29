@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-penntexmidstreampartnerslp-20150416-s-1a-ex-10-4-9042833-ex--2a5f3c",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "2a5f3c4f00225f134976c2ca5a5a1923bb02a679a772a942792c45c77f978047",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Kyle Roane",
+   "email": "kyle.roane@example.test"
+  },
+  {
+   "name": "Robert O. Bond",
+   "email": "robert.o.bond@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "kyle.roane@example.test",
+   "type": "SIGNATURE",
+   "page": 18,
+   "zone": [
+    57.8,
+    132.6,
+    167.7,
+    168.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Kyle Roane",
+    "run": [
+     77.8,
+     156.6,
+     127.7,
+     164.8
+    ]
+   }
+  },
+  {
+   "signer": "robert.o.bond@example.test",
+   "type": "SIGNATURE",
+   "page": 18,
+   "zone": [
+    57.8,
+    217.2,
+    180.9,
+    253.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Robert O. Bond",
+    "run": [
+     77.8,
+     241.2,
+     140.9,
+     249.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Kyle Roane",
+     "email": "kyle.roane@example.test"
+    },
+    {
+     "name": "Robert O. Bond",
+     "email": "robert.o.bond@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Kyle Roane",
+   "signers": [
+    {
+     "name": "Kyle Roane",
+     "email": "kyle.roane@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Robert O. Bond",
+   "signers": [
+    {
+     "name": "Robert O. Bond",
+     "email": "robert.o.bond@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

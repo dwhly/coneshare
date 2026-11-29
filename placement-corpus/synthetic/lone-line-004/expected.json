@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-004",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    581,
+    292,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a07538b4150e51f7816b1c66a2e2319f97bf2c6716a68708fcf45dd93d70448f",
+ "notes": "Single signer, one sole signing line (220 pt wide) at x=72, baseline y=600, font Courier 12; nothing else could be signed. A box ending at the line is expected."
+}

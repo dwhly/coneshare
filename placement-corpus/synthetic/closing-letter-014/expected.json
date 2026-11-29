@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-014",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    452.5,
+    328,
+    470.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "f1f6c579ca366567e4d91dd9603979b6eee565aef8e7c613a8a29dc062c220ae",
+ "notes": "Letter closing \"Thank you,\"; typed name Taylor Mockson 64 pt below the closing; the empty gap is the signing space. Helvetica 10 pt, left edge x=108."
+}

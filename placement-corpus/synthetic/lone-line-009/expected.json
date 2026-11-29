@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-009",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    541,
+    310,
+    559
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "87f8942fd55b0ad6fcab8778d6177d8e0fb68b253aefcb5c0da83eca0ce3220d",
+ "notes": "Single signer, one sole signing line (280 pt wide) at x=90, baseline y=560, font Times 10; nothing else could be signed. A box ending at the line is expected."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-header-date",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "af373abbf7d11293e2caf7ac4bae5f091438fbda9fe92677a71ff68b3161fcc7",
+ "notes": "a letter-header date blank is not a signing spot"
+}

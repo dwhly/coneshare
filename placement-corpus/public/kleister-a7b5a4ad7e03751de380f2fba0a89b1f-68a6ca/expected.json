@@ -1,0 +1,133 @@
+{
+ "id": "public/kleister-a7b5a4ad7e03751de380f2fba0a89b1f-68a6ca",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "68a6cae5e078c6fe2269962ed1878a6b7ea9535ee8feb2a4e1f18264115f8004",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "L. Don Stricklin",
+   "email": "l.don.stricklin@example.test"
+  },
+  {
+   "name": "Jeff A. Wilkinson",
+   "email": "jeff.a.wilkinson@example.test"
+  },
+  {
+   "name": "David Zalman",
+   "email": "david.zalman@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "l.don.stricklin@example.test",
+   "type": "SIGNATURE",
+   "page": 7,
+   "zone": [
+    336.4,
+    37.4,
+    479.0,
+    75.1
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "L. Don Stricklin",
+    "run": [
+     356.4,
+     61.4,
+     439.0,
+     71.1
+    ]
+   }
+  },
+  {
+   "signer": "jeff.a.wilkinson@example.test",
+   "type": "SIGNATURE",
+   "page": 7,
+   "zone": [
+    364.9,
+    101.9,
+    512.9,
+    139.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Jeff A. Wilkinson",
+    "run": [
+     384.9,
+     125.9,
+     472.9,
+     135.7
+    ]
+   }
+  },
+  {
+   "signer": "david.zalman@example.test",
+   "type": "SIGNATURE",
+   "page": 7,
+   "zone": [
+    364.9,
+    190.4,
+    499.9,
+    228.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David Zalman",
+    "run": [
+     384.9,
+     214.4,
+     459.9,
+     224.2
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "L. Don Stricklin",
+     "email": "l.don.stricklin@example.test"
+    },
+    {
+     "name": "Jeff A. Wilkinson",
+     "email": "jeff.a.wilkinson@example.test"
+    },
+    {
+     "name": "David Zalman",
+     "email": "david.zalman@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:L. Don Stricklin",
+   "signers": [
+    {
+     "name": "L. Don Stricklin",
+     "email": "l.don.stricklin@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Jeff A. Wilkinson",
+   "signers": [
+    {
+     "name": "Jeff A. Wilkinson",
+     "email": "jeff.a.wilkinson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David Zalman",
+   "signers": [
+    {
+     "name": "David Zalman",
+     "email": "david.zalman@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

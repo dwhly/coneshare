@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-010",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    473.75,
+    292,
+    491.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "fd1f2a1cca6fed0e485d02a048afbdf5d3326f4401e3f3554c60a0a1548bb78d",
+ "notes": "Letter closing \"Respectfully,\"; typed name Emery Dummy 56 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=72."
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-f8cd75f1f7cd340f6cdaefcad8480fce-ff46a2",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "ff46a2cd3246c537076d65f3aeb03174a2c435bfbc3b1d9ab11e2d401fb1acd9",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "PHILIP H. KNIGHT",
+   "email": "philip.h.knight@example.test"
+  },
+  {
+   "name": "CHARLIE DENSON",
+   "email": "charlie.denson@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "philip.h.knight@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    -14.0,
+    82.4,
+    137.8,
+    120.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "PHILIP H. KNIGHT",
+    "run": [
+     6.0,
+     106.4,
+     97.8,
+     116.2
+    ]
+   }
+  },
+  {
+   "signer": "charlie.denson@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    336.4,
+    171.7,
+    488.2,
+    209.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "CHARLIE DENSON",
+    "run": [
+     356.4,
+     195.7,
+     448.2,
+     205.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "PHILIP H. KNIGHT",
+     "email": "philip.h.knight@example.test"
+    },
+    {
+     "name": "CHARLIE DENSON",
+     "email": "charlie.denson@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:PHILIP H. KNIGHT",
+   "signers": [
+    {
+     "name": "PHILIP H. KNIGHT",
+     "email": "philip.h.knight@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:CHARLIE DENSON",
+   "signers": [
+    {
+     "name": "CHARLIE DENSON",
+     "email": "charlie.denson@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/d1-wrong-closing-name",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "31fe7b29071dd40aff3171fe8c119cfe7c0033cf0941a0e0c23a02ccfb73cb9d",
+ "notes": "negative case from the original D1 matrix: no unambiguous signing spot for this signer"
+}

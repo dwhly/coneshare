@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-scan-line-002",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "0709796a04789c47da765e83d48bf19ad1535ef64a09f54875ff8e05b58cb878",
+ "notes": "A bare line with no text context at all (as in a scan): the placement has nothing to attribute it to."
+}

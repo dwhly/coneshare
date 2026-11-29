@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  },
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "1f70a9f66a1d7625f3f2f1c60b61e6831a2a6812e253c091d823e371b1870d3a",
+ "notes": "Two signers side by side: left column Rowan Specimen, right column Avery Example; request order ['Rowan Specimen', 'Avery Example']."
+}

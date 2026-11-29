@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-attestation-89",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "cf156a3bfc3023b69a31c6c32a26903e4ff1797aa566306f5be470194cc5477a",
+ "notes": "caption \"ATTESTATION\" 89 pt above the lone line: the line is not the signer's"
+}

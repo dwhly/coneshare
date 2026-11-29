@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-stacked-011",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  },
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    401,
+    300,
+    419
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    581,
+    300,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "2bbf04a75fb97a76ddcba782f557b578b003df69090ea9a24f1d528e7d4c4fbc",
+ "notes": "Two signers, two stacked `By:`/`Name:` blocks. Page order is Casey Testwell then Taylor Mockson; the request lists them as ['Casey Testwell', 'Taylor Mockson']. Each signer must land only in their own block."
+}

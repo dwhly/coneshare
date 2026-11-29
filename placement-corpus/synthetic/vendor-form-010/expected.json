@@ -1,0 +1,66 @@
+{
+ "id": "synthetic/vendor-form-010",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    170,
+    461,
+    350,
+    479
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    170,
+    506,
+    350,
+    519
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    170,
+    546,
+    350,
+    559
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    170,
+    586,
+    350,
+    599
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "faf521690ba543b6bd402f6279ea9bb115cb6b1954e4b5d579e1e4ca955042fb",
+ "notes": "Labelled blanks (Signature/Name/Title/Company), label left of each line, spacing 40, x=170. Non-signature fields are optional in the expectation."
+}

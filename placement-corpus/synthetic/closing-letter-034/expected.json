@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-034",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    473.0,
+    310,
+    491.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "d8d2da8a63970e043ebb4d254d2e26845a4a7ea54c8dc74a48fff84dbe77bfd6",
+ "notes": "Letter closing \"Sincerely,\"; typed name Jordan Placeholder 56 pt below the closing; the empty gap is the signing space. Helvetica 12 pt, left edge x=90."
+}

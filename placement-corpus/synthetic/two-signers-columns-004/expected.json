@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-004",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  },
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    501,
+    262,
+    519
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    501,
+    520,
+    519
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "57407b5be242dde5db18ea1e28bbb9d2de1135d39580f3442018cf7c69c8eab8",
+ "notes": "Two signers side by side: left column Emery Dummy, right column Rowan Specimen; request order ['Emery Dummy', 'Rowan Specimen']."
+}

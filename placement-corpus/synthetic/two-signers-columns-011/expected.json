@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-011",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  },
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "135b8e450e27df2d2089ae42bb0c5c6887caa1607c740ae63d9ad02953d8c6dc",
+ "notes": "Two signers side by side: left column Harper Imaginary, right column Casey Testwell; request order ['Harper Imaginary', 'Casey Testwell']."
+}

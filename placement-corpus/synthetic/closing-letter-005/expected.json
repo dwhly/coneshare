@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-005",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    519.0,
+    328,
+    537.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "0667cb95e7d6cf32eab390f43e7d20ef7a282810626ecd0716f2ee6184ea97b4",
+ "notes": "Letter closing \"Thank you,\"; typed name Avery Example 72 pt below the closing; the empty gap is the signing space. Courier 12 pt, left edge x=108."
+}

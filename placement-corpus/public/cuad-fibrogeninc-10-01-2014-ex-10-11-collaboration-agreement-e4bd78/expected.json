@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-fibrogeninc-10-01-2014-ex-10-11-collaboration-agreement-e4bd78",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "e4bd78f0b944b611bfdf98b708d4f30468c80930a5d9c29c1335d8c1eda70723",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Toichi Takenaka",
+   "email": "toichi.takenaka@example.test"
+  },
+  {
+   "name": "Thomas B. Neff",
+   "email": "thomas.b.neff@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "toichi.takenaka@example.test",
+   "type": "SIGNATURE",
+   "page": 50,
+   "zone": [
+    55.3,
+    121.2,
+    180.3,
+    157.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Toichi Takenaka",
+    "run": [
+     75.3,
+     145.2,
+     140.3,
+     153.4
+    ]
+   }
+  },
+  {
+   "signer": "thomas.b.neff@example.test",
+   "type": "SIGNATURE",
+   "page": 50,
+   "zone": [
+    307.8,
+    121.2,
+    430.9,
+    157.4
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Thomas B. Neff",
+    "run": [
+     327.8,
+     145.2,
+     390.9,
+     153.4
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Toichi Takenaka",
+     "email": "toichi.takenaka@example.test"
+    },
+    {
+     "name": "Thomas B. Neff",
+     "email": "thomas.b.neff@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Toichi Takenaka",
+   "signers": [
+    {
+     "name": "Toichi Takenaka",
+     "email": "toichi.takenaka@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Thomas B. Neff",
+   "signers": [
+    {
+     "name": "Thomas B. Neff",
+     "email": "thomas.b.neff@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

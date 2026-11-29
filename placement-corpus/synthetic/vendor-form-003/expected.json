@@ -1,0 +1,66 @@
+{
+ "id": "synthetic/vendor-form-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    150,
+    381,
+    330,
+    399
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    150,
+    416,
+    330,
+    429
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    150,
+    446,
+    330,
+    459
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    150,
+    476,
+    330,
+    489
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "f541bd8f40e90f45d56ddab96df3b0f1eaf7b67f367acd1a94570e4f5b57834a",
+ "notes": "Labelled blanks (Signature/Name/Title/Company), label left of each line, spacing 30, x=150. Non-signature fields are optional in the expectation."
+}

@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-020",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test"
+  },
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "e1e9117bef3c8c0179e6aa56bceef3646bb5fa76042f29481038cdb74cb2a3c0",
+ "notes": "Two signers side by side: left column Jordan Placeholder, right column Morgan Fiction; request order ['Morgan Fiction', 'Jordan Placeholder']."
+}

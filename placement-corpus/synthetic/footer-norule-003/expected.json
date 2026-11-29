@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-norule-003",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "eebe2fbd21be65cc89ce83f3957a6711752615f889864e325e9c2d2f81c2ea4e",
+ "notes": "Letter with typed name and a footer row \"Accepted and agreed\" but NO rule or blank near it. Authoring note: first drafted as a hold; on review there is no second blank, so the closing placement is correct (ground truth corrected before the report)."
+}

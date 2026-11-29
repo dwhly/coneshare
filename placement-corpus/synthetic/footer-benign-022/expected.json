@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-benign-022",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "30dc3e60081a9b91b81fe9e141a9f848e3ea4b16c2042b576dcbf87ba96da19c",
+ "notes": "Standard closing letter with a decorative footer rule and a running footer containing digits."
+}

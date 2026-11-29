@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-witness-caption-005",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "cc5af2e8f5351c57275e3650ffbdf64ac7b217adf71351a215853baa7aac4de9",
+ "notes": "A single line captioned \"Attested by\" (below the line) names no signer, and the caption marks a third party."
+}

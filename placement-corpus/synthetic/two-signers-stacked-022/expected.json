@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-022",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test",
+   "company": "Harbor Light Analytics LLC"
+  },
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test",
+   "company": "Northfield Sample Co."
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "e3b492e83ab50b3186bb305f7d73eb585c4a78a515059d92ab865ba2bc9d32ba",
+ "notes": "Two signers in the engine NDA-fixture style; page order Harper Imaginary (Northfield Sample Co.) then Taylor Mockson (Harbor Light Analytics LLC); request order ['Taylor Mockson', 'Harper Imaginary']. Each signer must land only in their own block."
+}

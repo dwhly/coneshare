@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/footer-norule-004",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    474,
+    292,
+    492
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "0e6d05c4de7d6730f8bb402204cc496ceacf29cc66ef616babf7ece30e6814a7",
+ "notes": "Letter with typed name and a footer row \"Authorised Signatory\" but NO rule or blank near it. Authoring note: first drafted as a hold; on review there is no second blank, so the closing placement is correct (ground truth corrected before the report)."
+}

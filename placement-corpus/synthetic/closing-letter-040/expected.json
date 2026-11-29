@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-040",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    495.75,
+    310,
+    513.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "bbdf0cb5edc20f4fc2663b6f8fec2287dabdfecde4f3e84181e600a5ef2fa941",
+ "notes": "Letter closing \"Kind regards,\"; typed name Morgan Fiction 48 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=90."
+}

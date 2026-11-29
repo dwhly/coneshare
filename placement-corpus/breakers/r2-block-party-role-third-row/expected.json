@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-block-party-role-third-row",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "4328f69c8c66a15e41ed68464fb2473d1f9ea31a0a4cc5b48039c72bccec9dd6",
+ "notes": "signer block contains a conflict that must not be hidden"
+}

@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-028",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    443.75,
+    292,
+    461.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "1e0cbdc9faa501298bc80da33cfc51a8189f52eef672827b638e2a40367a9afb",
+ "notes": "Letter closing \"Yours faithfully,\"; typed name Sasha Illustrative 56 pt below the closing; the empty gap is the signing space. Times 11 pt, left edge x=72."
+}

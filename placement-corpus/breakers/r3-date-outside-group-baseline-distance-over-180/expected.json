@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-date-outside-group-baseline-distance-over-180",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "659811107b10d302bb9de9720bd1d8e6aec819a66fb9485cc7c3e322f8e045d9",
+ "notes": "date blank outside the signature group"
+}

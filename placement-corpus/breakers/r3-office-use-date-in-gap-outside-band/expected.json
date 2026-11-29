@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-office-use-date-in-gap-outside-band",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "4d8c83b117df09f1083fb6b812924edaecde79589b587f9b0bc1f0d0794f3944",
+ "notes": "date blank near a \"For office use only\" row"
+}

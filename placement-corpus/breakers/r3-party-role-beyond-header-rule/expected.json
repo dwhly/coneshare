@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-party-role-beyond-header-rule",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "94e89dc3dd7f820a93557d0ccac912500e5b61d322964258cb13ff1d46482535",
+ "notes": "party-role row beyond header rule"
+}

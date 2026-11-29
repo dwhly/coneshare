@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-018",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    364,
+    401,
+    544,
+    419
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "d9c2d49bcb75039b22e9d405ab0c73de2ad54b5d1dc819d3a49ba2eabe41049b",
+ "notes": "Single-signer signature block, layout `by`: signing line at baseline 420; printed name Devon Notional attached to it. Courier 11."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-harbor-header-rule-near-body-both",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "b892b0d4f98da43df326d57c3420ff6a8a78a80ad4eb3f5d70e1e397bcef4b36",
+ "notes": "header-zone rule near body is an unaccounted blank"
+}

@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-016",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test",
+   "company": "Riverstone Printing LLC"
+  },
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test",
+   "company": "Harbor Light Analytics LLC"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "avery.example@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "7d4dbc8056a4627aba6b09c4e1d8267d60b8755c3d23003ba51f47b5e0796cd0",
+ "notes": "Two signers in the engine NDA-fixture style; page order Quinn Fabricate (Harbor Light Analytics LLC) then Avery Example (Riverstone Printing LLC); request order ['Avery Example', 'Quinn Fabricate']. Each signer must land only in their own block."
+}

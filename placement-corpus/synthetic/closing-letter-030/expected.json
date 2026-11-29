@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-030",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    444.5,
+    310,
+    462.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "2f9bf6cc51a4babc80f2299dab663389c4e01110249ee9407147b4b6d6516f6c",
+ "notes": "Letter closing \"Respectfully,\"; typed name Casey Testwell 56 pt below the closing; the empty gap is the signing space. Helvetica 10 pt, left edge x=90."
+}

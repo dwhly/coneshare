@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-block-row-indent-over-12",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "8907d42e488eb513ab9a355303096b09f61e8636c30c010f9b6ba8a53c04ea2b",
+ "notes": "signer block contains a conflict that must not be hidden"
+}

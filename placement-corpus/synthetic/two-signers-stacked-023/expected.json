@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-stacked-023",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test"
+  },
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    361,
+    300,
+    379
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    100,
+    581,
+    300,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "30d9906b34d8d30988959df9b86fc8ae2e2245039396ac6c6c9a0200eb57d1c2",
+ "notes": "Two signers, two stacked `By:`/`Name:` blocks. Page order is Quinn Fabricate then Morgan Fiction; the request lists them as ['Morgan Fiction', 'Quinn Fabricate']. Each signer must land only in their own block."
+}

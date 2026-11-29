@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-020",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    460.5,
+    292,
+    478.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "521b46035a2768adfb409088f25bf9a70b4431f2e0b2109cacd817d1a49e8546",
+ "notes": "Letter closing \"Kind regards,\"; typed name Emery Dummy 72 pt below the closing; the empty gap is the signing space. Times 10 pt, left edge x=72."
+}

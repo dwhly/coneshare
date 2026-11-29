@@ -1,0 +1,79 @@
+{
+ "id": "synthetic/vendor-form-011",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    200,
+    381,
+    380,
+    399
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "NAME",
+   "page": 1,
+   "zone": [
+    200,
+    426,
+    380,
+    439
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    466,
+    380,
+    479
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "TEXT",
+   "page": 1,
+   "zone": [
+    200,
+    506,
+    380,
+    519
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "DATE",
+   "page": 1,
+   "zone": [
+    200,
+    546,
+    380,
+    559
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "ef4382edfc34aa45752556d931ae3875d85d7dc59a423a46b1ee48c724d161ff",
+ "notes": "Labelled blanks (Signature/Name/Title/Company/Date), label left of each line, spacing 40, x=200. Non-signature fields are optional in the expectation."
+}

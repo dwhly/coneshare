@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-016",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    78,
+    465.75,
+    298,
+    483.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "644ad3326301796021e3c58a176135f8d850d665190afcb0f69bd3e9b8c29aac",
+ "notes": "Letter closing \"Yours sincerely,\"; typed name Casey Testwell 48 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=78."
+}

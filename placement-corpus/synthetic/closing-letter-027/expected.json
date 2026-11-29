@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-027",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "taylor.mockson@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    459.0,
+    310,
+    477.0
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "991186b597c739f379530e3c5676a72ae8c23a653c84190297733a937ed02093",
+ "notes": "Letter closing \"Kind regards,\"; typed name Taylor Mockson 72 pt below the closing; the empty gap is the signing space. Courier 12 pt, left edge x=90."
+}

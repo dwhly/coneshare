@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-017",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Riley Sample",
+   "email": "riley.sample@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "riley.sample@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    459.75,
+    310,
+    477.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "f36ab2e10d2474e81d68d8ab8afdad5008f90d32f1ab913fa831f00e83b1a48b",
+ "notes": "Letter closing \"Regards,\"; typed name Riley Sample 72 pt below the closing; the empty gap is the signing space. Courier 11 pt, left edge x=90."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-caption-above-lone-line-approved-by-40-2",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "ecc1a55fb98230d6bfc9848331718a86a559bc55cbdf6938554461d48565d53c",
+ "notes": "caption \"Approved-by:\" 40 pt above the lone line: the line is not the signer's"
+}

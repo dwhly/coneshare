@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-rule-narrower-than-60-percent",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "0a6fdb027be1d45aa1c87a61bb4ce6d0eb58c8fd49852a65c9bd1eccdfca6e4f",
+ "notes": "competing rule or identity near the closing"
+}

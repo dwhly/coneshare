@@ -1,0 +1,116 @@
+{
+ "id": "public/cuad-cheetahmobileinc-04-22-2014-ex-10-43-cooperation-agreement-4ae258",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "4ae2585e5e3f1b138ba8db869a63874165616433eca01a121427f23aa819a846",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "common seal",
+   "email": "common.seal@example.test"
+  },
+  {
+   "name": "Guolin Ma",
+   "email": "guolin.ma@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "common.seal@example.test",
+   "type": "SIGNATURE",
+   "page": 14,
+   "zone": [
+    105.7,
+    49.3,
+    220.1,
+    85.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "common seal",
+    "run": [
+     125.7,
+     73.3,
+     180.1,
+     81.5
+    ]
+   }
+  },
+  {
+   "signer": "guolin.ma@example.test",
+   "type": "SIGNATURE",
+   "page": 14,
+   "zone": [
+    105.3,
+    130.1,
+    211.7,
+    166.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Guolin Ma",
+    "run": [
+     125.3,
+     154.1,
+     171.7,
+     162.3
+    ]
+   }
+  },
+  {
+   "signer": "common.seal@example.test",
+   "type": "SIGNATURE",
+   "page": 14,
+   "zone": [
+    153.8,
+    130.1,
+    268.1,
+    166.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "common seal",
+    "run": [
+     173.8,
+     154.1,
+     228.1,
+     162.3
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "common seal",
+     "email": "common.seal@example.test"
+    },
+    {
+     "name": "Guolin Ma",
+     "email": "guolin.ma@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:common seal",
+   "signers": [
+    {
+     "name": "common seal",
+     "email": "common.seal@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Guolin Ma",
+   "signers": [
+    {
+     "name": "Guolin Ma",
+     "email": "guolin.ma@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

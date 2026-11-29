@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-011",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    541,
+    250,
+    559
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "91f04289b6977688ce317d357484757ca565952a3d4a7f30b4c960619a603d62",
+ "notes": "Single signer, one sole signing line (160 pt wide) at x=90, baseline y=560, font Courier 11; nothing else could be signed. A box ending at the line is expected."
+}

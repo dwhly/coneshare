@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r2-company-above-closing",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "429390520058749c49208a79d113bfe15b4b519e0a16c5fc6da824d5f684504c",
+ "notes": "competing rule or identity near the closing"
+}

@@ -1,0 +1,71 @@
+{
+ "id": "synthetic/two-signers-stacked-026",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Jordan Placeholder",
+   "email": "jordan.placeholder@example.test",
+   "company": "Maple Quay Holdings Inc."
+  },
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test",
+   "company": "Harbor Light Analytics LLC"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    190,
+    288,
+    208
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    72,
+    348,
+    288,
+    366
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "jordan.placeholder@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    209,
+    481,
+    223
+   ],
+   "tol": 6,
+   "optional": true
+  },
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "DATE",
+   "page": 2,
+   "zone": [
+    331,
+    367,
+    481,
+    381
+   ],
+   "tol": 6,
+   "optional": true
+  }
+ ],
+ "sha256": "99029836746f6fc4ba4f23a78451e2ebf43fdc94796f25b199d78672b6390db3",
+ "notes": "Two signers in the engine NDA-fixture style; page order Jordan Placeholder (Maple Quay Holdings Inc.) then Quinn Fabricate (Harbor Light Analytics LLC); request order ['Jordan Placeholder', 'Quinn Fabricate']. Each signer must land only in their own block."
+}

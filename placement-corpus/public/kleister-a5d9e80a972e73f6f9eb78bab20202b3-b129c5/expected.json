@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-a5d9e80a972e73f6f9eb78bab20202b3-b129c5",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "b129c55a0eb5ed5d36d0ca22162b805dfad596e041c68ab9008ff13da007d715",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Richard A. Montoni",
+   "email": "richard.a.montoni@example.test"
+  },
+  {
+   "name": "David R. Francis",
+   "email": "david.r.francis@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "richard.a.montoni@example.test",
+   "type": "SIGNATURE",
+   "page": 12,
+   "zone": [
+    65.2,
+    221.9,
+    233.4,
+    260.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Richard A. Montoni",
+    "run": [
+     85.2,
+     245.9,
+     193.4,
+     256.9
+    ]
+   }
+  },
+  {
+   "signer": "david.r.francis@example.test",
+   "type": "SIGNATURE",
+   "page": 12,
+   "zone": [
+    404.5,
+    221.9,
+    560.5,
+    260.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David R. Francis",
+    "run": [
+     424.5,
+     245.9,
+     520.5,
+     256.9
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Richard A. Montoni",
+     "email": "richard.a.montoni@example.test"
+    },
+    {
+     "name": "David R. Francis",
+     "email": "david.r.francis@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Richard A. Montoni",
+   "signers": [
+    {
+     "name": "Richard A. Montoni",
+     "email": "richard.a.montoni@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David R. Francis",
+   "signers": [
+    {
+     "name": "David R. Francis",
+     "email": "david.r.francis@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

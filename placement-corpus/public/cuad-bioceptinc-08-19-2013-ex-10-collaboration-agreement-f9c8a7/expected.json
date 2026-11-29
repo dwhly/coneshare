@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-bioceptinc-08-19-2013-ex-10-collaboration-agreement-f9c8a7",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "f9c8a7c001f0233fc3e2b33cd607d6f9b0f8aee0ada7351576daf350db1a8b87",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Michael J. Dunn",
+   "email": "michael.j.dunn@example.test"
+  },
+  {
+   "name": "David J. Daly",
+   "email": "david.j.daly@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "michael.j.dunn@example.test",
+   "type": "SIGNATURE",
+   "page": 26,
+   "zone": [
+    44.9,
+    114.7,
+    178.4,
+    152.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Michael J. Dunn",
+    "run": [
+     64.9,
+     138.7,
+     138.4,
+     148.8
+    ]
+   }
+  },
+  {
+   "signer": "david.j.daly@example.test",
+   "type": "SIGNATURE",
+   "page": 26,
+   "zone": [
+    302.8,
+    114.7,
+    425.9,
+    152.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David J. Daly",
+    "run": [
+     322.8,
+     138.7,
+     385.9,
+     148.8
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Michael J. Dunn",
+     "email": "michael.j.dunn@example.test"
+    },
+    {
+     "name": "David J. Daly",
+     "email": "david.j.daly@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Michael J. Dunn",
+   "signers": [
+    {
+     "name": "Michael J. Dunn",
+     "email": "michael.j.dunn@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David J. Daly",
+   "signers": [
+    {
+     "name": "David J. Daly",
+     "email": "david.j.daly@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

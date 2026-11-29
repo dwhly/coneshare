@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-018",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  },
+  {
+   "name": "Rowan Specimen",
+   "email": "rowan.specimen@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "rowan.specimen@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    501,
+    262,
+    519
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    501,
+    520,
+    519
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "3370b75f8350e17142914066b2364a60cf3f242c000fdeee526a880324fa98bc",
+ "notes": "Two signers side by side: left column Rowan Specimen, right column Sasha Illustrative; request order ['Sasha Illustrative', 'Rowan Specimen']."
+}

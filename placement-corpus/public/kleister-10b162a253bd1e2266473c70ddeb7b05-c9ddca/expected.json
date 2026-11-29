@@ -1,0 +1,95 @@
+{
+ "id": "public/kleister-10b162a253bd1e2266473c70ddeb7b05-c9ddca",
+ "family": "public",
+ "source": "kleister",
+ "sha256": "c9ddca1c53b44fc4eb3e29313279e39574f8f9a24c8da41f76e5c7416f024afb",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "David S. Aldridge",
+   "email": "david.s.aldridge@example.test"
+  },
+  {
+   "name": "Choong-hyun Kim",
+   "email": "choong.hyun.kim@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "david.s.aldridge@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    47.5,
+    32.9,
+    190.4,
+    70.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "David S. Aldridge",
+    "run": [
+     67.5,
+     56.9,
+     150.4,
+     66.6
+    ]
+   }
+  },
+  {
+   "signer": "choong.hyun.kim@example.test",
+   "type": "SIGNATURE",
+   "page": 2,
+   "zone": [
+    417.4,
+    32.9,
+    562.5,
+    70.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Choong-hyun Kim",
+    "run": [
+     437.4,
+     56.9,
+     522.5,
+     66.6
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "David S. Aldridge",
+     "email": "david.s.aldridge@example.test"
+    },
+    {
+     "name": "Choong-hyun Kim",
+     "email": "choong.hyun.kim@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:David S. Aldridge",
+   "signers": [
+    {
+     "name": "David S. Aldridge",
+     "email": "david.s.aldridge@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Choong-hyun Kim",
+   "signers": [
+    {
+     "name": "Choong-hyun Kim",
+     "email": "choong.hyun.kim@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

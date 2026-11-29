@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-trizettogroupinc-08-18-1999-ex-10-17-technical-infrastructur-76cc43",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "76cc43134c40223fae4db7030255e29d70c8d186a97defb30a65d65efbac2a5b",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Gail Knopf",
+   "email": "gail.knopf@example.test"
+  },
+  {
+   "name": "Tom Liddell",
+   "email": "tom.liddell@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "gail.knopf@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    10.6,
+    485.4,
+    130.6,
+    520.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Gail Knopf",
+    "run": [
+     30.6,
+     509.4,
+     90.6,
+     516.3
+    ]
+   }
+  },
+  {
+   "signer": "tom.liddell@example.test",
+   "type": "SIGNATURE",
+   "page": 4,
+   "zone": [
+    182.6,
+    485.4,
+    306.9,
+    520.3
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Tom Liddell",
+    "run": [
+     202.6,
+     509.4,
+     266.9,
+     516.3
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Gail Knopf",
+     "email": "gail.knopf@example.test"
+    },
+    {
+     "name": "Tom Liddell",
+     "email": "tom.liddell@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Gail Knopf",
+   "signers": [
+    {
+     "name": "Gail Knopf",
+     "email": "gail.knopf@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Tom Liddell",
+   "signers": [
+    {
+     "name": "Tom Liddell",
+     "email": "tom.liddell@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-036",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Harper Imaginary",
+   "email": "harper.imaginary@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "harper.imaginary@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    496.5,
+    310,
+    514.5
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "e685897167a12899e70d73dd254f3a58e3fdc90466e19e090f0d6410902ffc9d",
+ "notes": "Letter closing \"Sincerely,\"; typed name Harper Imaginary 48 pt below the closing; the empty gap is the signing space. Times 10 pt, left edge x=90."
+}

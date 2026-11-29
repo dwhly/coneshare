@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-007",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Sasha Illustrative",
+   "email": "sasha.illustrative@example.test"
+  },
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "sasha.illustrative@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    431,
+    262,
+    449
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    431,
+    520,
+    449
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "5fb27f4562842049ce76f8284009cc01b8d98d1b62086aa392dc54c693573ba9",
+ "notes": "Two signers side by side: left column Sasha Illustrative, right column Devon Notional; request order ['Sasha Illustrative', 'Devon Notional']."
+}

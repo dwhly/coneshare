@@ -1,0 +1,209 @@
+{
+ "id": "public/cuad-metlife-inc-remarketing-agreement-be677c",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "be677cd47a8414b807dbde55bde09f8a2869a4695aa1c2cc142b8e4ba104ffa2",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Marlene B. Debel",
+   "email": "marlene.b.debel@example.test"
+  },
+  {
+   "name": "Carol Ng",
+   "email": "carol.ng@example.test"
+  },
+  {
+   "name": "Anthony D\u2019Amato",
+   "email": "anthony.d.amato@example.test"
+  },
+  {
+   "name": "Edward J. Sunoo",
+   "email": "edward.j.sunoo@example.test"
+  },
+  {
+   "name": "Adam Raucher",
+   "email": "adam.raucher@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "marlene.b.debel@example.test",
+   "type": "SIGNATURE",
+   "page": 33,
+   "zone": [
+    341.9,
+    69.5,
+    470.7,
+    105.7
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Marlene B. Debel",
+    "run": [
+     361.9,
+     93.5,
+     430.7,
+     101.7
+    ]
+   }
+  },
+  {
+   "signer": "carol.ng@example.test",
+   "type": "SIGNATURE",
+   "page": 34,
+   "zone": [
+    341.9,
+    59.4,
+    442.3,
+    95.6
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Carol Ng",
+    "run": [
+     361.9,
+     83.4,
+     402.3,
+     91.6
+    ]
+   }
+  },
+  {
+   "signer": "anthony.d.amato@example.test",
+   "type": "SIGNATURE",
+   "page": 34,
+   "zone": [
+    341.9,
+    101.0,
+    476.4,
+    137.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Anthony D\u2019Amato",
+    "run": [
+     361.9,
+     125.0,
+     436.4,
+     133.2
+    ]
+   }
+  },
+  {
+   "signer": "edward.j.sunoo@example.test",
+   "type": "SIGNATURE",
+   "page": 35,
+   "zone": [
+    46.5,
+    72.0,
+    173.4,
+    108.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Edward J. Sunoo",
+    "run": [
+     66.5,
+     96.0,
+     133.4,
+     104.2
+    ]
+   }
+  },
+  {
+   "signer": "adam.raucher@example.test",
+   "type": "SIGNATURE",
+   "page": 35,
+   "zone": [
+    46.5,
+    113.7,
+    167.1,
+    149.9
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Adam Raucher",
+    "run": [
+     66.5,
+     137.7,
+     127.1,
+     145.9
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Marlene B. Debel",
+     "email": "marlene.b.debel@example.test"
+    },
+    {
+     "name": "Carol Ng",
+     "email": "carol.ng@example.test"
+    },
+    {
+     "name": "Anthony D\u2019Amato",
+     "email": "anthony.d.amato@example.test"
+    },
+    {
+     "name": "Edward J. Sunoo",
+     "email": "edward.j.sunoo@example.test"
+    },
+    {
+     "name": "Adam Raucher",
+     "email": "adam.raucher@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Marlene B. Debel",
+   "signers": [
+    {
+     "name": "Marlene B. Debel",
+     "email": "marlene.b.debel@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Carol Ng",
+   "signers": [
+    {
+     "name": "Carol Ng",
+     "email": "carol.ng@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Anthony D\u2019Amato",
+   "signers": [
+    {
+     "name": "Anthony D\u2019Amato",
+     "email": "anthony.d.amato@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Edward J. Sunoo",
+   "signers": [
+    {
+     "name": "Edward J. Sunoo",
+     "email": "edward.j.sunoo@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Adam Raucher",
+   "signers": [
+    {
+     "name": "Adam Raucher",
+     "email": "adam.raucher@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

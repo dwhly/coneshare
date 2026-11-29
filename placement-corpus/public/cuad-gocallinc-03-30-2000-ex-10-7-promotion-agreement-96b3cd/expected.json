@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-gocallinc-03-30-2000-ex-10-7-promotion-agreement-96b3cd",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "96b3cd38ce895b65ca700c4fed9f746c5479c984429c9997e34c932481abc514",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Michael Ruge",
+   "email": "michael.ruge@example.test"
+  },
+  {
+   "name": "Marc B. Resnick",
+   "email": "marc.b.resnick@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "michael.ruge@example.test",
+   "type": "SIGNATURE",
+   "page": 5,
+   "zone": [
+    221.3,
+    114.2,
+    349.9,
+    149.1
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Michael Ruge",
+    "run": [
+     241.3,
+     138.2,
+     309.9,
+     145.1
+    ]
+   }
+  },
+  {
+   "signer": "marc.b.resnick@example.test",
+   "type": "SIGNATURE",
+   "page": 5,
+   "zone": [
+    221.3,
+    168.4,
+    362.8,
+    203.2
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Marc B. Resnick",
+    "run": [
+     241.3,
+     192.4,
+     322.8,
+     199.2
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Michael Ruge",
+     "email": "michael.ruge@example.test"
+    },
+    {
+     "name": "Marc B. Resnick",
+     "email": "marc.b.resnick@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Michael Ruge",
+   "signers": [
+    {
+     "name": "Michael Ruge",
+     "email": "michael.ruge@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Marc B. Resnick",
+   "signers": [
+    {
+     "name": "Marc B. Resnick",
+     "email": "marc.b.resnick@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

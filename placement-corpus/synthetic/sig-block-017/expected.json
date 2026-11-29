@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-017",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Quinn Fabricate",
+   "email": "quinn.fabricate@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "quinn.fabricate@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    340,
+    581,
+    540,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "150c120a8f73c9d5db092f18128afdb607cb0e7f41a48acacd5d6353040e6480",
+ "notes": "Single-signer signature block, layout `caption`: signing line at baseline 600; printed name Quinn Fabricate attached to it. Courier 10."
+}

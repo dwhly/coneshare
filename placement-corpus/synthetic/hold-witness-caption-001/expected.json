@@ -1,0 +1,14 @@
+{
+ "id": "synthetic/hold-witness-caption-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Taylor Mockson",
+   "email": "taylor.mockson@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "9781d9ea17e913503acc7fe491a6d842b0e8d8c92bb9f6168559cae4295b9258",
+ "notes": "A single line captioned \"Witness\" (below the line) names no signer, and the caption marks a third party."
+}

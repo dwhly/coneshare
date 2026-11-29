@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-022",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Morgan Fiction",
+   "email": "morgan.fiction@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "morgan.fiction@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    340,
+    401,
+    560,
+    419
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "ba8b40fa5417065ee281df5b46cdc9613d1fd913363636a294b50beb52364486",
+ "notes": "Single-signer signature block, layout `caption`: signing line at baseline 420; printed name Morgan Fiction attached to it. Helvetica 9."
+}

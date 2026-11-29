@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/closing-letter-031",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    108,
+    495.75,
+    328,
+    513.75
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "2c17f217ae017f293a70d1fc5165a3d5fa3d4323bac2709666d773168b5db747",
+ "notes": "Letter closing \"Best regards,\"; typed name Devon Notional 48 pt below the closing; the empty gap is the signing space. Times 11 pt, left edge x=108."
+}

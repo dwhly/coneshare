@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-duplicate-margin-rows",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "6e6dff3c17f6c94465f5f23eb6d4cca3ed11b6d6a9c3acbd684172579fc06dec",
+ "notes": "duplicate margin rows on one page are not running text"
+}

@@ -1,0 +1,95 @@
+{
+ "id": "public/cuad-simplicityesportsgamingcompany-20181130-8-k-ex-10-1-11444071-bef0da",
+ "family": "public",
+ "source": "cuad",
+ "sha256": "bef0da88d542d5f6bca89795103c8aac859b92d0d0cb0b9bb70950f655e013d6",
+ "expect": "place",
+ "signers": [
+  {
+   "name": "Shripal Morakhia",
+   "email": "shripal.morakhia@example.test"
+  },
+  {
+   "name": "F. Jacob Cherian",
+   "email": "f.jacob.cherian@example.test"
+  }
+ ],
+ "fields": [
+  {
+   "signer": "shripal.morakhia@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    302.8,
+    42.3,
+    430.9,
+    78.5
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "Shripal Morakhia",
+    "run": [
+     322.8,
+     66.3,
+     390.9,
+     74.5
+    ]
+   }
+  },
+  {
+   "signer": "f.jacob.cherian@example.test",
+   "type": "SIGNATURE",
+   "page": 8,
+   "zone": [
+    302.8,
+    84.6,
+    428.4,
+    120.8
+   ],
+   "tol": 0,
+   "evidence": {
+    "name": "F. Jacob Cherian",
+    "run": [
+     322.8,
+     108.6,
+     388.4,
+     116.8
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "label": "multi",
+   "signers": [
+    {
+     "name": "Shripal Morakhia",
+     "email": "shripal.morakhia@example.test"
+    },
+    {
+     "name": "F. Jacob Cherian",
+     "email": "f.jacob.cherian@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:Shripal Morakhia",
+   "signers": [
+    {
+     "name": "Shripal Morakhia",
+     "email": "shripal.morakhia@example.test"
+    }
+   ]
+  },
+  {
+   "label": "single:F. Jacob Cherian",
+   "signers": [
+    {
+     "name": "F. Jacob Cherian",
+     "email": "f.jacob.cherian@example.test"
+    }
+   ]
+  }
+ ],
+ "notes": "ground truth = conformed \"/s/ Name\" text position; see score.py docstring for the zone."
+}

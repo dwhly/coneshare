@@ -1,0 +1,43 @@
+{
+ "id": "synthetic/two-signers-columns-015",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Casey Testwell",
+   "email": "casey.testwell@example.test"
+  },
+  {
+   "name": "Devon Notional",
+   "email": "devon.notional@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "casey.testwell@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    72,
+    581,
+    262,
+    599
+   ],
+   "tol": 6
+  },
+  {
+   "signer": "devon.notional@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    330,
+    581,
+    520,
+    599
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "a2f6554cf9ea0bf08f0c22edbc5d7f218ceadf3b663d1be2bcbef5e1e0d65139",
+ "notes": "Two signers side by side: left column Casey Testwell, right column Devon Notional; request order ['Casey Testwell', 'Devon Notional']."
+}

@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/sig-block-023",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Emery Dummy",
+   "email": "emery.dummy@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "emery.dummy@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    340,
+    401,
+    540,
+    419
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "01e944e63171ee4b15d40b4e1da28a756b89a770ac307297c1efa1399dfbf26f",
+ "notes": "Single-signer signature block, layout `under`: signing line at baseline 420; printed name Emery Dummy attached to it. Courier 9."
+}

@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-office-use-date-below-in-band",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "08091df0644685ddd3a0644bed9af2430d2c34144e97c21eebbbf18c874efc82",
+ "notes": "date blank near a \"For office use only\" row"
+}

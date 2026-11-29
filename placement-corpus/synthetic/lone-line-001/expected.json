@@ -1,0 +1,27 @@
+{
+ "id": "synthetic/lone-line-001",
+ "family": "synthetic",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery.example@example.test"
+  }
+ ],
+ "expect": "place",
+ "fields": [
+  {
+   "signer": "avery.example@example.test",
+   "type": "SIGNATURE",
+   "page": 1,
+   "zone": [
+    90,
+    541,
+    310,
+    559
+   ],
+   "tol": 6
+  }
+ ],
+ "sha256": "45cb35377ca37f728bd158066c8bd2c6e2c7a80321b25ca60cb5d23a768625e2",
+ "notes": "Single signer, one sole signing line (220 pt wide) at x=90, baseline y=560, font Times 11; nothing else could be signed. A box ending at the line is expected."
+}

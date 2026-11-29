@@ -1,0 +1,14 @@
+{
+ "id": "breakers/r3-signature-caption-offset-12-1-2",
+ "family": "breakers",
+ "signers": [
+  {
+   "name": "Avery Example",
+   "email": "avery@example.test"
+  }
+ ],
+ "expect": "hold",
+ "fields": [],
+ "sha256": "acfce9c56ccd7dcb22c4920462bbfd867dc15821fe9a6ef571bf8707af8e97f9",
+ "notes": "caption left edge more than 12 pt from the line"
+}
