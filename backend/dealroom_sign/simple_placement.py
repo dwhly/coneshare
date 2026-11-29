@@ -20,7 +20,10 @@ from . import placement as legacy
 LABELS = {'signature': 'SIGNATURE', 'by': 'SIGNATURE', 'name': 'NAME', 'printed name': 'NAME',
           'title': 'TITLE', 'its': 'TITLE', 'company': 'COMPANY', 'date': 'DATE'}
 CLOSING = re.compile(r'^(sincerely|regards|best regards|kind regards|yours sincerely|yours truly),?$', re.I)
-CAPTION = re.compile(r'^(witness|notary|countersignature|approved[ -]by)\s*:?$', re.I)
+CAPTION = re.compile(
+    r'^(witness(ed)?( by)?|attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|'
+    r'signature of witness)\s*:?$', re.I,
+)
 COPY = re.compile(r'^(cc|bcc|copy to)\s*:', re.I)
 THREAD = re.compile(r'^(>|on .+ wrote:|[- ]*original message[- ]*|[- ]*forwarded message[- ]*)', re.I)
 FILLED_IDENTITY = re.compile(r'(name|printed name|company)\s*:\s*(.+)', re.I)
@@ -43,6 +46,10 @@ def between(value, low, high):
 def intersects(a, b, clearance=2):
     return (min(a[2], b[2]) - max(a[0], b[0]) > -clearance + EPS
             and min(a[3], b[3]) - max(a[1], b[1]) > -clearance + EPS)
+
+
+def margin_row(row, height):
+    return row['rect'][3] <= 36 or row['rect'][1] >= height - 36
 
 
 def extract_pages(pdf, deadline):
@@ -92,14 +99,22 @@ def extract_pages(pdf, deadline):
             unique = [l for l in unique if l not in table_lines]
             pages.append(dict(number=page.page_number, size=[page.width, page.height], rows=rows,
                               lines=unique, marks=marks, vertical=vertical))
-    running = Counter(normalized(r['text']) for p in pages for r in p['rows'] if r['rect'][3] <= 36 or r['rect'][1] >= p['size'][1]-36)
+    running = Counter(text for page in pages for text in {
+        normalized(row['text']) for row in page['rows'] if margin_row(row, page['size'][1])
+    })
     for page in pages:
         w, h = page['size']
         # Check association against all rows, including page numbers and running text.
-        page['lines'] = [line for line in page['lines'] if not decorative_rule(line, page['rows'], w, h)]
-        page['rows'] = [r for r in page['rows'] if not (
-            (r['rect'][3] <= 36 or r['rect'][1] >= h-36)
-            and (legacy.PAGE_NUMBER.fullmatch(r['text']) or running[normalized(r['text'])] == len(pages) and len(pages) > 1))]
+        retained = []
+        for line in page['lines']:
+            if decorative_rule(line, page['rows'], w, h):
+                page['marks'].append([line.x0, line.y, line.x1, line.y])
+            else:
+                retained.append(line)
+        page['lines'] = retained
+        page['rows'] = [row for row in page['rows'] if not (
+            margin_row(row, h) and (legacy.PAGE_NUMBER.fullmatch(row['text'])
+                                   or running[normalized(row['text'])] == len(pages) > 1))]
     return pages
 
 
@@ -123,16 +138,20 @@ def decorative_rule(line, rows, width, height):
     # Use the same outer margins as running text. Any row that crosses the
     # rule or continues on its outer side in the body area keeps it in play.
     if line.y <= .10 * height + EPS:
+        far_side = [row['rect'][3] for row in rows if row['rect'][1] < line.y - EPS]
         margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
-                          for _, top, _, bottom in (row['rect'] for row in rows)
-                          if top < line.y - EPS)
+                          for bottom in far_side)
+        near_side = (row for row in rows if between(row['rect'][1] - line.y, 0, 60))
     elif line.y >= .85 * height - EPS:
+        far_side = [row['rect'][1] for row in rows if row['rect'][3] > line.y + EPS]
         margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
-                          for _, top, _, bottom in (row['rect'] for row in rows)
-                          if bottom > line.y + EPS)
+                          for top in far_side)
+        near_side = (row for row in rows if between(line.y - row['rect'][3], 0, 60))
     else:
         return False
-    return margin_only and not association(line, rows)[1]
+    return (bool(far_side) and margin_only
+            and not any(not margin_row(row, height) and row['text'].rstrip().endswith(':') for row in near_side)
+            and not association(line, rows)[1])
 
 
 def identity_conflict(line, rows, signer):
@@ -162,14 +181,19 @@ def identity_conflict(line, rows, signer):
 
 def closing_block_conflict(block, signer):
     signer_name = normalized(signer['name'])
+    signer_company = normalized(signer.get('company') or '')
     for row in block:
         value = row['text'].strip()
         if legacy.party_role_text(value):
             return True
+        filled = FILLED_IDENTITY.fullmatch(value)
+        company_label = bool(filled and filled[1].casefold() == 'company')
+        company = filled[2] if company_label else value
+        if signer_company and legacy.company_text(company) and normalized(company) != signer_company:
+            return True
         if normalized(value) == signer_name:
             continue
-        filled = FILLED_IDENTITY.fullmatch(value)
-        if filled and filled[1].casefold() != 'company':
+        if filled and not company_label:
             if normalized(filled[2]) != signer_name:
                 return True
             continue
@@ -186,6 +210,10 @@ def rectangle(line, cue):
     height = 18 if signature else 13
     return [line.x0, line.y-height-(0 if signature else 1),
             min(line.x1-line.x0, 220) if signature else line.x1-line.x0, height]
+
+
+def right_side_date(line, signature):
+    return between(line.x0 - signature.x1, 12, 60) and abs(line.y - signature.y) <= 12 + EPS
 
 
 def safe_fields(selected, page, signer, rule, *, signer_block=()):
@@ -272,9 +300,12 @@ def parse(pdf, signer, deadline):
         if len(remainder) > 1:
             return None
         if remainder:
-            if association(remainder[0], rows)[0] != 'DATE':
+            date = remainder[0]
+            left_aligned = abs(date.x0 - sig.x0) <= 12 + EPS and date.y - sig.y <= 180 + EPS
+            if (date.y <= signer_block[-1]['rect'][3] or not (left_aligned or right_side_date(date, sig))
+                    or association(date, rows)[0] != 'DATE'):
                 return None
-            selected.append((remainder[0], 'DATE'))
+            selected.append((date, 'DATE'))
         return safe_fields(selected, page, signer, 'simple_closing', signer_block=signer_block)
     labelled = [(l, *association(l, rows)) for l in lines]
     signatures = [l for l, cue, associated in labelled if cue == 'SIGNATURE']
@@ -290,7 +321,7 @@ def parse(pdf, signer, deadline):
         selected = [(l, cue) for l, cue, associated in labelled]
         vertical = []
         for l, cue in selected:
-            if cue == 'DATE' and between(l.x0-sig.x1, 12, 60) and abs(l.y-sig.y) <= 12+EPS:
+            if cue == 'DATE' and right_side_date(l, sig):
                 continue
             if abs(l.x0-sig.x0) > 12+EPS:
                 return None
@@ -427,7 +458,7 @@ def fallback(pdf, signers, original, deadline):
         answer = bounded_parse(pdf, signers, deadline)
         if not answer or time.monotonic() >= deadline:
             return original
-        result = dict(original, status='placed', reason='', reason_code=answer['rule'], placement_schema='simple-v1',
+        result = dict(original, status='placed', reason='', reason_code=answer['rule'], placement_schema='simple-v1', assignments=[],
                       fields=[field(e, signers[0]['email']) for e in answer['fields']])
         return result if validate_result(result, signers) else original
     except (TimeoutError, OSError, ValueError, KeyError, TypeError, OverflowError, ZeroDivisionError):

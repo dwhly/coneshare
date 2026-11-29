@@ -1,0 +1,1551 @@
+diff --git a/.env.template b/.env.template
+index 2f7675fc..23947d65 100644
+--- a/.env.template
++++ b/.env.template
+@@ -207,4 +207,7 @@ MCP_PATH=/mcp/sse
+ # Automatic placement: configure a cheap-tier OpenRouter model ID to interpret unusual labels.
+ # Missing either value holds unusual cases for sender review; rules need no provider.
+ PLACE_MODEL=
++# D1 deterministic single-signer placement; activate only after release gates.
++# Disabling decisions retains validation of queued simple-v1 workflows.
++PLACEMENT_SIMPLE_ENABLED=0
+ OPENROUTER_API_KEY=
+diff --git a/backend/dealroom_sign/placement.py b/backend/dealroom_sign/placement.py
+index d90da4be..17cacd6a 100644
+--- a/backend/dealroom_sign/placement.py
++++ b/backend/dealroom_sign/placement.py
+@@ -5,6 +5,7 @@ it cannot invent geometry, supply confidence for ambiguous rules, or assign bare
+ Cropped/rotated sources are held for normalized prepare rather than changing source bytes.
+ """
+ import io
++import importlib
+ import json
+ import math
+ import os
+@@ -47,7 +48,7 @@ ROLE_DESCRIPTION_WIDE = re.compile(
+     r'["“\']([A-Z][A-Za-z ]{2,30})["”\']\)', re.M)
+ STOP = {'inc', 'llc', 'ltd', 'co', 'corp', 'corporation', 'company', 'the', 'and', 'of', 'gmbh', 'plc'}
+ GENERIC_DOMAINS = {'gmail', 'googlemail', 'outlook', 'hotmail', 'yahoo', 'icloud', 'aol', 'proton', 'protonmail', 'live', 'msn'}
+-VERSION = 'c2a.29'
++VERSION = 'c2a.33'
+ SHORT_CAPTION = re.compile(r"^[A-Za-z][\w .'/&-]{0,30}:\s*$")
+ COMPANION_SEMANTICS = {'NAME', 'DATE', 'TITLE', 'OTHER'}
+ PAGE_NUMBER = re.compile(r'^\W*(page\s*)?\d+(\s*(of|/)\s*\d+)?\W*$', re.I)
+@@ -1401,7 +1402,7 @@ def hold(result, code, reason):
+     return result
+ 
+ 
+-def place(pdf, signers, *, model_client=None):
++def _legacy_place(pdf, signers, *, model_client=None):
+     deadline = time.monotonic() + seconds('PLACEMENT_TOTAL_SECONDS', 12, 20)
+     result = {'status': 'needs_sender', 'reason': '', 'reason_code': '', 'fields': [], 'assignments': [],
+               'analysis_version': VERSION, 'method': 'rules',
+@@ -1513,3 +1514,16 @@ def place(pdf, signers, *, model_client=None):
+     if result['status'] != 'placed':
+         result['fields'] = []
+     return result
++
++
++def place(pdf, signers, *, model_client=None):
++    # Simple placement gets only the remainder of the total placement budget.
++    deadline = time.monotonic() + seconds('PLACEMENT_TOTAL_SECONDS', 12, 20)
++    result = _legacy_place(pdf, signers, model_client=model_client)
++    if not isinstance(signers, list):
++        return result
++    if len(signers) == 1 and result['status'] == 'bare' and result['reason_code'] == 'no_identity':
++        # Deferred for the circular parser dependency and historical source loaders.
++        simple_placement = importlib.import_module((__package__ or 'dealroom_sign') + '.simple_placement')
++        return simple_placement.fallback(pdf, signers, result, deadline)
++    return result
+diff --git a/backend/dealroom_sign/simple_placement.py b/backend/dealroom_sign/simple_placement.py
+new file mode 100644
+index 00000000..bf8418ee
+--- /dev/null
++++ b/backend/dealroom_sign/simple_placement.py
+@@ -0,0 +1,465 @@
++"""Isolated deterministic simple-document rules and simple-v1 evidence.
++
++Raw rows exist only in the disposable parser. The parent accepts geometry,
++allowlisted cues and the sole signer index, never extracted text or identities.
++"""
++from collections import Counter
++import io
++import json
++import math
++import os
++import re
++import subprocess
++import sys
++import time
++
++import pdfplumber
++
++from . import placement as legacy
++
++LABELS = {'signature': 'SIGNATURE', 'by': 'SIGNATURE', 'name': 'NAME', 'printed name': 'NAME',
++          'title': 'TITLE', 'its': 'TITLE', 'company': 'COMPANY', 'date': 'DATE'}
++CLOSING = re.compile(r'^(sincerely|regards|best regards|kind regards|yours sincerely|yours truly),?$', re.I)
++CAPTION = re.compile(
++    r'^(witness(ed)?( by)?|attest(ed)?( by)?|attestation|notary( public)?|countersignature|approved[ -]by|'
++    r'signature of witness)\s*:?$', re.I,
++)
++COPY = re.compile(r'^(cc|bcc|copy to)\s*:', re.I)
++THREAD = re.compile(r'^(>|on .+ wrote:|[- ]*original message[- ]*|[- ]*forwarded message[- ]*)', re.I)
++FILLED_IDENTITY = re.compile(r'(name|printed name|company)\s*:\s*(.+)', re.I)
++RULES = {'simple_lone_line', 'simple_generic_block', 'simple_closing'}
++EPS = 0.00001  # PDF decimal arithmetic, not a geometric tolerance.
++
++
++def normalized(value):
++    return ' '.join(value.casefold().split())
++
++
++def label(text):
++    return LABELS.get(normalized(text).rstrip(':').strip())
++
++
++def between(value, low, high):
++    return low - EPS <= value <= high + EPS
++
++
++def intersects(a, b, clearance=2):
++    return (min(a[2], b[2]) - max(a[0], b[0]) > -clearance + EPS
++            and min(a[3], b[3]) - max(a[1], b[1]) > -clearance + EPS)
++
++
++def margin_row(row, height):
++    return row['rect'][3] <= 36 or row['rect'][1] >= height - 36
++
++
++def extract_pages(pdf, deadline):
++    pages = []
++    with pdfplumber.open(io.BytesIO(pdf)) as doc:
++        if not 1 <= len(doc.pages) <= 500:
++            raise ValueError('parse_limit')
++        for page in doc.pages:
++            if time.monotonic() >= deadline:
++                raise TimeoutError
++            if (page.rotation or (page.cropbox and tuple(page.cropbox) != tuple(page.mediabox))
++                    or page.bbox[:2] != (0, 0)):
++                raise ValueError('unsupported_layout')
++            if len(page.chars) > legacy.MAX_CHARS or len(page.edges) > legacy.MAX_EDGES:
++                raise ValueError('parse_limit')
++            legacy.check_annotations(page)
++            words = page.extract_words()
++            if len(words) > legacy.MAX_WORDS:
++                raise ValueError('parse_limit')
++            lines = [legacy.Line(page.page_number, e['x0'], e['x1'], e['bottom'], 'drawn')
++                     for e in page.edges if abs(e['bottom']-e['top']) < 1.5 and e['x1']-e['x0'] >= 50]
++            for word in words:
++                match = re.search(r'_{8,}', word['text'])
++                if match:
++                    unit = (word['x1']-word['x0']) / len(word['text'])
++                    lines.append(legacy.Line(page.page_number, word['x0']+unit*match.start(), word['x0']+unit*match.end(), word['bottom']-2, 'underscores'))
++            unique = []
++            for line in sorted(lines, key=lambda v: (v.y, v.x0)):
++                if not any(abs(line.y-prior.y) < 3 and abs(line.x0-prior.x0) < 6 for prior in unique):
++                    unique.append(line)
++                    if len(unique) > 200:
++                        raise ValueError('parse_limit')
++            # Underscores are the blank, not text occupying it. Keep every other mark.
++            rows = legacy.text_rows([w for w in words if not re.fullmatch(r'_{8,}', w['text'])])
++            marks = [[c['x0'], c['top'], c['x1'], c['bottom']] for c in page.chars
++                     if c['text'].strip() and not (c['text'] == '_' and any(
++                         l.kind == 'underscores' and abs(c['bottom']-2-l.y) < EPS
++                         and c['x0'] >= l.x0-EPS and c['x1'] <= l.x1+EPS for l in unique))]
++            marks += [[c['x0'], c['top'], c['x1'], c['bottom']] for c in [*page.curves, *page.images, *page.rects]]
++            marks += [[e['x0'], e['top'], e['x1'], e['bottom']] for e in page.edges
++                      if not (abs(e['bottom']-e['top']) < 1.5 and e['x1']-e['x0'] >= 50)]
++            vertical = [e for e in page.edges if abs(e['x1']-e['x0']) < 1.5 and e['bottom']-e['top'] > 2]
++            table_lines = [l for l in unique if any(
++                abs(e['x0']-x) <= 2+EPS and e['top']-2 <= l.y <= e['bottom']+2
++                for e in vertical for x in (l.x0, l.x1))]
++            marks += [[l.x0, l.y, l.x1, l.y] for l in table_lines]
++            unique = [l for l in unique if l not in table_lines]
++            pages.append(dict(number=page.page_number, size=[page.width, page.height], rows=rows,
++                              lines=unique, marks=marks, vertical=vertical))
++    running = Counter(text for page in pages for text in {
++        normalized(row['text']) for row in page['rows'] if margin_row(row, page['size'][1])
++    })
++    for page in pages:
++        w, h = page['size']
++        # Check association against all rows, including page numbers and running text.
++        retained = []
++        for line in page['lines']:
++            if decorative_rule(line, page['rows'], w, h):
++                page['marks'].append([line.x0, line.y, line.x1, line.y])
++            else:
++                retained.append(line)
++        page['lines'] = retained
++        page['rows'] = [row for row in page['rows'] if not (
++            margin_row(row, h) and (legacy.PAGE_NUMBER.fullmatch(row['text'])
++                                   or running[normalized(row['text'])] == len(pages) > 1))]
++    return pages
++
++
++def association(line, rows):
++    matches = []
++    for row in rows:
++        x0, top, x1, bottom = row['rect']
++        inline = between(line.x0-x1, 0, 26) and abs(bottom-line.y) <= 5+EPS
++        below = between(top-line.y, 0, 16) and abs(x0-line.x0) <= 12+EPS
++        if inline or below:
++            matches.append(row)
++    if len(matches) != 1:
++        return None, bool(matches)
++    row = matches[0]
++    return label(row['text']), True
++
++
++def decorative_rule(line, rows, width, height):
++    if line.kind != 'drawn' or line.x1 - line.x0 < .60 * width - EPS:
++        return False
++    # Use the same outer margins as running text. Any row that crosses the
++    # rule or continues on its outer side in the body area keeps it in play.
++    if line.y <= .10 * height + EPS:
++        far_side = [row['rect'][3] for row in rows if row['rect'][1] < line.y - EPS]
++        margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
++                          for bottom in far_side)
++        near_side = (row for row in rows if between(row['rect'][1] - line.y, 0, 60))
++    elif line.y >= .85 * height - EPS:
++        far_side = [row['rect'][1] for row in rows if row['rect'][3] > line.y + EPS]
++        margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
++                          for top in far_side)
++        near_side = (row for row in rows if between(line.y - row['rect'][3], 0, 60))
++    else:
++        return False
++    return (bool(far_side) and margin_only
++            and not any(not margin_row(row, height) and row['text'].rstrip().endswith(':') for row in near_side)
++            and not association(line, rows)[1])
++
++
++def identity_conflict(line, rows, signer):
++    for row in rows:
++        x0, top, x1, bottom = row['rect']
++        if not (between(line.y-bottom, 0, 90) or between(top-line.y, 0, 40) or top <= line.y <= bottom):
++            continue
++        value = row['text'].strip()
++        if label(value) or CLOSING.fullmatch(value):
++            continue
++        # Filled generic companions retain their values in the identity check.
++        filled = FILLED_IDENTITY.fullmatch(value)
++        if filled:
++            expected = signer.get('company', '') if filled[1].casefold() == 'company' else signer['name']
++            if normalized(filled[2]) != normalized(expected):
++                return True
++            continue
++        name = legacy.person_text(value)
++        if (name and normalized(name) != normalized(signer['name'])):
++            return True
++        if legacy.company_text(value) and normalized(value) != normalized(signer.get('company', '')):
++            return True
++        if legacy.party_role_text(value):
++            return True
++    return False
++
++
++def closing_block_conflict(block, signer):
++    signer_name = normalized(signer['name'])
++    signer_company = normalized(signer.get('company') or '')
++    for row in block:
++        value = row['text'].strip()
++        if legacy.party_role_text(value):
++            return True
++        filled = FILLED_IDENTITY.fullmatch(value)
++        company_label = bool(filled and filled[1].casefold() == 'company')
++        company = filled[2] if company_label else value
++        if signer_company and legacy.company_text(company) and normalized(company) != signer_company:
++            return True
++        if normalized(value) == signer_name:
++            continue
++        if filled and not company_label:
++            if normalized(filled[2]) != signer_name:
++                return True
++            continue
++        value = re.sub(r'^prepared\s+by\b', 'By', value, flags=re.I)
++        value = re.sub(r'^(?:company|title|its)\s*:\s*', '', value, flags=re.I)
++        if any((name := legacy.person_text(part)) and normalized(name) != signer_name
++               for part in legacy.identity_parts(value)):
++            return True
++    return False
++
++
++def rectangle(line, cue):
++    signature = cue == 'SIGNATURE'
++    height = 18 if signature else 13
++    return [line.x0, line.y-height-(0 if signature else 1),
++            min(line.x1-line.x0, 220) if signature else line.x1-line.x0, height]
++
++
++def right_side_date(line, signature):
++    return between(line.x0 - signature.x1, 12, 60) and abs(line.y - signature.y) <= 12 + EPS
++
++
++def safe_fields(selected, page, signer, rule, *, signer_block=()):
++    fields, boxes = [], []
++    w, h = page['size']
++    identity_rows = [row for row in page['rows'] if row not in signer_block]
++    for line, cue in selected:
++        if identity_conflict(line, identity_rows, signer):
++            return None
++        if cue == 'SIGNATURE' and not between(line.x1-line.x0, 80, 300):
++            return None
++        if cue != 'SIGNATURE' and line.x1-line.x0 < 50-EPS:
++            return None
++        if line.x0 < 36-EPS or line.x1 > w-36+EPS or not between(line.y, 36, h-36):
++            return None
++        # Reject ink crossing any portion of the source blank, including the
++        # unused tail of a signature line wider than the native field.
++        if any(r['rect'][0] < line.x1-EPS and r['rect'][2] > line.x0+EPS
++               and r['rect'][1] < line.y-EPS < r['rect'][3] for r in page['rows']):
++            return None
++        x, y, width, height = rectangle(line, cue)
++        box = [x, y, x+width, y+height]
++        if y < 36-EPS or box[3] > h-36+EPS:
++            return None
++        if any(intersects(box, r['rect']) for r in page['rows']) or any(intersects(box, m) for m in page['marks']):
++            return None
++        if any(intersects(box, prior) for prior in boxes):
++            return None
++        if any(abs(e['x0']-xend) <= 2+EPS and e['top']-2 <= line.y <= e['bottom']+2
++               for e in page['vertical'] for xend in (line.x0, line.x1)):
++            return None
++        boxes.append(box)
++        fields.append(dict(page=line.page, cue=cue, line=[line.x0, line.y, line.x1],
++                           line_kind=line.kind, page_size=page['size'], signer_index=0, rule=rule))
++    return dict(rule=rule, fields=fields)
++
++
++def parse(pdf, signer, deadline):
++    pages = extract_pages(pdf, deadline)
++    populated = [p for p in pages if p['rows']]
++    if not populated:
++        return None
++    page = populated[-1]
++    rows, w, h = page['rows'], *page['size']
++    all_rows = [r for p in pages for r in p['rows']]
++    if any(CAPTION.fullmatch(r['text']) or COPY.match(r['text']) or THREAD.match(r['text']) for r in all_rows):
++        return None
++    lines = [l for p in pages for l in p['lines']]
++    if len(lines) > 40 or any(l.page != page['number'] for l in lines):
++        return None
++    closings = [(p, r) for p in pages for r in p['rows'] if CLOSING.fullmatch(r['text'])]
++    if closings:
++        if len(closings) != 1 or closings[0][0] is not page:
++            return None
++        closing = closings[0][1]
++        following = sorted([r for r in rows if r['rect'][1] >= closing['rect'][3]], key=lambda r: (r['rect'][1], r['rect'][0]))
++        if not following:
++            return None
++        name = following[0]
++        if normalized(name['text']) != normalized(signer['name']):
++            return None
++        if not between(name['rect'][1]-closing['rect'][3], 32, 90) or abs(name['rect'][0]-closing['rect'][0]) > 12+EPS:
++            return None
++        x, baseline = name['rect'][0], name['rect'][1]-6
++        signer_block = [name]
++        for row in following[1:4]:
++            left, top, _, _ = row['rect']
++            _, prior_top, _, prior_bottom = signer_block[-1]['rect']
++            if top < prior_bottom - EPS or top - prior_top > 20 + EPS or abs(left - x) > 12 + EPS:
++                break
++            signer_block.append(row)
++        if closing_block_conflict(signer_block, signer):
++            return None
++        sig = legacy.Line(page['number'], x, x+min(220, w-36-x), baseline, 'closing_gap')
++        in_gap = [l for l in lines if closing['rect'][3] <= l.y <= name['rect'][1]]
++        if len(in_gap) > 1:
++            return None
++        if in_gap:
++            sig = in_gap[0]
++            if abs(sig.x0-x) > 12+EPS:
++                return None
++        selected = [(sig, 'SIGNATURE')]
++        remainder = [l for l in lines if l not in in_gap]
++        if len(remainder) > 1:
++            return None
++        if remainder:
++            date = remainder[0]
++            left_aligned = abs(date.x0 - sig.x0) <= 12 + EPS and date.y - sig.y <= 180 + EPS
++            if (date.y <= signer_block[-1]['rect'][3] or not (left_aligned or right_side_date(date, sig))
++                    or association(date, rows)[0] != 'DATE'):
++                return None
++            selected.append((date, 'DATE'))
++        return safe_fields(selected, page, signer, 'simple_closing', signer_block=signer_block)
++    labelled = [(l, *association(l, rows)) for l in lines]
++    signatures = [l for l, cue, associated in labelled if cue == 'SIGNATURE']
++    if signatures:
++        if len(signatures) != 1 or signatures[0].y < .35*h-EPS or any(cue is None for l, cue, associated in labelled):
++            return None
++        cues = [cue for l, cue, associated in labelled]
++        if Counter(label(r['text']) for r in rows if label(r['text'])) != Counter(cues):
++            return None
++        if len(set(cues)) != len(cues):
++            return None
++        sig = signatures[0]
++        selected = [(l, cue) for l, cue, associated in labelled]
++        vertical = []
++        for l, cue in selected:
++            if cue == 'DATE' and right_side_date(l, sig):
++                continue
++            if abs(l.x0-sig.x0) > 12+EPS:
++                return None
++            vertical.append((l.y, cue))
++        # Filled companions count as rows but never create fields.
++        for row in rows:
++            filled = re.fullmatch(r'(name|printed name|title|its|company|date)\s*:\s*(.+)', row['text'], re.I)
++            if filled and sig.y-5 <= row['rect'][3] <= sig.y+180+EPS:
++                cue = LABELS[filled[1].casefold()]
++                if cue in cues:
++                    return None
++                cues.append(cue)
++                if cue == 'NAME' and normalized(filled[2]) != normalized(signer['name']):
++                    return None
++                vertical.append((row['rect'][3], cue))
++        vertical.sort()
++        if vertical[-1][0]-vertical[0][0] > 180+EPS or any(not between(b[0]-a[0], 18, 40) for a, b in zip(vertical, vertical[1:])):
++            return None
++        selected.sort(key=lambda item: (item[0].y, item[0].x0))
++        return safe_fields(selected, page, signer, 'simple_generic_block')
++    if len(labelled) != 1:
++        return None
++    line, cue, associated = labelled[0]
++    if associated or line.y < .45*h-EPS or any(r['rect'][1] >= line.y for r in rows):
++        return None
++    if not rows or line.y-max(r['rect'][3] for r in rows) < 32-EPS:
++        return None
++    return safe_fields([(line, 'SIGNATURE')], page, signer, 'simple_lone_line')
++
++
++def bounded_parse(pdf, signers, deadline):
++    budget = min(legacy.seconds('PLACEMENT_PARSE_SECONDS', 3, 8), deadline-time.monotonic())
++    if budget <= 0 or not legacy.PARSE_SLOTS.acquire(blocking=False):
++        raise TimeoutError
++    try:
++        with subprocess.Popen([sys.executable, '-m', 'dealroom_sign.simple_placement_worker', str(budget)],
++                              cwd=legacy.WORKER_CWD, env=legacy.WORKER_ENV, stdin=subprocess.PIPE,
++                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as worker:
++            try:
++                raw, _ = worker.communicate(json.dumps(signers).encode()+b'\n'+pdf, timeout=budget)
++            except subprocess.TimeoutExpired:
++                worker.kill()
++                worker.communicate()
++                raise TimeoutError from None
++        if worker.returncode or len(raw) > 65536:
++            return None
++        return json.loads(raw)
++    finally:
++        legacy.PARSE_SLOTS.release()
++
++
++def field(evidence, email):
++    x0, baseline, x1 = evidence['line']
++    cue = evidence['cue']
++    line = legacy.Line(evidence['page'], x0, x1, baseline, evidence['line_kind'])
++    x, y, w, h = rectangle(line, cue)
++    pw, ph = evidence['page_size']
++    return dict(signer=email, type='TEXT' if cue in {'TITLE', 'COMPANY'} else cue,
++                **({'kind': cue} if cue in {'TITLE', 'COMPANY'} else {}), page=evidence['page'],
++                x=round(100*x/pw, 6), y=round(100*y/ph, 6), w=round(100*w/pw, 6), h=round(100*h/ph, 6),
++                confidence='high', evidence={k: v for k, v in evidence.items() if k != 'page'})
++
++
++def validate_result(result, signers):
++    try:
++        if (result.get('placement_schema') != 'simple-v1' or len(signers) != 1
++                or result.get('status') != 'placed' or result.get('reason_code') not in RULES
++                or result.get('method') != 'rules' or result.get('model') != {'attempted': False, 'outcome': 'not_needed'}):
++            return False
++        fields = result['fields']
++        if not isinstance(fields, list) or not 1 <= len(fields) <= 5:
++            return False
++        cues, boxes, pages = [], [], set()
++        for f in fields:
++            e = f['evidence']
++            if (set(e) != {'cue', 'line', 'line_kind', 'page_size', 'signer_index', 'rule'}
++                    or e['rule'] != result['reason_code'] or e['cue'] not in set(LABELS.values())
++                    or type(e['signer_index']) is not int or e['signer_index'] != 0
++                    or e['line_kind'] not in {'drawn', 'underscores', 'closing_gap'}
++                    or type(f['page']) is not int or not 1 <= f['page'] <= 500):
++                return False
++            if len(e['line']) != 3 or len(e['page_size']) != 2:
++                return False
++            if not all(type(v) in (int, float) and math.isfinite(v) for v in [*e['line'], *e['page_size'], *(f[k] for k in ('x', 'y', 'w', 'h'))]):
++                return False
++            x0, baseline, x1 = e['line']
++            pw, ph = e['page_size']
++            cue = e['cue']
++            if (min(pw, ph) <= 0 or x0 < 36-EPS or x1 > pw-36+EPS
++                    or not between(x1-x0, 80 if cue == 'SIGNATURE' else 50, 300 if cue == 'SIGNATURE' else pw)
++                    or not between(baseline, 36, ph-36)):
++                return False
++            if e['line_kind'] == 'closing_gap' and (e['rule'] != 'simple_closing' or cue != 'SIGNATURE'):
++                return False
++            if e['rule'] == 'simple_lone_line' and (cue != 'SIGNATURE' or baseline < .45*ph-EPS):
++                return False
++            if e['rule'] == 'simple_closing' and cue not in {'SIGNATURE', 'DATE'}:
++                return False
++            expected = field(dict(e, page=f['page']), signers[0]['email'])
++            if f != expected:
++                return False
++            if min(f['x'], f['y']) < 0 or min(f['w'], f['h']) <= 0 or f['x']+f['w'] > 100 or f['y']+f['h'] > 100:
++                return False
++            x, y, w, h = rectangle(legacy.Line(f['page'], x0, x1, baseline, e['line_kind']), cue)
++            box = [x, y, x+w, y+h]
++            if y < 36-EPS or any(intersects(box, prior) for prior in boxes):
++                return False
++            boxes.append(box)
++            pages.add((f['page'], pw, ph))
++            cues.append(cue)
++        return len(pages) == 1 and len(cues) == len(set(cues)) and cues.count('SIGNATURE') == 1
++    except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
++        return False
++
++
++def to_native_fields(result, email):
++    native = []
++    for f in result['fields']:
++        if f['signer'] != email:
++            continue
++        row = dict(type=f['type'], page=f['page'], positionX=f['x'], positionY=f['y'], width=f['w'], height=f['h'], identifier=0)
++        if f['type'] == 'SIGNATURE':
++            row['fieldMeta'] = {'type': 'signature', 'fontSize': 18}
++        elif f['type'] == 'DATE':
++            row['fieldMeta'] = {'type': 'date', 'fontSize': 10}
++        native.append(row)
++    return native
++
++
++def fallback(pdf, signers, original, deadline):
++    if os.environ.get('PLACEMENT_SIMPLE_ENABLED') != '1':
++        return original
++    try:
++        answer = bounded_parse(pdf, signers, deadline)
++        if not answer or time.monotonic() >= deadline:
++            return original
++        result = dict(original, status='placed', reason='', reason_code=answer['rule'], placement_schema='simple-v1', assignments=[],
++                      fields=[field(e, signers[0]['email']) for e in answer['fields']])
++        return result if validate_result(result, signers) else original
++    except (TimeoutError, OSError, ValueError, KeyError, TypeError, OverflowError, ZeroDivisionError):
++        return original
+diff --git a/backend/dealroom_sign/simple_placement_worker.py b/backend/dealroom_sign/simple_placement_worker.py
+new file mode 100644
+index 00000000..050c1fd8
+--- /dev/null
++++ b/backend/dealroom_sign/simple_placement_worker.py
+@@ -0,0 +1,36 @@
++"""Disposable simple parser with the same resource envelope as the legacy worker."""
++import json
++import math
++import resource
++import sys
++import time
++
++resource.setrlimit(resource.RLIMIT_AS, (768 * 1024 * 1024, 768 * 1024 * 1024))
++CPU_SECONDS = min(8, max(1, math.ceil(float(sys.argv[1])) + 1))
++resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
++
++from .simple_placement import parse  # noqa: E402
++
++
++def no_network(event, args):
++    if event in {'socket.connect', 'socket.getaddrinfo', 'socket.bind'}:
++        raise RuntimeError('Parser network access forbidden')
++
++
++sys.addaudithook(no_network)
++
++
++def main():
++    try:
++        signers = json.loads(sys.stdin.buffer.readline(65536))
++        pdf = sys.stdin.buffer.read(50 * 1024 * 1024 + 1)
++        if len(signers) != 1 or len(pdf) > 50 * 1024 * 1024:
++            raise ValueError
++        answer = parse(pdf, signers[0], time.monotonic() + float(sys.argv[1]))
++    except Exception:
++        answer = None
++    print(json.dumps(answer, allow_nan=False))
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/backend/dealroom_sign/tests/placement_d1_cases.py b/backend/dealroom_sign/tests/placement_d1_cases.py
+new file mode 100644
+index 00000000..85fa13f2
+--- /dev/null
++++ b/backend/dealroom_sign/tests/placement_d1_cases.py
+@@ -0,0 +1,119 @@
++"""Fictional D1 documents; all geometry below is specified before rule implementation.
++
++Helvetica 10 has a 2.07 pt descent in ReportLab/PDF text metrics. `text` takes
++row bottom, `line` takes the geometric baseline, all from the top-left.
++"""
++import io
++from reportlab.pdfbase.pdfmetrics import stringWidth
++from reportlab.pdfgen import canvas
++
++SIGNER = {'name': 'Avery Example', 'email': 'avery@example.test'}
++SECOND = {'name': 'Morgan Fiction', 'email': 'morgan@example.test'}
++W, H = 612, 792
++
++
++def pdf(pages):
++    output = io.BytesIO()
++    c = canvas.Canvas(output, pagesize=(W, H), invariant=1)
++    for rows in pages:
++        c.setFont('Helvetica', 10)
++        for kind, x, y, value in rows:
++            if kind == 'text':
++                c.drawString(x, H - y + 2.07, value)
++            elif kind == 'line':
++                c.line(x, H-y, x+value, H-y)
++            elif kind == 'vertical':
++                c.line(x, H-y, x, H-y-value)
++            elif kind == 'underscores':
++                c.drawString(x, H-y+0.07, '_' * value)
++            elif kind == 'sized_underscores':
++                glyph_width = stringWidth('_', 'Helvetica', 10)
++                # Use 10, 32 or 50 gaps so the tested widths fit PDF decimal precision.
++                count = min((11, 33, 51), key=lambda n: abs(n * glyph_width - value))
++                spacing = (value - count * glyph_width) / (count - 1)
++                c.drawString(x, H-y+0.07, '_' * count, charSpace=spacing)
++            elif kind == 'mark':
++                c.circle(x, H-y, value, fill=1)
++        c.showPage()
++    c.save()
++    return output.getvalue()
++
++
++def text(value, bottom, x=72):
++    return ('text', x, bottom, value)
++
++
++def line(y=600, width=180, x=120):
++    return ('line', x, y, width)
++
++
++def certificate(**kw):
++    return [[text('Example materials certificate', 100), text('The sample materials were reviewed for this fictional exercise.', kw.pop('body', 450)), line(**kw)]]
++
++
++def vendor(*, date=True, filled=False, spacing=30, x=170, y=400, dx=0, gap=10, caption=False):
++    rows = [text('Example vendor form', 100), text('Please complete the blank fields below.', 240)]
++    labels = ['Signature', 'Name', 'Title', 'Company'] + (['Date'] if date else [])
++    for i, label in enumerate(labels):
++        baseline = y + i*spacing
++        left = x + (dx if i else 0)
++        if (filled is True and i in {1, 2, 3}) or (filled == 'title' and i == 2) or (filled == 'date' and label == 'Date'):
++            value = {'Name': 'Avery Example', 'Title': 'Coordinator', 'Company': 'Example Lantern LLC', 'Date': '2026-11-28'}[label]
++            rows.append(text(label + ': ' + value, baseline, 72))
++            continue
++        if caption:
++            rows.append(text(label + ':', baseline+gap+10, left+dx))
++        else:
++            rows.append(text(label + ':', baseline, left-gap-stringWidth(label+':', 'Helvetica', 10)))
++        rows.append(line(baseline, 180, left))
++    return [rows]
++
++
++def letter(*, gap=48, dx=0, closing='Sincerely,', email=False, pages=1, date=False):
++    rows = [text('Example project update', 100), text('The fictional project is ready for your review.', 300)]
++    if email:
++        rows[:1] = [text('From: avery@example.test', 90), text('To: morgan@example.test', 110), text('Date: 28 November 2026', 130), text('Subject: Example project update', 150)]
++    rows += [text(closing, 450), text('Avery Example', 450+gap+10, 72+dx)]
++    if date:
++        left = 72 + dx
++        rows += [text('Date:', 580, left - 10 - stringWidth('Date:', 'Helvetica', 10)), line(580, 120, left)]
++    return ([[text('Example correspondence', 100), text('The review continues on the next page.', 300)]] if pages == 2 else []) + [rows]
++
++
++def positives():
++    yield 'certificate', certificate(), [('SIGNATURE', 1, 120, 582, 180, 18)], SIGNER
++    for width in (80, 80.1, 299.9, 300):
++        yield 'certificate-width-' + str(width), certificate(width=width), [('SIGNATURE', 1, 120, 582, min(width, 220), 18)], SIGNER
++    attestation = [[text('Example attestation', 100), text('The following fictional statement is confirmed.', 450), ('underscores', 120, 600, 32)]]
++    yield 'attestation', attestation, [('SIGNATURE', 1, 120, 582, 32*5.56, 18)], SIGNER
++    for date in (False, True):
++        boxes = [('SIGNATURE', 1, 170, 382, 180, 18), ('NAME', 1, 170, 416, 180, 13), ('TEXT', 1, 170, 446, 180, 13), ('TEXT', 1, 170, 476, 180, 13)]
++        if date:
++            boxes.append(('DATE', 1, 170, 506, 180, 13))
++        yield 'vendor-' + str(date), vendor(date=date), boxes, SIGNER
++    yield 'vendor-filled-date', vendor(filled='date', spacing=40), [('SIGNATURE', 1, 170, 382, 180, 18), ('NAME', 1, 170, 426, 180, 13), ('TEXT', 1, 170, 466, 180, 13), ('TEXT', 1, 170, 506, 180, 13)], SIGNER
++    for email, pages, date in ((False, 1, False), (False, 1, True), (True, 1, False), (True, 2, False)):
++        boxes = [('SIGNATURE', pages, 72, 474, 220, 18)]
++        if date:
++            boxes.append(('DATE', pages, 72, 566, 120, 13))
++        yield f'closing-{email}-{pages}-{date}', letter(email=email, pages=pages, date=date), boxes, SIGNER
++
++
++def negatives():
++    yield 'two-lines', certificate()[0] + [line(660)], SIGNER
++    for caption in ('Received by', 'Accepted by', 'Authorized signature', 'Witness', 'Notary', 'Countersignature', 'Approved by'):
++        yield caption, certificate()[0] + [text(caption + ':', 600, 40)], SIGNER
++    for caption in ('cc: Morgan Fiction', 'bcc: Morgan Fiction', 'copy to: Morgan Fiction'):
++        yield caption, letter()[0] + [text(caption, 650)], SIGNER
++    yield 'wrong-name-above', certificate()[0] + [text('Morgan Fiction', 550)], SIGNER
++    yield 'other-company', certificate()[0] + [text('ACME HOLDINGS LLC', 550)], SIGNER
++    yield 'unresolved-party', certificate()[0] + [text('RECIPIENT:', 550)], SIGNER
++    yield 'wrong-closing-name', [r if r[3] != 'Avery Example' else text('Morgan Fiction', r[2]) for r in letter()[0]], SIGNER
++    yield 'second-closing', letter()[0] + [text('Regards,', 650)], SIGNER
++    yield 'quoted-thread', letter()[0] + [text('On Tuesday, Morgan Fiction wrote:', 650)], SIGNER
++    yield 'table', certificate()[0] + [('vertical', 120, 580, 40)], SIGNER
++    yield 'mark-in-box', certificate()[0] + [('mark', 150, 590, 3)], SIGNER
++    yield 'scan', [line()], SIGNER
++    yield 'filled-signature', certificate()[0] + [text('Avery Example', 595, 130)], SIGNER
++    yield 'contact', certificate()[0] + [text('Email:', 600, 72)], SIGNER
++    yield 'body-after', certificate()[0] + [text('Additional instructions follow here.', 680)], SIGNER
+diff --git a/backend/dealroom_sign/tests/test_placement_d1.py b/backend/dealroom_sign/tests/test_placement_d1.py
+new file mode 100644
+index 00000000..4fa53d35
+--- /dev/null
++++ b/backend/dealroom_sign/tests/test_placement_d1.py
+@@ -0,0 +1,408 @@
++"""D1 red-first contract: independent boxes, common veto, exact legacy holds."""
++import copy
++import hashlib
++import importlib.util
++import io
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import time
++from types import SimpleNamespace
++from unittest.mock import Mock, patch
++
++import pytest
++from pypdf import PdfReader, PdfWriter
++
++from dealroom_sign import placement
++from dealroom_sign.tests.placement_d1_cases import SIGNER, SECOND, certificate, letter, line, negatives, pdf, positives, text, vendor
++from dealroom_sign.tests.test_placement import FIXTURES, no_network  # noqa: F401
++from dealroom_sign.tests.test_placement_r8 import layout_pdf
++from dealroom_sign.tests.test_placement_r14 import in_process
++
++CASES = list(positives())
++NEGATIVES = list(negatives())
++ROOT = Path(__file__).resolve().parents[3]
++
++
++@pytest.fixture(autouse=True)
++def simple_enabled(monkeypatch):
++    monkeypatch.setenv('PLACEMENT_SIMPLE_ENABLED', '1')
++
++
++@pytest.fixture(scope='module')
++def legacy():
++    name = 'd1_legacy_baseline'
++    spec = importlib.util.spec_from_loader(name, loader=None)
++    module = importlib.util.module_from_spec(spec)
++    module.__file__ = placement.__file__
++    sys.modules[name] = module
++    source = subprocess.check_output(['git', 'show', '6c42f99b:backend/dealroom_sign/placement.py'], cwd=os.environ.get('D1_BASELINE_REPO', ROOT))
++    exec(compile(source, name, 'exec'), module.__dict__)
++    return module
++
++
++def result(pages, signer=SIGNER, real=False):
++    model = Mock(side_effect=AssertionError('D1 must not call a provider'))
++    actual = placement.place(pdf(pages), [signer], model_client=model) if real else in_process(placement, pdf(pages), [signer], model)
++    model.assert_not_called()
++    return actual
++
++
++def canonical(value):
++    return {k: v for k, v in value.items() if k != 'analysis_version'}
++
++
++@pytest.mark.parametrize('name,pages,boxes,signer', CASES, ids=[c[0] for c in CASES])
++def test_positive_exact_native_boxes(name, pages, boxes, signer):
++    actual = result(pages, signer)
++    assert actual['status'] == 'placed', actual
++    assert actual['placement_schema'] == 'simple-v1'
++    assert actual['analysis_version'] == 'c2a.33'
++    from dealroom_sign.simple_placement import to_native_fields, validate_result
++    assert validate_result(actual, [signer])
++    native = to_native_fields(actual, signer['email'])
++    assert len(native) == len(boxes)
++    for field, (kind, page, x, y, w, h) in zip(native, boxes):
++        assert field['type'] == kind
++        assert field['page'] == page
++        assert [field[k] for k in ('positionX', 'positionY', 'width', 'height')] == [round(v / size * 100, 6) for v, size in zip((x, y, w, h), (612, 792, 612, 792))]
++    assert all(f['confidence'] == 'high' and 'label_text' not in f['evidence'] for f in actual['fields'])
++    if name.startswith('vendor-'):
++        assert [f['kind'] for f in actual['fields'] if f['type'] == 'TEXT'] == ['TITLE', 'COMPANY']
++
++
++@pytest.mark.parametrize('name,rows,signer', NEGATIVES, ids=[c[0] for c in NEGATIVES])
++def test_negative_holds_exactly_like_legacy(name, rows, signer, legacy):
++    actual = result([rows], signer)
++    expected = in_process(legacy, pdf([rows]), [signer], Mock())
++    assert actual['fields'] == []
++    assert canonical(actual) == canonical(expected)
++
++
++@pytest.mark.parametrize('name,pages,boxes,signer', CASES, ids=[c[0] for c in CASES])
++def test_second_signer_never_invokes_simple_parser(name, pages, boxes, signer, legacy):
++    people = [signer, SECOND]
++    with patch('dealroom_sign.simple_placement.fallback', side_effect=AssertionError('Multi-signer parser invoked')):
++        actual = in_process(placement, pdf(pages), people, Mock())
++    assert canonical(actual) == canonical(in_process(legacy, pdf(pages), people, Mock()))
++
++
++@pytest.mark.parametrize('family', ['certificate', 'vendor', 'letter', 'email', 'email-two-page'])
++def test_real_subprocess_equals_in_process(family):
++    pages = {'certificate': certificate(), 'vendor': vendor(), 'letter': letter(), 'email': letter(email=True), 'email-two-page': letter(email=True, pages=2)}[family]
++    assert result(pages, real=True) == result(pages)
++    assert result(pages)['status'] == 'placed'
++
++
++@pytest.mark.parametrize('width,placed', [(79.9, False), (80, True), (80.1, True), (299.9, True), (300, True), (300.1, False)])
++def test_signature_width_threshold(width, placed):
++    assert (result(certificate(width=width))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('gap,placed', [(31.9, False), (32, True), (32.1, True), (89.9, True), (90, True), (90.1, False)])
++def test_closing_gap_threshold(gap, placed):
++    assert (result(letter(gap=gap))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('offset,placed', [(11.9, True), (12, True), (12.1, False)])
++def test_closing_alignment_threshold(offset, placed):
++    assert (result(letter(dx=offset))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('gap,placed', [(31.9, False), (32, True), (32.1, True)])
++def test_lone_body_gap(gap, placed):
++    assert (result(certificate(body=600-gap))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('y,placed', [(356.3, False), (356.4, True), (356.5, True), (755.9, True), (756, True), (756.1, False)])
++def test_lone_baseline_threshold(y, placed):
++    assert (result(certificate(y=y, body=200))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('spacing,placed', [(17.9, False), (18, True), (18.1, True), (39.9, True), (40, True), (40.1, False)])
++def test_generic_row_spacing(spacing, placed):
++    assert (result(vendor(spacing=spacing))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('gap,placed', [(0, False), (.1, False), (1.9, False), (2, True), (2.1, True), (25.9, True), (26, True), (26.1, False)])
++def test_inline_label_gap(gap, placed):
++    assert (result(vendor(gap=gap))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('gap,placed', [(0, False), (.1, False), (1.9, False), (2, True), (2.1, True), (15.9, True), (16, True), (16.1, False)])
++def test_caption_gap(gap, placed):
++    # One signature caption; companion row clearance is covered separately.
++    rows = certificate()[0] + [text('Signature:', 600+gap+10, 120)]
++    assert (result([rows])['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('family', ['lone', 'generic', 'closing'])
++@pytest.mark.parametrize('distance', [89.9, 90, 90.1])
++@pytest.mark.parametrize('identity,company', [('ACME HOLDINGS LLC', None), ('Example Lantern LLC', 'Example Lantern LLC'), ('Morgan Fiction', None), ('Avery Example', None), ('RECIPIENT:', None)])
++def test_common_identity_above_band(family, distance, identity, company):
++    pages = certificate() if family == 'lone' else vendor(date=False) if family == 'generic' else letter()
++    baseline = {'lone': 600, 'generic': 400, 'closing': 492}[family]
++    pages[-1].append(text(identity, baseline-distance, 400))
++    signer = dict(SIGNER, **({'company': company} if company else {}))
++    actual = result(pages, signer)
++    matching = identity == SIGNER['name'] or company is not None
++    from dealroom_sign.simple_placement import parse
++    parsed = parse(pdf(pages), signer, time.monotonic()+10)
++    assert bool(parsed) is (matching or distance > 90)
++    # Legacy may already refuse attributed generic blocks; it must never be promoted.
++    if distance <= 90 and not matching:
++        assert actual['fields'] == []
++    elif family == 'lone':
++        assert actual['status'] == 'placed'
++
++
++@pytest.mark.parametrize('distance', [39.9, 40, 40.1])
++def test_identity_below_band(distance):
++    pages = vendor(date=False)
++    pages[0].append(text('ACME HOLDINGS LLC', 490+distance+10, 400))
++    actual = result(pages)
++    from dealroom_sign.simple_placement import parse
++    assert bool(parse(pdf(pages), SIGNER, time.monotonic()+10)) is (distance > 40)
++    if distance <= 40:
++        assert actual['fields'] == []
++
++
++@pytest.mark.parametrize('name', ['Pat Smith', 'Pat Lee', 'Ann Lee', 'Dan Lee', 'Lee', 'Harbor'])
++def test_frozen_r2_bare_holds(name, legacy):
++    source = (FIXTURES / 'bare.pdf').read_bytes()
++    people = [{'name': name, 'email': 'pat@harborlight.fleet.test', 'company': 'Harbor Light Analytics, Inc.', 'title': 'COO'}]
++    actual = in_process(placement, source, people, Mock())
++    assert (actual['status'], actual['reason_code'], actual['fields']) == ('bare', 'no_identity', [])
++    assert canonical(actual) == canonical(in_process(legacy, source, people, Mock()))
++
++
++@pytest.mark.parametrize('caption', ['Email:', 'E-mail:', 'Address:', 'Phone:', 'Tel:', 'Company:'])
++def test_frozen_r8_contact_holds(caption, legacy):
++    from dealroom_sign.tests.test_placement_r3 import PAT
++    source = layout_pdf('only', caption)
++    actual = in_process(placement, source, PAT, Mock())
++    assert (actual['status'], actual['reason_code'], actual['fields']) == ('bare', 'no_identity', [])
++    assert canonical(actual) == canonical(in_process(legacy, source, PAT, Mock()))
++
++
++@pytest.mark.parametrize('change', ['rotation', 'crop', 'timeout'])
++def test_parser_failure_preserves_legacy(change, legacy, monkeypatch):
++    source = pdf(certificate())
++    if change == 'timeout':
++        monkeypatch.setenv('PLACEMENT_PARSE_SECONDS', '0.001')
++    else:
++        writer = PdfWriter()
++        page = PdfReader(io.BytesIO(source)).pages[0]
++        if change == 'rotation':
++            page.rotate(90)
++        else:
++            page.cropbox.upper_right = (600, 780)
++        writer.add_page(page)
++        output = io.BytesIO()
++        writer.write(output)
++        source = output.getvalue()
++    actual = placement.place(source, [SIGNER])
++    expected = legacy.place(source, [SIGNER])
++    assert actual['fields'] == []
++    assert canonical(actual) == canonical(expected)
++
++
++def test_simple_timeout_returns_original_hold(legacy):
++    source = pdf(certificate())
++    with patch('dealroom_sign.simple_placement.bounded_parse', side_effect=TimeoutError):
++        actual = in_process(placement, source, [SIGNER], Mock())
++    assert canonical(actual) == canonical(in_process(legacy, source, [SIGNER], Mock()))
++
++
++@pytest.mark.parametrize('mutation', ['cue', 'rule', 'line', 'index', 'geometry', 'nan', 'signer', 'digest', 'source', 'schema'])
++def test_check_placement_rejects_changed_simple_evidence(mutation):
++    from dealroom_sign import workflows
++    from dealroom_sign.client import SignError
++    from dealroom_sign.validation import request_digest
++    from dealroom_sign.simple_placement import to_native_fields
++    analysis = result(certificate())
++    assert analysis['status'] == 'placed'
++    recipients = [dict(SIGNER, fields=to_native_fields(analysis, SIGNER['email']))]
++    workflow = SimpleNamespace(source_sha256='test-source', recipients=recipients, purpose='room_document', external_id='dealroom:auto:example')
++    data = {'source_sha256': workflow.source_sha256, 'recipients_sha256': request_digest(recipients), 'placement': copy.deepcopy(analysis)}
++    fact = SimpleNamespace(payload={'data': data})
++    with patch.object(workflows.ObservedSignEvent.objects, 'filter') as query:
++        query.return_value.first.return_value = fact
++        workflows.check_placement(workflow)
++        field = data['placement']['fields'][0]
++        if mutation == 'cue': field['evidence']['cue'] = 'date'
++        elif mutation == 'rule': field['evidence']['rule'] = 'simple_generic_block'
++        elif mutation == 'line': field['evidence']['line'][1] += 1
++        elif mutation == 'index': field['evidence']['signer_index'] = 1
++        elif mutation == 'geometry': field['x'] += 1
++        elif mutation == 'nan': field['w'] = float('nan')
++        elif mutation == 'signer': field['signer'] = SECOND['email']
++        elif mutation == 'digest': data['recipients_sha256'] = 'changed'
++        elif mutation == 'source': data['source_sha256'] = 'changed'
++        elif mutation == 'schema': data['placement']['placement_schema'] = 'unknown'
++        with pytest.raises(SignError, match='placement_evidence_changed'):
++            workflows.check_placement(workflow)
++
++
++@pytest.mark.parametrize('date', [False, True])
++def test_attributed_filled_companions_keep_exact_legacy(date, legacy):
++    pages = vendor(date=date, filled=True)
++    signer = dict(SIGNER, company='Example Lantern LLC')
++    actual = result(pages, signer)
++    expected = in_process(legacy, pdf(pages), [signer], Mock())
++    assert canonical(actual) == canonical(expected)
++    if not date:
++        assert actual['reason_code'] == 'ambiguous_identity'
++
++
++@pytest.mark.parametrize('name,rows,signer', NEGATIVES, ids=[c[0] for c in NEGATIVES])
++def test_negative_family_with_second_signer(name, rows, signer, legacy):
++    people = [signer, SECOND]
++    with patch('dealroom_sign.simple_placement.fallback', side_effect=AssertionError('Multi-signer parser invoked')):
++        actual = in_process(placement, pdf([rows]), people, Mock())
++    assert canonical(actual) == canonical(in_process(legacy, pdf([rows]), people, Mock()))
++
++
++@pytest.mark.parametrize('y,placed', [(277.1, False), (277.2, True), (277.3, True)])
++def test_generic_baseline_threshold(y, placed):
++    pages = vendor(y=y)
++    pages[0][1] = text('Please complete the blank fields below.', 160)
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('dx,placed', [(11.9, True), (12, True), (12.1, False)])
++def test_generic_left_edge_alignment(dx, placed):
++    assert (result(vendor(dx=dx))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('x,placed', [(35.9, False), (36, True), (36.1, True), (395.9, True), (396, True), (396.1, False)])
++def test_signature_page_margins(x, placed):
++    assert (result(certificate(x=x))['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('width,placed', [(49.9, True), (50, False), (50.1, False)])
++def test_competing_blank_minimum(width, placed):
++    pages = certificate()
++    pages[0].append(line(680, width))
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('gap,placed', [(11.9, False), (12, True), (12.1, True), (59.9, True), (60, True), (60.1, False)])
++def test_side_date_gap(gap, placed):
++    # Place the Date caption below to leave the 12 pt inter-blank gap clear.
++    pages = vendor(date=False)
++    pages[0] += [line(400, 100, 350+gap), text('Date:', 422, 350+gap)]
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('delta,placed', [(11.9, True), (12, True), (12.1, False)])
++def test_side_date_baseline(delta, placed):
++    pages = vendor(date=False)
++    pages[0] += [line(400+delta, 100, 390), text('Date:', 422+delta, 390)]
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++def test_other_page_blank_blocks_lone_line():
++    assert result([[text('Example document', 100), line(500)], *certificate()])['fields'] == []
++
++
++def test_closing_split_across_pages_holds():
++    pages = letter()
++    name = pages[0].pop()
++    pages.append([name])
++    assert result(pages)['fields'] == []
++
++
++def test_running_rows_and_page_numbers_are_ignored():
++    pages = letter(email=True, pages=2)
++    for i, rows in enumerate(pages):
++        rows += [text('Example running heading', 25), text('Page ' + str(i+1), 780)]
++    assert result(pages)['status'] == 'placed'
++
++
++def test_ordinary_witness_prose_is_not_caption():
++    pages = certificate()
++    pages[0][1] = text('In witness whereof the fictional statement is confirmed.', 450)
++    assert result(pages)['status'] == 'placed'
++
++
++def test_filled_title_attributed_hold_is_not_a_d1_admission(legacy):
++    pages = vendor(filled='title')
++    expected = in_process(legacy, pdf(pages), [SIGNER], Mock())
++    assert expected['reason_code'] == 'ambiguous_identity'
++    assert canonical(result(pages)) == canonical(expected)
++
++
++@pytest.mark.parametrize('delta,placed', [(-5.1, False), (-5, True), (-4.9, True), (4.9, True), (5, True), (5.1, False)])
++def test_label_bottom_alignment(delta, placed):
++    pages = vendor()
++    pages[0] = [(k, x, y+delta if k == 'text' and str(v).endswith(':') else y, v) for k, x, y, v in pages[0]]
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++@pytest.mark.parametrize('width,placed', [(49.9, False), (50, True), (50.1, True)])
++def test_companion_minimum_width(width, placed):
++    pages = vendor()
++    pages[0] = [(k, x, y, width if k == 'line' and y == 430 else v) for k, x, y, v in pages[0]]
++    # A short ruled Name still bears a label, so it cannot simply disappear.
++    assert (result(pages)['status'] == 'placed') is placed
++
++
++def test_small_unclassified_stroke_blocks_signature():
++    pages = certificate()
++    pages[0].append(line(590, 20, 140))
++    assert result(pages)['fields'] == []
++
++
++def test_text_crossing_unused_signature_tail_blocks():
++    pages = certificate(width=300)
++    pages[0].append(text('sample', 605, 370))
++    assert result(pages)['fields'] == []
++
++
++def test_real_worker_returns_geometry_only():
++    from dealroom_sign.simple_placement import bounded_parse
++    reply = bounded_parse(pdf(letter()), [SIGNER], time.monotonic()+10)
++    assert reply['rule'] == 'simple_closing'
++    encoded = json.dumps(reply)
++    assert all(s not in encoded for s in ('Avery', 'Sincerely', 'Example', '@example.test', 'label_text'))
++    assert reply['fields'][0]['signer_index'] == 0
++
++
++@pytest.mark.parametrize('value', [None, {}, {'rule': 'simple_lone_line', 'fields': [{}]},
++    {'rule': 'simple_lone_line', 'fields': [{'line': [120, 600, 300], 'cue': 'SIGNATURE', 'page': 1, 'line_kind': 'drawn', 'page_size': [0, 0]}]}])
++def test_invalid_simple_worker_response_keeps_hold(value, legacy):
++    source = pdf(certificate())
++    with patch('dealroom_sign.simple_placement.bounded_parse', return_value=value):
++        actual = in_process(placement, source, [SIGNER], Mock())
++    assert canonical(actual) == canonical(in_process(legacy, source, [SIGNER], Mock()))
++
++
++def test_short_underscore_mark_blocks_signature():
++    pages = certificate()
++    pages[0].append(('underscores', 140, 590, 7))
++    assert result(pages)['fields'] == []
++
++
++def test_other_table_is_not_a_signing_blank():
++    pages = [[text('Example reference table', 100), line(300, 100), ('vertical', 120, 280, 40)], *certificate()]
++    assert result(pages)['status'] == 'placed'
++
++
++def test_disabled_simple_activation_preserves_hold_and_skips_worker(monkeypatch, legacy):
++    monkeypatch.delenv('PLACEMENT_SIMPLE_ENABLED', raising=False)
++    source = pdf(certificate())
++    with patch('dealroom_sign.simple_placement.bounded_parse', side_effect=AssertionError('Disabled worker invoked')):
++        actual = in_process(placement, source, [SIGNER], Mock())
++    assert canonical(actual) == canonical(in_process(legacy, source, [SIGNER], Mock()))
++
++
++def test_disabling_activation_retains_queued_validation_and_conversion(monkeypatch):
++    from dealroom_sign.simple_placement import validate_result, to_native_fields
++    placed = result(certificate())
++    expected = to_native_fields(placed, SIGNER['email'])
++    monkeypatch.delenv('PLACEMENT_SIMPLE_ENABLED', raising=False)
++    assert validate_result(placed, [SIGNER])
++    assert to_native_fields(placed, SIGNER['email']) == expected
+diff --git a/backend/dealroom_sign/tests/test_placement_d1_r2.py b/backend/dealroom_sign/tests/test_placement_d1_r2.py
+new file mode 100644
+index 00000000..136e79d9
+--- /dev/null
++++ b/backend/dealroom_sign/tests/test_placement_d1_r2.py
+@@ -0,0 +1,121 @@
++"""D1 letter regressions using fictional content and independently specified geometry."""
++
++import time
++from unittest.mock import Mock, patch
++
++import pytest
++
++from dealroom_sign import placement, simple_placement
++from dealroom_sign.tests.placement_d1_cases import SECOND, SIGNER, line, pdf, text
++from dealroom_sign.tests.test_placement import no_network  # noqa: F401
++from dealroom_sign.tests.test_placement_d1 import canonical, legacy, simple_enabled  # noqa: F401
++from dealroom_sign.tests.test_placement_r14 import in_process
++
++RULES = {'header': line(75, 468, 72), 'footer': line(747, 468, 72)}
++LETTER_VARIANTS = [(), ('footer',), ('header',), ('header', 'footer')]
++LETTER_IDS = ['plain', 'footer', 'header', 'both']
++
++
++def harbor_letter(rules=(), *, block=None):
++    body = (
++        'We are sending an update on the sample review.',
++        'The first round of work finished on Monday.',
++        'In that round we checked the inventory.',
++        'We also reproduced the weekly figures.',
++        'The results appear in the accompanying summary.',
++        'Each section explains how to read the figures.',
++        'Please review the notes on the final section.',
++        'We welcome questions about the examples.',
++        'Our team will collect feedback this week.',
++        'The next review will take place on Friday.',
++        'We will circulate another update afterwards.',
++        'You can reply to this letter with comments.',
++        'Thank you for taking the time to review it.',
++    )
++    if block is None:
++        block = [text('Managing Director', 495, 78), text('research team', 510, 78),
++                 text('Harbor Light Analytics LLC', 525, 78)]
++    return [text('Project correspondence', 32, 245),
++            *(text(value, 125 + 19 * i, 78) for i, value in enumerate(body)),
++            text('Sincerely,', 430, 78), text(SIGNER['name'], 480, 78), *block,
++            text('Correspondence reference 27', 767, 245), *(RULES[rule] for rule in rules)]
++
++
++def place_letter(source, signers):
++    model = Mock(side_effect=AssertionError('D1 must not call a provider'))
++    actual = placement.place(source, signers, model_client=model)
++    model.assert_not_called()
++    return actual
++
++
++@pytest.mark.parametrize('rules', LETTER_VARIANTS, ids=LETTER_IDS)
++def test_letter_places_one_signature_in_measured_gap(rules, legacy):
++    source = pdf([harbor_letter(rules)])
++    baseline = in_process(legacy, source, [SIGNER], Mock())
++    assert (baseline['status'], baseline['reason_code']) == ('bare', 'no_identity')
++    actual = place_letter(source, [SIGNER])
++    assert actual['status'] == 'placed', actual
++    assert actual['reason_code'] == 'simple_closing'
++    assert simple_placement.validate_result(actual, [SIGNER])
++    field, = simple_placement.to_native_fields(actual, SIGNER['email'])
++    assert (field['type'], field['page']) == ('SIGNATURE', 1)
++    # The name tops at 470 pt. The box ends at 464 and starts at 446.
++    assert [field[key] for key in ('positionX', 'positionY', 'width', 'height')] == [
++        round(100 * 78 / 612, 6), round(100 * 446 / 792, 6),
++        round(100 * 220 / 612, 6), round(100 * 18 / 792, 6),
++    ]
++
++
++@pytest.mark.parametrize('rules', LETTER_VARIANTS, ids=LETTER_IDS)
++def test_letter_with_second_signer_preserves_legacy(rules, legacy):
++    source = pdf([harbor_letter(rules)])
++    people = [SIGNER, SECOND]
++    with patch.object(simple_placement, 'fallback', side_effect=AssertionError('Multi-signer parser invoked')):
++        actual = place_letter(source, people)
++    assert canonical(actual) == canonical(in_process(legacy, source, people, Mock()))
++
++
++@pytest.mark.parametrize('extra', [
++    pytest.param([line(396, 468, 72)], id='rule-above-closing'),
++    pytest.param([line(710, 468, 72), text('The review resumes here.', 735, 180)],
++                 id='body-below-footer-rule'),
++    pytest.param([line(747, 468, 72), text('Reference:', 762, 72)], id='associated-footer-rule'),
++    pytest.param([line(760, 468, 72), text('Page 1', 775, 72)], id='associated-outer-margin-rule'),
++    pytest.param([line(696.9, 468, 72)], id='footer-row-more-than-60-points-away'),
++    pytest.param([line(747, 367.1, 72)], id='rule-narrower-than-60-percent'),
++    pytest.param([text('Riverstone Printing LLC', 405, 430)], id='company-above-closing'),
++])
++def test_letter_holds_with_competing_rule_or_identity_above(extra, legacy):
++    source = pdf([harbor_letter() + extra])
++    actual = place_letter(source, [SIGNER])
++    assert actual['fields'] == []
++    assert canonical(actual) == canonical(in_process(legacy, source, [SIGNER], Mock()))
++    assert simple_placement.parse(source, SIGNER, time.monotonic() + 10) is None
++
++
++@pytest.mark.parametrize('block', [
++    pytest.param([text('Prepared by Jordan Example', 495, 78)], id='prepared-by-other-person'),
++    pytest.param([text('Managing Director', 495, 78), text('research team', 510, 78),
++                  text('Jordan Example', 525, 78)], id='other-person-third-row'),
++    pytest.param([text('Managing Director', 495, 78), text('research team', 510, 78),
++                  text('RECIPIENT:', 525, 78)], id='party-role-third-row'),
++    pytest.param([text('Harbor Light Analytics LLC', 500.1, 78)], id='row-spacing-over-20'),
++    pytest.param([text('Harbor Light Analytics LLC', 500, 90.1)], id='row-indent-over-12'),
++])
++def test_letter_block_does_not_hide_conflicts(block, legacy):
++    source = pdf([harbor_letter(block=block)])
++    actual = place_letter(source, [SIGNER])
++    assert actual['fields'] == []
++    assert canonical(actual) == canonical(in_process(legacy, source, [SIGNER], Mock()))
++    assert simple_placement.parse(source, SIGNER, time.monotonic() + 10) is None
++
++
++def test_letter_block_includes_rows_at_spacing_and_alignment_limits():
++    source = pdf([harbor_letter(block=[text('Harbor Light Analytics LLC', 500, 90)])])
++    assert place_letter(source, [SIGNER])['reason_code'] == 'simple_closing'
++
++
++@pytest.mark.parametrize('rule', [line(697, 468, 72), line(747, 367.2, 72)], ids=['distance-60', 'width-60-percent'])
++def test_decorative_rule_at_threshold(rule):
++    source = pdf([harbor_letter() + [rule]])
++    assert place_letter(source, [SIGNER])['reason_code'] == 'simple_closing'
+diff --git a/backend/dealroom_sign/tests/test_placement_d1_send.py b/backend/dealroom_sign/tests/test_placement_d1_send.py
+new file mode 100644
+index 00000000..2ffbe11d
+--- /dev/null
++++ b/backend/dealroom_sign/tests/test_placement_d1_send.py
+@@ -0,0 +1,66 @@
++"""Simple-v1 survives the durable command and pre-send evidence boundary."""
++from unittest.mock import Mock, patch
++
++import pytest
++
++from dealroom_sign.client import SignError
++from dealroom_sign.models import ObservedSignEvent
++from dealroom_sign.tests.placement_d1_cases import SIGNER, certificate, vendor, pdf as generated_pdf
++from dealroom_sign.tests.test_placement import no_network  # noqa: F401
++from dealroom_sign.tests.test_workflows import fixture, pdf, recipients  # noqa: F401
++from dealroom_sign.workflows import PlacementRequired, check_placement, command, execute
++
++pytestmark = pytest.mark.django_db
++
++
++@pytest.fixture(autouse=True)
++def placement_settings(settings, monkeypatch):
++    monkeypatch.setenv('PLACEMENT_SIMPLE_ENABLED', '1')
++    settings.SIGN_RECIPIENT_ORIGIN = 'https://signer.example.test'
++    settings.CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
++
++
++def create(fixture, pages):
++    with patch('dealroom_sign.workflows.source_bytes', return_value=generated_pdf(pages)):
++        return command(owner=fixture.user, room=fixture.room, version=fixture.version,
++                       recipients=[SIGNER], idempotency_key='simple-d1', placement='auto')
++
++
++@pytest.mark.parametrize('family', ['certificate', 'vendor'])
++def test_simple_result_persists_and_converts_once(fixture, family):
++    pages = certificate() if family == 'certificate' else vendor()
++    work = create(fixture, pages)
++    evidence = ObservedSignEvent.objects.get(workflow=work, kind='placement.resolved').payload['data']['placement']
++    assert evidence['placement_schema'] == 'simple-v1'
++    check_placement(work)
++    fields = work.recipients[0]['fields']
++    assert fields[0]['height'] == round(100*18/792, 6)
++    assert fields[0]['positionY'] == round(100*(582 if family == 'certificate' else 382)/792, 6)
++    if family == 'vendor':
++        assert [f['type'] for f in fields] == ['SIGNATURE', 'NAME', 'TEXT', 'TEXT', 'DATE']
++        assert all('kind' not in f for f in fields)
++    client = Mock()
++    client.create.side_effect = SignError('captured_before_native_write')
++    with patch('dealroom_sign.workflows.source_bytes', return_value=generated_pdf(pages)), pytest.raises(SignError, match='captured_before_native_write'):
++        execute(work, client)
++    assert client.create.call_args.args[0].recipients[0]['fields'] == fields
++    client.distribute.assert_not_called()
++
++
++def test_changed_simple_evidence_blocks_native_client(fixture):
++    work = create(fixture, certificate())
++    fact = ObservedSignEvent.objects.get(workflow=work, kind='placement.resolved')
++    fact.payload['data']['placement']['fields'][0]['evidence']['cue'] = 'DATE'
++    fact.save()
++    client = Mock()
++    with pytest.raises(SignError, match='placement_evidence_changed'):
++        execute(work, client)
++    client.create.assert_not_called()
++    client.distribute.assert_not_called()
++
++
++def test_hold_exposes_analysis_version_without_proposal_extension(fixture):
++    with pytest.raises(PlacementRequired) as caught:
++        create(fixture, vendor(filled='title'))
++    assert caught.value.result['analysis_version'] == 'c2a.33'
++    assert caught.value.result['suggestions'] == []
+diff --git a/backend/dealroom_sign/workflows.py b/backend/dealroom_sign/workflows.py
+index 61506a65..8ee52e0a 100644
+--- a/backend/dealroom_sign/workflows.py
++++ b/backend/dealroom_sign/workflows.py
+@@ -13,6 +13,7 @@ from .evidence import ingest, snapshot_fields, instant
+ from .legacy import legacy_request
+ from .models import NdaAcceptance, ObservedSignEvent, SignCredential, SignatureRequest, Workflow
+ from .placement import place, to_native_fields, validate_result
++from . import simple_placement
+ from .presentation import clean_title, requester_snapshot
+ from .storage import publish, source_bytes, stage, verify_seal
+ from .validation import digest, request_digest, validate_recipients
+@@ -94,7 +95,10 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
+         analysis = place(pdf, recipients)
+         if analysis['status'] != 'placed':
+             raise PlacementRequired(analysis)
+-        recipients = [dict(r, fields=to_native_fields(analysis, r['email'])) for r in recipients]
++        validator, converter = placement_handlers(analysis)
++        if not validator(analysis, recipients):
++            raise SignError('placement_evidence_changed')
++        recipients = [dict(r, fields=converter(analysis, r['email'])) for r in recipients]
+         recipients = validate_recipients(recipients, pdf, trusted_placement=True)
+     command_id = uuid.uuid4()
+     with transaction.atomic():
+@@ -120,10 +124,20 @@ class PlacementRequired(Exception):
+     def __init__(self, result):
+         self.result = {'status': 'needs_sender', 'reason': result['reason'],
+                        'suggestions': result['fields'], 'placement_status': result['status'],
+-                       'model': result['model'], 'reason_code': result.get('reason_code', 'placement_review')}
++                       'model': result['model'], 'reason_code': result.get('reason_code', 'placement_review'),
++                       'analysis_version': result.get('analysis_version')}
+         super().__init__(result['reason'])
+ 
+ 
++def placement_handlers(analysis):
++    schema = analysis.get('placement_schema')
++    if schema == 'simple-v1':
++        return simple_placement.validate_result, simple_placement.to_native_fields
++    if schema is not None:
++        raise SignError('placement_evidence_changed')
++    return validate_result, to_native_fields
++
++
+ def check_placement(workflow):
+     fact = ObservedSignEvent.objects.filter(workflow=workflow, kind='placement.resolved').first()
+     if not fact and workflow.purpose == 'room_document' and workflow.external_id.startswith('dealroom:') and ':manual:' not in workflow.external_id:
+@@ -131,11 +145,12 @@ def check_placement(workflow):
+     if fact:
+         data = fact.payload.get('data', {})
+         analysis = data.get('placement', {})
++        validator, converter = placement_handlers(analysis)
+         if (data.get('source_sha256') != workflow.source_sha256
+                 or data.get('recipients_sha256') != request_digest(workflow.recipients)
+                 or analysis.get('status') != 'placed'
+-                or not validate_result(analysis, workflow.recipients)
+-                or any(to_native_fields(analysis, r['email']) != r['fields'] for r in workflow.recipients)):
++                or not validator(analysis, workflow.recipients)
++                or any(converter(analysis, r['email']) != r['fields'] for r in workflow.recipients)):
+             raise SignError('placement_evidence_changed')
+ 
+ 
+diff --git a/backend/dealroom_sign/tests/test_placement_d1_r3.py b/backend/dealroom_sign/tests/test_placement_d1_r3.py
+new file mode 100644
+index 00000000..9281a189
+--- /dev/null
++++ b/backend/dealroom_sign/tests/test_placement_d1_r3.py
+@@ -0,0 +1,174 @@
++"""Gate 3 regressions for competing blanks, captions and closing geometry."""
++
++import time
++from unittest.mock import Mock
++
++import pytest
++from reportlab.pdfbase.pdfmetrics import stringWidth
++
++from dealroom_sign import simple_placement
++from dealroom_sign.tests.placement_d1_cases import SIGNER, certificate, letter, line, pdf, text
++from dealroom_sign.tests.test_placement import no_network  # noqa: F401
++from dealroom_sign.tests.test_placement_d1 import canonical, legacy, simple_enabled  # noqa: F401
++from dealroom_sign.tests.test_placement_d1_r2 import harbor_letter, place_letter
++from dealroom_sign.tests.test_placement_r14 import in_process
++
++
++def assert_hold(pages, legacy, signer=SIGNER):
++    source = pdf(pages)
++    actual = place_letter(source, [signer])
++    expected = in_process(legacy, source, [signer], Mock())
++    parsed = simple_placement.parse(source, signer, time.monotonic() + 10)
++    assert canonical(actual) == canonical(expected)
++    assert parsed is None
++
++
++def fields(pages, rule, signer=SIGNER):
++    result = place_letter(pdf(pages), [signer])
++    assert result['reason_code'] == rule, result
++    assert result['assignments'] == []
++    assert simple_placement.validate_result(result, [signer])
++    return result['fields']
++
++
++def date_blank(y, x):
++    return [text('Date:', y, x - 10 - stringWidth('Date:', 'Helvetica', 10)), line(y, 120, x)]
++
++
++def test_certificate_holds_with_second_wide_footer_zone_blank(legacy):
++    assert_hold([certificate()[0] + [line(700, 400, 72)]], legacy)
++
++
++@pytest.mark.parametrize('far_side', [[], [text('Page 1', 770, 280)]], ids=['empty', 'page-number'])
++def test_letter_holds_with_countersignature_line(far_side, legacy):
++    rows = letter()[0] + [text('Acknowledged and agreed by Morgan Fiction:', 690), line(720, 400, 72)]
++    assert_hold([rows + far_side], legacy)
++
++
++@pytest.mark.parametrize('extra', [
++    pytest.param([line(75, 400, 72)], id='empty-far-side'),
++    pytest.param([text('Page 1', 32, 280), line(75, 400, 72), text('For review:', 120)],
++                 id='near-side-caption'),
++])
++def test_letter_holds_with_unaccounted_header_zone_line(extra, legacy):
++    rows = [text('Example project update', 160)] + letter()[0][1:]
++    assert_hold([rows + extra], legacy)
++
++
++@pytest.mark.parametrize('distance', [40, 60, 89])
++@pytest.mark.parametrize('caption', [
++    'Witness:', 'Witnessed:', 'Witness by', 'Witnessed by:',
++    'Attest:', 'Attested:', 'Attest by', 'Attested by', 'ATTESTATION',
++    'Notary:', 'Notary Public', 'Countersignature:', 'Approved by:', 'Approved-by:',
++    'Signature of Witness',
++])
++def test_caption_above_lone_line_holds(caption, distance, legacy):
++    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
++
++
++def test_witness_phrase_in_prose_allows_lone_line():
++    rows = certificate()[0] + [text('The parties sign in witness whereof.', 540)]
++    signature, = fields([rows], 'simple_lone_line')
++    assert signature['evidence']['line'] == [120, 600, 300]
++
++
++def test_letter_header_date_holds(legacy):
++    rows = [text('Date:', 80, 72), line(80, 120, 110)] + letter()[0][1:]
++    assert_hold([rows], legacy)
++
++
++@pytest.mark.parametrize('y,x', [
++    pytest.param(580, 84.1, id='left-edge-offset-over-12'),
++    pytest.param(672.1, 72, id='baseline-distance-over-180'),
++])
++def test_letter_date_outside_group_holds(y, x, legacy):
++    assert_hold([letter()[0] + date_blank(y, x)], legacy)
++
++
++def test_letter_date_at_grouping_limits_places():
++    rows = letter()[0] + date_blank(672, 84)
++    signature, date = fields([rows], 'simple_closing')
++    assert signature['type'] == 'SIGNATURE'
++    assert date['type'] == 'DATE'
++    assert date['evidence']['line'] == [84, 672, 204]
++
++
++@pytest.mark.parametrize('prefix', ['', 'Company: '], ids=['bare', 'labelled'])
++def test_letter_signer_block_company_mismatch_holds(prefix, legacy):
++    signer = dict(SIGNER, company='Example Lantern LLC')
++    assert_hold([harbor_letter(block=[text(prefix + 'ACME HOLDINGS LLC', 495, 78)])], legacy, signer)
++
++
++@pytest.mark.parametrize('prefix', ['', 'Company: '], ids=['bare', 'labelled'])
++def test_letter_signer_block_matching_company_places(prefix):
++    signer = dict(SIGNER, company='Example Lantern LLC')
++    rows = harbor_letter(block=[text(prefix + signer['company'], 495, 78)])
++    signature, = fields([rows], 'simple_closing', signer)
++    assert signature['evidence']['line'] == [78, 464, 298]
++
++
++@pytest.mark.parametrize('kind', ['line', 'sized_underscores'], ids=['drawn', 'underscores'])
++@pytest.mark.parametrize('offset', [11.9, 12, 12.1])
++def test_closing_in_gap_line_alignment(kind, offset, legacy):
++    x, y = 72 + offset, 475
++    pages = [letter()[0] + [(kind, x, y, 180)]]
++    if offset > 12:
++        assert_hold(pages, legacy)
++    else:
++        signature, = fields(pages, 'simple_closing')
++        assert signature['evidence']['line_kind'] == ('drawn' if kind == 'line' else 'underscores')
++        assert signature['evidence']['line'] == pytest.approx([x, y, x + 180], abs=1e-7)
++
++
++def test_letter_holds_with_two_in_gap_lines(legacy):
++    assert_hold([letter()[0] + [line(470, 180, 72), ('sized_underscores', 72, 482, 180)]], legacy)
++
++
++@pytest.mark.parametrize('width', [79.9, 80, 80.1, 299.9, 300, 300.1])
++def test_lone_underscore_signature_width(width, legacy):
++    pages = [certificate()[0][:-1] + [('sized_underscores', 120, 600, width)]]
++    if not 80 <= width <= 300:
++        assert_hold(pages, legacy)
++    else:
++        signature, = fields(pages, 'simple_lone_line')
++        assert signature['evidence']['line_kind'] == 'underscores'
++        assert signature['evidence']['line'] == pytest.approx([120, 600, 120 + width], abs=1e-7)
++
++
++@pytest.mark.parametrize('offset', [-12.1, -12, -11.9, 11.9, 12, 12.1])
++def test_signature_caption_left_edge_threshold(offset, legacy):
++    pages = [certificate()[0] + [text('Signature:', 616, 120 + offset)]]
++    if abs(offset) > 12:
++        assert_hold(pages, legacy)
++    else:
++        signature, = fields(pages, 'simple_generic_block')
++        assert signature['evidence']['line'] == [120, 600, 300]
++
++
++@pytest.mark.parametrize('contact', ['left', 'right', 'below'])
++@pytest.mark.parametrize('distance', [1.9, 2, 2.1])
++def test_table_edge_contact_threshold(contact, distance, legacy):
++    x, y = {'left': (120 - distance, 580), 'right': (300 + distance, 580),
++            'below': (120, 600 + distance)}[contact]
++    pages = [certificate()[0] + [('vertical', x, y, 40)]]
++    if distance <= 2:
++        assert_hold(pages, legacy)
++    else:
++        signature, = fields(pages, 'simple_lone_line')
++        assert signature['evidence']['line'] == [120, 600, 300]
++
++
++def test_decorative_rule_blocks_overlapping_field(legacy):
++    rows = certificate(y=720)[0] + [line(710, 400, 72), text('Page 1', 767, 280)]
++    assert_hold([rows], legacy)
++
++
++def test_duplicate_margin_rows_on_one_page_are_not_running_text(legacy):
++    pages = certificate() + [[text('Project correspondence', 16), text('Project correspondence', 32)]]
++    assert_hold(pages, legacy)
++
++
++def test_margin_row_repeated_across_pages_is_running_text():
++    pages = [certificate()[0] + [text('Project correspondence', 32)], [text('Project correspondence', 32)]]
++    signature, = fields(pages, 'simple_lone_line')
++    assert signature['page'] == 1

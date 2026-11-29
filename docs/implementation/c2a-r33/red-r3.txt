@@ -1,0 +1,631 @@
+Baseline: e379b807 (production files unmodified; r3 tests present)
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement_d1_r3.py --tb=short
+FFFFF...FFFFFFFFFFFFFFFFFFFFFFFF...............FFF.FFF.FF............... [ 80%]
+...............FF.                                                       [100%]
+=================================== FAILURES ===================================
+__________ test_certificate_holds_with_second_wide_footer_zone_blank ___________
+dealroom_sign/tests/test_placement_d1_r3.py:39: in test_certificate_holds_with_second_wide_footer_zone_blank
+    assert_hold([certificate()[0] + [line(700, 400, 72)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_____________ test_letter_holds_with_countersignature_line[empty] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:45: in test_letter_holds_with_countersignature_line
+    assert_hold([rows + far_side], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+__________ test_letter_holds_with_countersignature_line[page-number] ___________
+dealroom_sign/tests/test_placement_d1_r3.py:45: in test_letter_holds_with_countersignature_line
+    assert_hold([rows + far_side], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_____ test_letter_holds_with_unaccounted_header_zone_line[empty-far-side] ______
+dealroom_sign/tests/test_placement_d1_r3.py:55: in test_letter_holds_with_unaccounted_header_zone_line
+    assert_hold([rows + extra], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+____ test_letter_holds_with_unaccounted_header_zone_line[near-side-caption] ____
+dealroom_sign/tests/test_placement_d1_r3.py:55: in test_letter_holds_with_unaccounted_header_zone_line
+    assert_hold([rows + extra], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witnessed:-40] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witnessed:-60] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witnessed:-89] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witness by-40] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witness by-60] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Witness by-89] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_____________ test_caption_above_lone_line_holds[Witnessed by:-40] _____________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_____________ test_caption_above_lone_line_holds[Witnessed by:-60] _____________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_____________ test_caption_above_lone_line_holds[Witnessed by:-89] _____________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________________ test_caption_above_lone_line_holds[Attest:-40] ________________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________________ test_caption_above_lone_line_holds[Attest:-60] ________________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________________ test_caption_above_lone_line_holds[Attest:-89] ________________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attested:-40] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attested:-60] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attested:-89] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attest by-40] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attest by-60] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______________ test_caption_above_lone_line_holds[Attest by-89] _______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Attested by-40] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Attested by-60] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[Attested by-89] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[ATTESTATION-40] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[ATTESTATION-60] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+______________ test_caption_above_lone_line_holds[ATTESTATION-89] ______________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_________ test_caption_above_lone_line_holds[Signature of Witness-40] __________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_________ test_caption_above_lone_line_holds[Signature of Witness-60] __________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_________ test_caption_above_lone_line_holds[Signature of Witness-89] __________
+dealroom_sign/tests/test_placement_d1_r3.py:66: in test_caption_above_lone_line_holds
+    assert_hold([certificate()[0] + [text(caption, 600 - distance)]], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________________________ test_letter_header_date_holds _________________________
+dealroom_sign/tests/test_placement_d1_r3.py:77: in test_letter_header_date_holds
+    assert_hold([rows], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closin...E', 'line': [110.0, 80.0, 230.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 1.641414, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________ test_letter_date_outside_group_holds[left-edge-offset-over-12] ________
+dealroom_sign/tests/test_placement_d1_r3.py:85: in test_letter_date_outside_group_holds
+    assert_hold([letter()[0] + date_blank(y, x)], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closin...E', 'line': [84.1, 580.0, 204.1], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 1.641414, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_______ test_letter_date_outside_group_holds[baseline-distance-over-180] _______
+dealroom_sign/tests/test_placement_d1_r3.py:85: in test_letter_date_outside_group_holds
+    assert_hold([letter()[0] + date_blank(y, x)], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closin...E', 'line': [72.0, 672.1, 192.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 1.641414, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+____________ test_letter_signer_block_company_mismatch_holds[bare] _____________
+dealroom_sign/tests/test_placement_d1_r3.py:99: in test_letter_signer_block_company_mismatch_holds
+    assert_hold([harbor_letter(block=[text(prefix + 'ACME HOLDINGS LLC', 495, 78)])], legacy, signer)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+__________ test_letter_signer_block_company_mismatch_holds[labelled] ___________
+dealroom_sign/tests/test_placement_d1_r3.py:99: in test_letter_signer_block_company_mismatch_holds
+    assert_hold([harbor_letter(block=[text(prefix + 'ACME HOLDINGS LLC', 495, 78)])], legacy, signer)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________________ test_decorative_rule_blocks_overlapping_field _________________
+dealroom_sign/tests/test_placement_d1_r3.py:163: in test_decorative_rule_blocks_overlapping_field
+    assert_hold([rows], legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 720.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_________ test_duplicate_margin_rows_on_one_page_are_not_running_text __________
+dealroom_sign/tests/test_placement_d1_r3.py:168: in test_duplicate_margin_rows_on_one_page_are_not_running_text
+    assert_hold(pages, legacy)
+dealroom_sign/tests/test_placement_d1_r3.py:22: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [120.0, 600.0, 300.0], 'line_kind': 'drawn', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'reason_code': 'simple_lone_line'} != {'reason_code': 'no_identity'}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_certificate_holds_with_second_wide_footer_zone_blank
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_countersignature_line[empty]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_countersignature_line[page-number]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_unaccounted_header_zone_line[empty-far-side]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_unaccounted_header_zone_line[near-side-caption]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed:-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed:-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed:-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witness by-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witness by-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witness by-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed by:-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed by:-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Witnessed by:-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest:-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest:-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest:-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested:-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested:-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested:-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest by-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest by-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attest by-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested by-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested by-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Attested by-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[ATTESTATION-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[ATTESTATION-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[ATTESTATION-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Signature of Witness-40]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Signature of Witness-60]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_caption_above_lone_line_holds[Signature of Witness-89]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_header_date_holds
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_date_outside_group_holds[left-edge-offset-over-12]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_date_outside_group_holds[baseline-distance-over-180]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_signer_block_company_mismatch_holds[bare]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_signer_block_company_mismatch_holds[labelled]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_decorative_rule_blocks_overlapping_field
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_duplicate_margin_rows_on_one_page_are_not_running_text
+39 failed, 51 passed in 47.27s

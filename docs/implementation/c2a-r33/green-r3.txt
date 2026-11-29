@@ -1,0 +1,15 @@
+D1 and seven exact goldens
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement_d1.py dealroom_sign/tests/test_placement_d1_send.py dealroom_sign/tests/test_placement_d1_r2.py dealroom_sign/tests/test_placement_d1_r3.py dealroom_sign/tests/test_placement_r10.py::test_seven_goldens_exact --tb=short
+........................................................................ [ 19%]
+........................................................................ [ 38%]
+........................................................................ [ 58%]
+........................................................................ [ 77%]
+........................................................................ [ 96%]
+............                                                             [100%]
+372 passed in 134.60s (0:02:14)
+
+Focused placement and Send tests
+
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement.py dealroom_sign/tests/test_placement_send.py --tb=short
+.......................................................                  [100%]
+55 passed in 38.39s

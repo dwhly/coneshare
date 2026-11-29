@@ -26,6 +26,12 @@ def pdf(pages):
                 c.line(x, H-y, x, H-y-value)
             elif kind == 'underscores':
                 c.drawString(x, H-y+0.07, '_' * value)
+            elif kind == 'sized_underscores':
+                glyph_width = stringWidth('_', 'Helvetica', 10)
+                # Use 10, 32 or 50 gaps so the tested widths fit PDF decimal precision.
+                count = min((11, 33, 51), key=lambda n: abs(n * glyph_width - value))
+                spacing = (value - count * glyph_width) / (count - 1)
+                c.drawString(x, H-y+0.07, '_' * count, charSpace=spacing)
             elif kind == 'mark':
                 c.circle(x, H-y, value, fill=1)
         c.showPage()
@@ -69,7 +75,8 @@ def letter(*, gap=48, dx=0, closing='Sincerely,', email=False, pages=1, date=Fal
         rows[:1] = [text('From: avery@example.test', 90), text('To: morgan@example.test', 110), text('Date: 28 November 2026', 130), text('Subject: Example project update', 150)]
     rows += [text(closing, 450), text('Avery Example', 450+gap+10, 72+dx)]
     if date:
-        rows += [text('Date:', 580, 72), line(580, 120, 110)]
+        left = 72 + dx
+        rows += [text('Date:', 580, left - 10 - stringWidth('Date:', 'Helvetica', 10)), line(580, 120, left)]
     return ([[text('Example correspondence', 100), text('The review continues on the next page.', 300)]] if pages == 2 else []) + [rows]
 
 
@@ -88,7 +95,7 @@ def positives():
     for email, pages, date in ((False, 1, False), (False, 1, True), (True, 1, False), (True, 2, False)):
         boxes = [('SIGNATURE', pages, 72, 474, 220, 18)]
         if date:
-            boxes.append(('DATE', pages, 110, 566, 120, 13))
+            boxes.append(('DATE', pages, 72, 566, 120, 13))
         yield f'closing-{email}-{pages}-{date}', letter(email=email, pages=pages, date=date), boxes, SIGNER
 
 

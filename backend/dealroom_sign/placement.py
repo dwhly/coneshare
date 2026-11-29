@@ -1517,6 +1517,7 @@ def _legacy_place(pdf, signers, *, model_client=None):
 
 
 def place(pdf, signers, *, model_client=None):
+    # Simple placement gets only the remainder of the total placement budget.
     deadline = time.monotonic() + seconds('PLACEMENT_TOTAL_SECONDS', 12, 20)
     result = _legacy_place(pdf, signers, model_client=model_client)
     if not isinstance(signers, list):

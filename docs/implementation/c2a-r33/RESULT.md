@@ -134,7 +134,7 @@ The decorative-rule check uses the existing outer 36 pt page margins to identify
 
 The test-first run on `a2003f3a` recorded **10 failures and 13 passes**. It includes the four fixture hashes and independent box. The negative controls cover a body row below a footer-zone rule, a mid-page rule, rule association and distance, companies above the closing, misaligned or detached rows, and other people and party roles inside the closing block. [Baseline evidence](red-r2.txt)
 
-The structural gate matched the archived byte and AST hashes against `6c42f99b`, including the legacy decision body and dispatch guard. The complete `placement.py` and `placement_worker.py` files are also byte-identical to `a2003f3a`. [Structural hashes](structural-candidate.json) [r2 source hashes](final-source-hashes.json)
+The structural gate matched the archived byte and AST hashes against `6c42f99b`, including the legacy decision body and dispatch guard. The complete `placement.py` and `placement_worker.py` files were also byte-identical to `a2003f3a` at the r2 checkpoint. The r2 source hashes are in `e379b807:docs/implementation/c2a-r33/final-source-hashes.json`. [Structural hashes](structural-candidate.json)
 
 | Verification | Result |
 | --- | --- |
@@ -143,3 +143,27 @@ The structural gate matched the archived byte and AST hashes against `6c42f99b`,
 | Legacy structural gate and comparison with the r1 hashes | Passed |
 
 Both test runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. The model stayed off and provider responses in the historical golden tests were mocked. The full suite and frozen replay remain the manager's verification steps. The r2 changes are uncommitted.
+
+## r3 Gate 3 fixes
+
+| Finding | Verified trace and change |
+| --- | --- |
+| B1 | An empty far side satisfied `all(...)`, so a second wide blank disappeared from the certificate and countersignature letter. Both header and footer rules now need at least one outer-margin row beyond the rule. A non-margin row ending in `:` within 60 pt on the body side retains the rule as a competing blank, even with a page number on the far side. |
+| B2 | The old whole-row pattern missed the witness and attestation variants. The review's expanded pattern covers all variants at 40, 60 and 89 pt above a lone line. The baseline confirmed the reported failure for `Attest:`, `Witnessed by:`, `Attested by` and `ATTESTATION`. One trace detail differs from the review. `person_text('Signature of Witness')` returns an empty string on `e379b807`, and the 40, 60 and 89 pt variants placed on that baseline. `Notary Public` was already held by the person check. A lone line below ordinary witness prose still qualifies. |
+| S1 | A `DATE` association alone admitted the letter-header blank. A closing Date now needs to lie below the signer block and satisfy the 12 pt left alignment and 180 pt baseline limit, or the shared right-side rule. The `letter(date=True)` fixture had a Date at x=110 and a signature at x=72, a 38 pt offset. The Date blank now starts at x=72, with its inline label moved to keep a 10 pt gap. Its y=580 baseline is still 88 pt below the signature. The independently specified native Date box is x=72, y=566, width=120, height=13 pt. |
+| S2 | The signer block is excluded from the common identity band. Its dedicated check now compares every company-shaped row with a supplied company after stripping an optional `Company:` prefix, using the existing casefold and whitespace normalization. The mismatch holds and the exact match places for both labelled and unlabelled rows. The four r2 Harbor variants still place with no submitted company. |
+| S3 | The regressions cover drawn and underscore gap lines at 11.9, 12 and 12.1 pt offsets, two in-gap lines, underscore widths on and around 80/300 pt, caption left edges in both directions at 11.9/12/12.1 pt, and table edge contact at 1.9/2/2.1 pt. An initial in-gap line at y=478 was attributed by legacy and returned `ambiguous_identity`. The y=475 fixture remains a legacy `bare/no_identity` and exercises the D1 fallback. Every new negative checks canonical legacy equality and direct parser refusal. |
+| N1–N5 | The working-tree review diff includes the default-off `.env.template` entry. Removed decorative rules remain as clearance marks. The wrapper documents the shared deadline budget. Simple-v1 sets `assignments` explicitly to an empty list. Running rows count distinct pages. The clearance and same-page repetition regressions both failed before these changes. |
+
+For the r1 generic group-height item, at most five distinct cues can contribute vertical rows and each adjacent gap is at most 40 pt. The resulting maximum of 160 pt makes the generic 180 pt guard unreachable under these rules. The separate closing Date 180 pt limit is covered directly.
+
+The test-first run against `e379b807` recorded **39 failures and 51 passes** across the 90 r3 cases. [Red evidence](red-r3.txt)
+
+| Verification | Result |
+| --- | --- |
+| All D1 tests and seven exact goldens | 372 passed (252 r1, 23 r2, 90 r3 and 7 goldens) |
+| Focused `test_placement.py` and `test_placement_send.py` | 55 passed |
+| Legacy structural gate against `6c42f99b` | Passed. The structural JSON is byte-identical to the r2 report. |
+| Original D1 cohort with refreshed aligned Date fixture | 13 expected placements and 23 exact holds, with zero wrong placements or provider or network calls |
+
+The targeted runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. The model stayed off, with mocked responses where historical golden tests exercise the model path. The changes are uncommitted. The complete Send suite and frozen replay remain pending for the manager's `run-suite.sh` and `run-replay.sh` runs on r3. [Green evidence](green-r3.txt) [Review diff](dealroom.diff) [Structural hashes](structural-candidate.json) [r3 source hashes](final-source-hashes.json)

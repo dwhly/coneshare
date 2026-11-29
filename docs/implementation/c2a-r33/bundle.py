@@ -16,7 +16,8 @@ files = [p for p in HERE.rglob('*') if p.is_file() and '__pycache__' not in p.pa
 files += [ROOT/p for p in ('.env.template', 'backend/dealroom_sign/placement.py', 'backend/dealroom_sign/workflows.py',
     'backend/dealroom_sign/simple_placement.py', 'backend/dealroom_sign/simple_placement_worker.py',
     'backend/dealroom_sign/tests/placement_d1_cases.py', 'backend/dealroom_sign/tests/test_placement_d1.py',
-    'backend/dealroom_sign/tests/test_placement_d1_send.py', 'backend/dealroom_sign/tests/test_placement_d1_r2.py')]
+    'backend/dealroom_sign/tests/test_placement_d1_send.py', 'backend/dealroom_sign/tests/test_placement_d1_r2.py',
+    'backend/dealroom_sign/tests/test_placement_d1_r3.py')]
 manifest = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)}
 with tarfile.open(args.output, 'w:gz') as archive:
     for p in sorted(files):
