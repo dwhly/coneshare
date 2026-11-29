@@ -141,22 +141,28 @@ def association(line, rows):
 def decorative_rule(line, rows, width, height):
     if line.kind != 'drawn' or line.x1 - line.x0 < .60 * width - EPS:
         return False
-    # Use the same outer margins as running text. Any row that crosses the
-    # rule or continues on its outer side in the body area keeps it in play.
+    # Measure to the nearest edge of each far-side row. A crossing row has
+    # a negative distance and keeps the rule in play.
     if line.y <= .10 * height + EPS:
-        far_side = [row['rect'][3] for row in rows if row['rect'][1] < line.y - EPS]
-        margin_only = all(bottom <= min(36, line.y) + EPS and line.y - bottom <= 60 + EPS
-                          for bottom in far_side)
+        far_side = [(row, line.y - row['rect'][3]) for row in rows if row['rect'][1] < line.y - EPS]
         near_side = ((row, row['rect'][1] - line.y) for row in rows)
     elif line.y >= .85 * height - EPS:
-        far_side = [row['rect'][1] for row in rows if row['rect'][3] > line.y + EPS]
-        margin_only = all(top >= max(height - 36, line.y) - EPS and top - line.y <= 60 + EPS
-                          for top in far_side)
+        far_side = [(row, row['rect'][1] - line.y) for row in rows if row['rect'][3] > line.y + EPS]
         near_side = ((row, line.y - row['rect'][3]) for row in rows)
     else:
         return False
-    if not far_side or not margin_only or association(line, rows)[1]:
+    if not far_side or association(line, rows)[1]:
         return False
+    for row, distance in far_side:
+        value = row['text']
+        if (not between(distance, 0, 60) or legacy.person_text(value) or legacy.company_text(value)
+                or legacy.party_role_text(value) or label(value)):
+            return False
+        # Running footer text sits in the outer margin or directly under its rule; prose
+        # resuming farther below a footer rule keeps the rule in play (letterheads above a
+        # header rule are exempt: body text cannot resume above the header).
+        if line.y > .10 * height + EPS and not margin_row(row, height) and distance > 12 + EPS:
+            return False
     for row, distance in near_side:
         if margin_row(row, height):
             continue

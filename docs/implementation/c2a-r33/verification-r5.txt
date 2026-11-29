@@ -1,0 +1,30 @@
+D1 and seven exact goldens
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement_d1.py dealroom_sign/tests/test_placement_d1_send.py dealroom_sign/tests/test_placement_d1_r2.py dealroom_sign/tests/test_placement_d1_r3.py dealroom_sign/tests/test_placement_r10.py::test_seven_goldens_exact --tb=short
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 52%]
+.............................................F.......................... [ 70%]
+........................................................................ [ 88%]
+.................................................                        [100%]
+=================================== FAILURES ===================================
+_ test_letter_holds_with_competing_rule_or_identity_above[body-below-footer-rule] _
+dealroom_sign/tests/test_placement_d1_r2.py:91: in test_letter_holds_with_competing_rule_or_identity_above
+    assert actual['fields'] == []
+E   AssertionError: assert [{'confidence...age': 1, ...}] == []
+E     
+E     Left contains one more item: {'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [78.0, 464.0, 298.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r2.py::test_letter_holds_with_competing_rule_or_identity_above[body-below-footer-rule]
+1 failed, 408 passed in 152.61s (0:02:32)
+
+Focused placement and Send tests
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement.py dealroom_sign/tests/test_placement_send.py --tb=short
+.......................................................                  [100%]
+55 passed in 37.23s
+
+Legacy structural hashes
+
+Command: /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/structural.py 6c42f99b .
+
+Passed. Output is byte-identical to structural-candidate.json.

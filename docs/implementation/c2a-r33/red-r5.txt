@@ -1,0 +1,91 @@
+Baseline: 4075ec74 (r5 tests present, production unchanged)
+Command: PLACEMENT_SIMPLE_ENABLED=1 /root/work/sign-product/send-venv/bin/python docs/implementation/c2a-r33/run_tests.py dealroom_sign/tests/test_placement_d1_r3.py --tb=short
+............FF.FF.FF.................................................... [ 56%]
+.......................................................                  [100%]
+=================================== FAILURES ===================================
+______ test_harbor_letter_places_with_measured_footer_row_outside_margin _______
+dealroom_sign/tests/test_placement_d1_r3.py:103: in test_harbor_letter_places_with_measured_footer_row_outside_margin
+    assert actual['reason_code'] == 'simple_closing', actual
+E   AssertionError: {'analysis_version': 'c2a.33', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+E   assert 'no_identity' == 'simple_closing'
+E     
+E     - simple_closing
+E     + no_identity
+______ test_letter_holds_with_identity_beyond_footer_rule[person-735-767] ______
+dealroom_sign/tests/test_placement_d1_r3.py:121: in test_letter_holds_with_identity_beyond_footer_rule
+    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
+dealroom_sign/tests/test_placement_d1_r3.py:26: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+_________ test_letter_holds_with_identity_beyond_footer_rule[company] __________
+dealroom_sign/tests/test_placement_d1_r3.py:121: in test_letter_holds_with_identity_beyond_footer_rule
+    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
+dealroom_sign/tests/test_placement_d1_r3.py:26: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+________ test_letter_holds_with_identity_beyond_footer_rule[name-label] ________
+dealroom_sign/tests/test_placement_d1_r3.py:121: in test_letter_holds_with_identity_beyond_footer_rule
+    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
+dealroom_sign/tests/test_placement_d1_r3.py:26: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+____ test_letter_places_with_neutral_row_beyond_header_rule_outside_margin _____
+dealroom_sign/tests/test_placement_d1_r3.py:132: in test_letter_places_with_neutral_row_beyond_header_rule_outside_margin
+    signature, = fields([rows], 'simple_closing')
+dealroom_sign/tests/test_placement_d1_r3.py:32: in fields
+    assert result['reason_code'] == rule, result
+E   AssertionError: {'analysis_version': 'c2a.33', 'assignments': [], 'fields': [], 'method': 'rules', ...}
+E   assert 'no_identity' == 'simple_closing'
+E     
+E     - simple_closing
+E     + no_identity
+_______ test_letter_holds_with_party_role_among_rows_beyond_header_rule ________
+dealroom_sign/tests/test_placement_d1_r3.py:140: in test_letter_holds_with_party_role_among_rows_beyond_header_rule
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+dealroom_sign/tests/test_placement_d1_r3.py:26: in assert_hold
+    assert canonical(actual) == canonical(expected)
+E   AssertionError: assert {'assignments...needed'}, ...} == {'assignments...needed'}, ...}
+E     
+E     Omitting 3 identical items, use -vv to show
+E     Differing items:
+E     {'reason': ''} != {'reason': 'No attributable signature cues. Placement review comes next; nothing was sent.'}
+E     {'reason_code': 'simple_closing'} != {'reason_code': 'no_identity'}
+E     {'fields': [{'confidence': 'high', 'evidence': {'cue': 'SIGNATURE', 'line': [72.0, 492.0, 292.0], 'line_kind': 'closing_gap', 'page_size': [612, 792], ...}, 'h': 2.272727, 'page': 1, ...}]} != {'fields': []}
+E     {'status': 'placed'} != {'status': 'bare'}...
+E     
+E     ...Full output truncated (3 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_harbor_letter_places_with_measured_footer_row_outside_margin
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_identity_beyond_footer_rule[person-735-767]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_identity_beyond_footer_rule[company]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_identity_beyond_footer_rule[name-label]
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_places_with_neutral_row_beyond_header_rule_outside_margin
+FAILED dealroom_sign/tests/test_placement_d1_r3.py::test_letter_holds_with_party_role_among_rows_beyond_header_rule
+6 failed, 121 passed in 65.72s (0:01:05)

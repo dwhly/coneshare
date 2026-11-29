@@ -82,6 +82,64 @@ def test_harbor_letter_places_with_measured_footer_clearance():
     assert signature['evidence']['line'] == [78, 464, 298]
 
 
+def test_harbor_letter_places_with_measured_footer_row_outside_margin(legacy):
+    block = [text('Managing Director', 499, 78), text('research team', 518, 78),
+             text('Harbor Light Analytics LLC', 537, 78)]
+    rows = harbor_letter(block=block)
+    rows[-1] = text('Correspondence reference 27, page 1', 761.4, 245, font_size=8.5)
+    source = pdf([rows + [line(747, 468, 72)]])
+    page, = simple_placement.extract_pages(source, time.monotonic() + 10)
+    footer, = [row for row in page['rows'] if row['rect'][3] > 747]
+    assert page['size'] == [612, 792]
+    assert footer['rect'][1::2] == pytest.approx([752.9, 761.4], abs=0.0001)
+    assert 747 - max(row['rect'][3] for row in page['rows'] if row is not footer) == pytest.approx(210)
+    value = footer['text']
+    assert not (legacy.person_text(value) or legacy.company_text(value) or legacy.party_role_text(value)
+                or simple_placement.label(value) or legacy.PAGE_NUMBER.fullmatch(value))
+    baseline = in_process(legacy, source, [SIGNER], Mock())
+    assert (baseline['status'], baseline['reason_code']) == LEGACY_BARE
+
+    actual = place_letter(source, [SIGNER])
+    assert actual['reason_code'] == 'simple_closing', actual
+    assert simple_placement.validate_result(actual, [SIGNER])
+    signature, = simple_placement.to_native_fields(actual, SIGNER['email'])
+    assert (signature['type'], signature['page']) == ('SIGNATURE', 1)
+    assert [signature[key] for key in ('positionX', 'positionY', 'width', 'height')] == [
+        round(100 * 78 / 612, 6), round(100 * 446 / 792, 6),
+        round(100 * 220 / 612, 6), round(100 * 18 / 792, 6),
+    ]
+
+
+@pytest.mark.parametrize('rule_y,value,bottom,legacy_outcome', [
+    pytest.param(735, 'Morgan Fiction', 767, LEGACY_BARE, id='person-735-767'),
+    pytest.param(740, 'Morgan Fiction', 757, ('needs_sender', 'ambiguous_identity'), id='person-740-757'),
+    pytest.param(735, 'Riverstone Printing LLC', 767, LEGACY_BARE, id='company'),
+    pytest.param(735, 'Name:', 767, LEGACY_BARE, id='name-label'),
+])
+def test_letter_holds_with_identity_beyond_footer_rule(rule_y, value, bottom, legacy_outcome, legacy):
+    rows = letter()[0] + [line(rule_y, 400, 72), text(value, bottom)]
+    assert_hold([rows], legacy, legacy_outcome=legacy_outcome)
+
+
+def test_letter_holds_with_row_61_points_beyond_footer_rule(legacy):
+    rows = letter()[0] + [line(696, 400, 72), text('Correspondence reference 27, page 1', 767, 245)]
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+
+
+def test_letter_places_with_neutral_row_beyond_header_rule_outside_margin():
+    rows = [text('Example project update', 145)] + letter()[0][1:]
+    rows += [line(74, 400, 72), text('Correspondence reference 27', 47, 245)]
+    signature, = fields([rows], 'simple_closing')
+    assert signature['type'] == 'SIGNATURE'
+    assert signature['evidence']['line'] == [72, 492, 292]
+
+
+def test_letter_holds_with_party_role_among_rows_beyond_header_rule(legacy):
+    rows = [text('Example project update', 145)] + letter()[0][1:]
+    rows += [line(74, 400, 72), text('Correspondence reference 27', 19, 245), text('Recipient', 33)]
+    assert_hold([rows], legacy, legacy_outcome=LEGACY_BARE)
+
+
 def test_letter_places_with_noncaption_row_more_than_60_points_from_footer():
     rows = letter()[0] + [text('This concludes the project update.', 659),
                           line(720, 400, 72), text('Page 1', 767, 280)]
@@ -235,3 +293,22 @@ def test_margin_row_repeated_across_pages_is_running_text():
     pages = [certificate()[0] + [text('Project correspondence', 32)], [text('Project correspondence', 32)]]
     signature, = fields(pages, 'simple_lone_line')
     assert signature['page'] == 1
+
+
+@pytest.mark.parametrize('gap,places', [(12.0, True), (12.1, False)], ids=['footer-row-12-points', 'footer-row-12.1-points'])
+def test_footer_row_outside_margin_must_sit_against_rule(gap, places, legacy):
+    # Manager r5 refinement: outside the 36 pt margin, running footer text must start within 12 pt of its rule.
+    block = [text('Managing Director', 499, 78), text('research team', 518, 78),
+             text('Harbor Light Analytics LLC', 537, 78)]
+    rows = harbor_letter(block=block)
+    rows[-1] = text('Correspondence reference 27, page 1', 730 + gap + 8.5, 245, font_size=8.5)
+    source = pdf([rows + [line(730, 468, 72)]])
+    page, = simple_placement.extract_pages(source, time.monotonic() + 10)
+    footer, = [row for row in page['rows'] if row['rect'][3] > 730]
+    assert footer['rect'][1] - 730 == pytest.approx(gap, abs=0.0001)
+    assert footer['rect'][1] < 792 - 36
+    if places:
+        signature, = fields([rows + [line(730, 468, 72)]], 'simple_closing')
+        assert signature['evidence']['line'] == [78, 464, 298]
+    else:
+        assert_hold([rows + [line(730, 468, 72)]], legacy)

@@ -184,3 +184,26 @@ The test-first run on `7fa5470f` recorded **25 failures and 94 passes**. [Red ev
 | Legacy structural gate against `6c42f99b` | Passed with byte-identical structural JSON |
 
 The runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`. Real model calls were disabled and historical provider tests used mocks. All work stayed local. The complete Send suite and frozen replay remain release gates for r4. [Green evidence](green-r4.txt) [Structural hashes](structural-candidate.json) [r4 source hashes](final-source-hashes.json) [Review diff](dealroom.diff)
+
+## r5 measured letter geometry and Gate 3 S-A1
+
+The fictional letter reproduces the 612 × 792 pt page, drawn footer rule at x=72–540 and y=747, and single correspondence row at y=752.9–761.4. The row starts above the bottom 36 pt margin. The Harbor signer block uses its existing text with 19 pt row spacing to put its final row 210 pt above the rule. D1 places exactly one `SIGNATURE` in the closing gap at x=78, y=446, width=220 and height=18 pt, with no `DATE`.
+
+Both header and footer rules require at least one far-side row. Every such row must have its nearest edge 0–60 pt past the rule and clear the person, company, party-role, and field-label checks. The width, zone, association, and near-side checks still apply, including the 90 pt reach for colon-ended captions. Decorative rules remain clearance marks.
+
+The 735/767 Morgan Fiction fixture preserves legacy `bare/no_identity`. The 740/757 variant preserves legacy `needs_sender/ambiguous_identity`. The company and `Name:` rows also preserve legacy holds, as does the neutral row 61 pt past its rule. Header coverage checks neutral text outside the 36 pt margin and a far side containing both neutral text and a party-role row.
+
+The test-first run on `4075ec74` recorded **6 failures and 121 passes**. All failures came from the new regressions. The 740/757 and 61 pt fixtures were already holds on that baseline. [Red evidence](red-r5.txt)
+
+| Verification | Result |
+| --- | --- |
+| D1 and seven exact goldens | 408 passed, including all eight r5 regressions and all seven goldens. One existing r2 hold failed. |
+| Focused `test_placement.py` and `test_placement_send.py` | 55 passed |
+| Legacy structural gate against `6c42f99b` | Passed with byte-identical candidate JSON |
+
+The existing `body-below-footer-rule` fixture expects a hold for a rule at y=710. Its two far-side rows are 15 and 47 pt past the rule, and both clear the four text checks. The rule is unassociated and the nearest body row above it is 185 pt away. The specified r5 predicate therefore treats the rule as decorative and the letter places. The original assertion is still in place, so the D1 verification gate remains open. [Verification log](verification-r5.txt)
+
+The runs used `/root/work/sign-product/send-venv/bin/python` with `PLACEMENT_SIMPLE_ENABLED=1`, model access disabled, and mocked responses for historical provider tests. The regenerated diff and source hashes describe the uncommitted r5 candidate. [Review diff](dealroom.diff) [Source hashes](final-source-hashes.json)
+
+## r5 manager refinement
+The coder's r5 left `test_placement_d1_r2.py::...[body-below-footer-rule]` red (correctly not edited): prose 15 pt below a footer rule satisfied the new neutral-row predicate. Manager added one footer-only condition in `decorative_rule`: a far-side row outside the outer 36 pt margin must start within 12 pt of its rule. Header letterhead rows are exempt (body text cannot resume above a header). New threshold tests `test_footer_row_outside_margin_must_sit_against_rule[12 / 12.1]`. Result: 411 D1+goldens passed, 55 focused passed, structural legacy exact. The real one-signer letter (geometry only, no content) places `simple_closing` with one SIGNATURE and no model call.

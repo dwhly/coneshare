@@ -1,7 +1,7 @@
 """Fictional D1 documents; all geometry below is specified before rule implementation.
 
-Helvetica 10 has a 2.07 pt descent in ReportLab/PDF text metrics. `text` takes
-row bottom, `line` takes the geometric baseline, all from the top-left.
+Helvetica has a descent of 0.207 times its font size. `text` takes row bottom,
+`line` takes the geometric baseline, all from the top-left.
 """
 import io
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -20,6 +20,12 @@ def pdf(pages):
         for kind, x, y, value in rows:
             if kind == 'text':
                 c.drawString(x, H - y + 2.07, value)
+            elif kind == 'sized_text':
+                content, font_size = value
+                c.saveState()
+                c.setFont('Helvetica', font_size)
+                c.drawString(x, H - y + 0.207 * font_size, content)
+                c.restoreState()
             elif kind == 'line':
                 c.line(x, H-y, x+value, H-y)
             elif kind == 'vertical':
@@ -39,7 +45,9 @@ def pdf(pages):
     return output.getvalue()
 
 
-def text(value, bottom, x=72):
+def text(value, bottom, x=72, *, font_size=10):
+    if font_size != 10:
+        return ('sized_text', x, bottom, (value, font_size))
     return ('text', x, bottom, value)
 
 
