@@ -1,0 +1,26 @@
+{
+  "family": "ordinary_ndas",
+  "counts": {
+    "baseline_raw_wrong": 0,
+    "baseline_wrong": 0,
+    "candidate_raw_wrong": 0,
+    "candidate_wrong": 0,
+    "cases": 216,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 72,
+    "multi_signer_changed": 0
+  },
+  "transitions": {
+    "n->n": 88,
+    "c->c": 128
+  },
+  "eligible": [],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "ordinary_ndas-sources.json",
+  "synthetic_model_calls": 0
+}

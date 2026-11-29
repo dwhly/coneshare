@@ -1,0 +1,28 @@
+{
+  "family": "review:r27",
+  "counts": {
+    "baseline_raw_wrong": 206,
+    "baseline_wrong": 0,
+    "candidate_raw_wrong": 206,
+    "candidate_wrong": 0,
+    "cases": 4461,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 1503,
+    "multi_signer_changed": 0,
+    "baseline_call_mismatch": 600,
+    "candidate_call_mismatch": 600
+  },
+  "transitions": {
+    "c->c": 1231,
+    "n->n": 3230
+  },
+  "eligible": [],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "review-r27-sources.json",
+  "synthetic_model_calls": 1200
+}

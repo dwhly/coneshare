@@ -216,3 +216,8 @@ Far-side filter is now one fail-closed helper `signing_caption`: holds if the ro
 
 ## r8 manager fix (Gate 3 r6 BLOCKER)
 SIGNING_TOKEN adds behalf, execut*, authori[sz]*, representative(s), duly, and plural ROLE_HEAD. The r7 test now pins legacy as the literal ('bare','no_identity') (S-1 residual). New holds, pinned: 'For and on behalf of Harbor Partners', 'On behalf of Harbor Partners', 'Executed by', 'authorised representative', 'duly authorised representative', 'Harbor Partners Directors' (red on 17089cea: 5 of 6 failed; plural-role already held via person_text). S-3 note added beside the tests. Green: 427 D1+goldens, 55 focused, structural legacy exact. Real one-signer letter still places simple_closing.
+
+## S4 on 8b8303ff (r8)
+- Frozen replay: 41 families, 115,945 cases, **changed 0, bare→placed 0, n→p 0, c→w 0, candidate_wrong 0, multi_signer_changed 0, provider calls 0, network calls 0**. Summaries: `replay-r8/`.
+- Three families first aborted on harness issues, not placement: `review:hidden` and `review:recitals` hit the per-case synthetic model-call assertion (identical counts on baseline and candidate: 36 and 780; the stub model is called on malformed-reply paths); rerun with the assertion recording instead of aborting (`replay29_adapter_dbg.py`) → 0 changes. `review:r27` needed `c2a-r27/reviewer-r26-call{25,28}.py.txt` packaged into `history.tar.gz` (+ hashes, from 6c42f99b) → 0 changes.
+- Full suite: 58,585 passed, 45 failed — 43 Redis `127.0.0.1:16379` connection refused plus 2 Redis-adjacent (preview dispatch, burst barrier); the same 45 reproduce on untouched baselines (c1b-report). Rerun with a test Redis pending owner approval.

@@ -1,0 +1,127 @@
+{
+  "family": "historical",
+  "counts": {
+    "baseline_raw_wrong": 0,
+    "baseline_wrong": 0,
+    "candidate_raw_wrong": 0,
+    "candidate_wrong": 0,
+    "cases": 17204,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 6930,
+    "multi_signer_changed": 0,
+    "golden_diffs": 0,
+    "native_diffs": 0,
+    "worker_evaluations": 42
+  },
+  "transitions": {
+    "n->n": 13778,
+    "c->c": 3413,
+    "b->b": 13
+  },
+  "eligible": [
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Pat Smith\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Pat Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Ann Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Dan Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Lee\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r2 unnamed_signer_never_takes_named_block",
+      "case": "{\"fixture\": \"bare\", \"other_name\": \"Harbor\"} / call 1",
+      "input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "replay_input_sha256": "d108177056264cb80ca84cab2baa53192e7d7299b1146900000d9d5102aebc47",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Email:\"} / call 1",
+      "input_sha256": "440e9bdcc2865db067158da060fad705363fdd6bf6b4fa14d07bb2653c13edfa",
+      "replay_input_sha256": "c5578a79c2c85696730954cddd9f1e00f76f8f5bcb7907b0105c692665eed0ec",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"E-mail:\"} / call 1",
+      "input_sha256": "f22e6cf650e78ec3ad5e181db11836f30d2f1df5eb709bfad1544c3a8b12aa52",
+      "replay_input_sha256": "c56b4730d5111c13136021e2c642a96cffe1e4975eb007879e33877ddae76766",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Address:\"} / call 1",
+      "input_sha256": "1a5b318194894ad7d3ea6398f0b7ddfc75e05fca2ad7e8cc3a8aba8db0a6d371",
+      "replay_input_sha256": "7ee0d8d3043acfbc5e234f09e16473fbf12875b0e376f0b1d726cd869cb69e10",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Phone:\"} / call 1",
+      "input_sha256": "24effa7fea6a12efe6c02659d4e6676e45aa3971415de240575af7e99c612f7e",
+      "replay_input_sha256": "63616a22d687c39d26b36923a56cbed886d64655e7eb60608336fa59d6f975cd",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Tel:\"} / call 1",
+      "input_sha256": "7e0e540f0e320bc7a89248072854c2b07e851d141445ac697e6cf6fcf93504cf",
+      "replay_input_sha256": "3f19efe9159809bd6407415c77cd4a6f4162912df8ec0944d205f0f40db3882a",
+      "signer_count": 1
+    },
+    {
+      "family": "historical",
+      "group": "r8 contact_vocabulary_is_other_without_preceding_host",
+      "case": "{\"caption\": \"Company:\"} / call 1",
+      "input_sha256": "bb286d505d7dd313ba21c511885e9eea330159d7d5f7b78309df772ca5dc6d02",
+      "replay_input_sha256": "d2ee93003c5d06856372cb14b7688f518846d3e63d5500427ca8871c6ad58edc",
+      "signer_count": 1
+    }
+  ],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "historical-sources.json",
+  "synthetic_model_calls": 22
+}

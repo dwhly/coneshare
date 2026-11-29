@@ -1,0 +1,28 @@
+{
+  "family": "review:recitals",
+  "counts": {
+    "baseline_raw_wrong": 120,
+    "baseline_wrong": 0,
+    "candidate_raw_wrong": 120,
+    "candidate_wrong": 0,
+    "cases": 3354,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 1222,
+    "multi_signer_changed": 0,
+    "baseline_call_mismatch": 780,
+    "candidate_call_mismatch": 780
+  },
+  "transitions": {
+    "n->n": 2922,
+    "c->c": 432
+  },
+  "eligible": [],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "review-recitals-sources.json",
+  "synthetic_model_calls": 1560
+}

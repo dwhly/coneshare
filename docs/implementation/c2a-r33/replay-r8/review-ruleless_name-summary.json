@@ -1,0 +1,26 @@
+{
+  "family": "review:ruleless_name",
+  "counts": {
+    "baseline_raw_wrong": 0,
+    "baseline_wrong": 0,
+    "candidate_raw_wrong": 0,
+    "candidate_wrong": 0,
+    "cases": 810,
+    "bare_to_placed": 0,
+    "n_to_p": 0,
+    "c_to_w": 0,
+    "changed": 0,
+    "multi_signer": 270,
+    "multi_signer_changed": 0
+  },
+  "transitions": {
+    "c->c": 252,
+    "n->n": 558
+  },
+  "eligible": [],
+  "external_network_calls": 0,
+  "provider_calls": 0,
+  "simple_activation": true,
+  "source_manifest": "review-ruleless_name-sources.json",
+  "synthetic_model_calls": 0
+}
