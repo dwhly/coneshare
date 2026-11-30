@@ -274,8 +274,8 @@ def test_the_principals_address_twice_in_the_first_column_is_ambiguous(dw):
     op = signed_op(dw)
     work = dw.slots[DAN].workflow
     line = sign_for.certificate_line(op)
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'{DAN} {DAN}'), (40.0, 356, line),
-             (40.0, 280, sign_for.hash_line(work.source_sha256))]
+    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, line),
+             (40.0, 340, f'Dan {DAN}'), (40.0, 280, sign_for.hash_line(work.source_sha256))]   # which row is his?
     with pytest.raises(SignError):
         sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
@@ -298,3 +298,28 @@ def test_a_full_stop_after_the_principals_address_is_not_a_different_address(dw)
     items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan ({DAN}).'), (40.0, 356, sign_for.certificate_line(op)),
              (40.0, 340, 'Outside outside@example.test.'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
     sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+
+
+def test_a_wrapped_longer_address_containing_the_principals_is_not_his_row(dw):
+    """`notdan@...` wrapped as `not` / `dan@...` is another recipient: it must not count as a second principal row
+    (which would reject a good certificate)."""
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    models.Workflow.objects.filter(pk=work.pk).update(recipients=[*work.recipients, {'email': f'not{DAN}', 'name': 'Not Dan'}])
+    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, 'Not Dan'), (40.0, 362, 'not'), (40.0, 354, DAN),
+             (40.0, 340, f'Dan {DAN}'), (40.0, 326, sign_for.certificate_line(op)), (40.0, 280, sign_for.hash_line(work.source_sha256))]
+    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+
+
+def test_overlapping_row_starts_fail_closed(dw, monkeypatch):
+    """Defence in depth: if two row starts ever overlap, there is no clean row boundary."""
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, sign_for.certificate_line(op)),
+             (40.0, 280, sign_for.hash_line(work.source_sha256))]
+    pdf = pdf_pages([((612.0, 400), items)])
+    sign_for.check_certificate(work, pdf)
+    real = sign_for._anchors
+    monkeypatch.setattr(sign_for, '_anchors', lambda *a: [*real(*a), (real(*a)[0][0] + 1, real(*a)[0][1] + 3, None)])
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf)

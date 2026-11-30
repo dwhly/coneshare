@@ -1447,7 +1447,7 @@ def _anchors(stream, starts, spaced, tokens, addresses, masked):
     Nothing inside an attribution line (`masked`) starts a row."""
     def continues(j):
         c = stream[j]
-        return c.isalnum() or c in '-_' or (c == '.' and j + 1 < len(stream) and stream[j + 1].isalnum())
+        return c.isalnum() or c in '-_' or (c == '.' and j + 1 < len(stream) and not starts[j + 1] and stream[j + 1].isalnum())
     found = []
     for address in addresses:
         for i, j in _find_all(stream, address):
