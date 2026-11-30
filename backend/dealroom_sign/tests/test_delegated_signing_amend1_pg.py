@@ -350,6 +350,31 @@ def test_evidence_and_resolve_race_one_wins(dw, monkeypatch):
     assert results['resolve'] == 409 and (stored.state, stored.error) == ('terminal', 'completed_after_void') and stored.completion_audit_id
 
 
+def test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_write(dw, monkeypatch):
+    """Gate 3 r2 #9: a dispatcher state write (op row, then the revision row, no Workflow lock) is parked at its bump
+    while the cancel runs. The cancel locks its op rows before the revision row, so it waits for the op and the write
+    finishes; the other order would have each wait for the other's row."""
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    run(dw)
+    dw.fake.status = 'REJECTED'
+    sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    op = DelegatedSigning.objects.select_related('access__workflow').get()
+    assert op.state == 'needs_review'
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    results = {}
+    park = park_bump(monkeypatch, 'dispatcher', lambda frame: frame.f_code.co_name == '_set')
+    writer = in_thread('dispatcher', results, lambda: sign_for._set(op, resolution=op.resolution))
+    assert park.reached.wait(20), results
+    canceller = in_thread('cancel', results, lambda: sign_for.cancel_voided(lambda w: dw.fake.envelope()))
+    canceller.join(1.0)
+    park.go.set()
+    settle(writer, canceller)
+    assert not any(isinstance(v, BaseException) for v in results.values()), results
+    assert models.Workflow.objects.get(pk=dw.slots[DAN].workflow.pk).state == 'cancelled'
+
+
 def test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended(dw, monkeypatch):
     """B4, the other order: a bound completion row is in hand while Resolve holds the Workflow lock. The evidence waits,
     then is appended after the resolution commits; it is never dropped for a busy row."""
@@ -451,5 +476,5 @@ def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
 
 
 for _test in (test_decision_and_void_serialize_on_workflow_lock, test_cancel_and_resolve_do_not_deadlock, test_decision_and_reconcile_provision_do_not_deadlock,
-              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended, test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
+              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_write, test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended, test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
     _test.pytestmark = [*getattr(_test, 'pytestmark', []), *locks]
