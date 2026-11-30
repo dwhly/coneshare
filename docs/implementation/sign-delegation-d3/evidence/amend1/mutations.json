@@ -226,5 +226,59 @@
   ],
   "returncode": 1,
   "restored_clean": true
+ },
+ {
+  "mutation": "M24 evidence in hand gives up after one lock timeout",
+  "test": "evidence_in_hand_outlasts_one_lock_timeout",
+  "failed": [
+   "test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M25 cancel_voided updates the revision row before locking the ops",
+  "test": "cancel_and_resolve_do_not_deadlock",
+  "failed": [],
+  "returncode": 0,
+  "restored_clean": true,
+  "superseded": true,
+  "note": "the existing cancel/Resolve test cannot see the order (both take the Workflow lock first); replaced by the test in the next entry"
+ },
+ {
+  "mutation": "M26 dispatcher _set waits without a bound for the revision row",
+  "test": "dispatcher_state_write_is_bounded",
+  "failed": [
+   "test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M27 delegation_certificate missing from the registry human-only kinds",
+  "test": "agent_key_cannot_export",
+  "failed": [
+   "test_agent_key_cannot_export_partial_or_audit[delegation_certificate]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M28 link-only mail omits the audit hash",
+  "test": "every_hash",
+  "failed": [
+   "test_over_cap_copy_is_link_only_with_every_hash"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M25 cancel_voided updates the revision row before locking the ops",
+  "test": "cancel_takes_the_op_rows_before_the_revision_row",
+  "failed": [
+   "test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_write"
+  ],
+  "returncode": 1,
+  "restored_clean": true
  }
 ]
