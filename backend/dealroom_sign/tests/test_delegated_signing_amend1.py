@@ -30,19 +30,19 @@ def pdfs():
     return {kind: make_pdf() + kind.encode() for kind in ('sealed_pdf', 'certificate', 'audit')}
 
 
-def publish(dw, *, patches=()):
+def publish(dw, *, patches=(), sealed=None, completed_at=None):
     """Run the real reconcile over a completed delegated request; returns the workflow and the uploaded bytes."""
     work = dw.slots[DAN].workflow
     fake, store = dw.fake, {}
     dw.settings.SIGN_RECIPIENT_ORIGIN, dw.settings.SIGN_MESSAGE_DOMAIN = 'https://sign.example.test', 'example.test'
-    sealed = pdfs()
+    sealed = sealed or pdfs()
     models.Workflow.objects.filter(pk=work.pk).update(source_sha256=digest(PDF))
     work.refresh_from_db()
     models.SignerAccess.objects.filter(native_recipient_id='101').update(native_token='o')
     models.SignerAccess.objects.filter(workflow=work).update(context={'title': 'Mutual NDA', 'timezone': 'UTC', 'pages': 2, 'signatures': 1},
                                                                        sender={'name': 'Owner', 'email': 'owner@example.test', 'company': ''}, sending_staff={'name': 'Owner'})
     envelope = fake.envelope()
-    envelope.update(status='COMPLETED', completedAt=timezone.now().isoformat())
+    envelope.update(status='COMPLETED', completedAt=(completed_at or timezone.now()).isoformat())
     for person in envelope['recipients']:
         person['signingStatus'] = 'SIGNED'
     client = Mock()
