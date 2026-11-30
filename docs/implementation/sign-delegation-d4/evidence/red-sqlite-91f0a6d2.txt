@@ -1,0 +1,675 @@
+FFFFFFFFFFFFFFFFFFFFFFF.FFFFFFFFFFFF                                     [100%]
+=================================== FAILURES ===================================
+______ test_delegated_publication_requires_verified_certificate_timestamp ______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45576\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_delegated_publication_requires_verified_certificate_timestamp(dw, tsa):
+        op = signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+        assert work.state == 'done'
+        entry = ExecutedArtifact.objects.get(workflow=work, kind='delegation_certificate')
+        stored = dw.store[entry.version.storage_key]
+>       assert hashlib.sha256(stored).hexdigest() == entry.sha256 and entry.tsa_time and entry.tsa_serial
+E       AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:127: AttributeError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P55HMM5NQ1VYEV9NM37R1R
+____________________ test_a_swapped_certificate_is_refused _____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-3ee4-49bf-a6d5-64fd45adf5e3)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7942077f5b50>)
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_a_swapped_certificate_is_refused(dw, tsa):
+        signed_op(dw)
+>       other = timestamps.stamp(cert.render(cert.build_data(dw.slots[DAN].workflow, {'sealed_pdf': [('x', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64})))
+
+dealroom_sign/tests/test_delegation_d4.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pdf = b'%PDF-1.3\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<\n/PageMode /UseNone\n/Pages 2 0 R\n/Type /Catalog\n/Names 14 0 R\n>>\nendob...o 11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45518\n%%EOF\n'
+
+>   def stamp(pdf): raise NotImplementedError
+E   NotImplementedError
+
+dealroom_sign/timestamps.py:6: NotImplementedError
+_________ test_tsa_down_holds_publication_and_nothing_is_mailed[down] __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+mode = 'down'
+
+    @pytest.mark.parametrize('mode', ['down', 'garbage', 'wrong_imprint'])
+    def test_tsa_down_holds_publication_and_nothing_is_mailed(dw, tsa, mode):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode = mode
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:151: Failed
+________ test_tsa_down_holds_publication_and_nothing_is_mailed[garbage] ________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45523\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+mode = 'garbage'
+
+    @pytest.mark.parametrize('mode', ['down', 'garbage', 'wrong_imprint'])
+    def test_tsa_down_holds_publication_and_nothing_is_mailed(dw, tsa, mode):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode = mode
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:151: Failed
+_____ test_tsa_down_holds_publication_and_nothing_is_mailed[wrong_imprint] _____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+mode = 'wrong_imprint'
+
+    @pytest.mark.parametrize('mode', ['down', 'garbage', 'wrong_imprint'])
+    def test_tsa_down_holds_publication_and_nothing_is_mailed(dw, tsa, mode):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode = mode
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:151: Failed
+______________________ test_tsa_timeout_holds_publication ______________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_tsa_timeout_holds_publication(dw, tsa):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode, tsa.requests = 'slow', 0
+        tsa.release.clear()
+        dw.settings.SIGN_TSA_TIMEOUT = 1
+        try:
+>           with pytest.raises(SignError) as held:
+E           Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:167: Failed
+__________________ test_connection_refused_holds_publication ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_connection_refused_holds_publication(dw, tsa):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        dw.settings.SIGN_TSA_URL = 'http://127.0.0.1:9/tsa'      # nothing listens
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:179: Failed
+___________ test_untrusted_and_no_eku_tokens_hold_publication[rogue] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45471\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+mode = 'rogue'
+
+    @pytest.mark.parametrize('mode', ['rogue', 'no_eku'])
+    def test_untrusted_and_no_eku_tokens_hold_publication(dw, tsa, mode):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode = mode
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:190: Failed
+__________ test_untrusted_and_no_eku_tokens_hold_publication[no_eku] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+mode = 'no_eku'
+
+    @pytest.mark.parametrize('mode', ['rogue', 'no_eku'])
+    def test_untrusted_and_no_eku_tokens_hold_publication(dw, tsa, mode):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        tsa.mode = mode
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:190: Failed
+_______ test_send_requires_the_timestamping_eku_itself_not_only_pyhanko ________
+
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_send_requires_the_timestamping_eku_itself_not_only_pyhanko(tsa):
+        """pyHanko also refuses a TSA leaf without the EKU (the no_eku case above); Send's own check is the second layer."""
+        from asn1crypto import pem, x509 as ax
+        from cryptography.hazmat.primitives import serialization
+        good = ax.Certificate.load(pem.unarmor((tsa.good.dir / 'tsa.pem').read_bytes())[2])
+        bare = ax.Certificate.load(tsa.no_eku_leaf[1].public_bytes(serialization.Encoding.DER))
+>       assert timestamps._timestamping(good) is True and timestamps._timestamping(bare) is False
+
+dealroom_sign/tests/test_delegation_d4.py:202: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+c = <asn1crypto.x509.Certificate 133324500202224 b'0\x82\x02\xef0\x82\x01\xd7\xa0\x03\x02\x01\x02\x02\x141\xc2o`\xee\x1c\x...p\np\xe3\x8b\x90\x81M\xe10Md\xab?,\xce\xc4\xc2\x05\x9eM\x82\xcfZ\xa2T\x87\x1czU\x81\x81Q`\x97bj(v\xbc\x15\xd6\xc6\x1b'>
+
+>   def _timestamping(c): raise NotImplementedError
+E   NotImplementedError
+
+dealroom_sign/timestamps.py:9: NotImplementedError
+_____________ test_a_certificate_changed_after_stamping_is_refused _____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a6a4-4fe9-9953-78bb6b528fab)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7942076289e0>)
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_a_certificate_changed_after_stamping_is_refused(dw, tsa):
+        pdf = cert.render(cert.build_data(*(lambda op: (op.access.workflow, {'sealed_pdf': [('x', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64}))(signed_op(dw))))
+>       stamped = timestamps.stamp(pdf)
+
+dealroom_sign/tests/test_delegation_d4.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pdf = b'%PDF-1.3\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<\n/PageMode /UseNone\n/Pages 2 0 R\n/Type /Catalog\n/Names 14 0 R\n>>\nendob...o 11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45571\n%%EOF\n'
+
+>   def stamp(pdf): raise NotImplementedError
+E   NotImplementedError
+
+dealroom_sign/timestamps.py:6: NotImplementedError
+___________ test_tsa_without_roots_holds_and_never_trusts_first_use ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_tsa_without_roots_holds_and_never_trusts_first_use(dw, tsa):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        dw.settings.SIGN_TSA_ROOTS = ''
+        tsa.requests = 0
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:223: Failed
+___________________ test_void_commits_while_tsa_call_stalled ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_void_commits_while_tsa_call_stalled(dw, tsa):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        real = timestamps.stamp
+    
+        def stalled(pdf):
+            out = real(pdf)
+            models.Workflow.objects.filter(pk=dw.slots[DAN].workflow_id).update(voided_at=timezone.now())      # the Void commits during the TSA call
+            return out
+>       with patch('dealroom_sign.timestamps.stamp', side_effect=stalled), pytest.raises(SignError) as vetoed:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:242: Failed
+___________ test_tsa_calls_run_outside_every_db_lock_and_transaction ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_tsa_calls_run_outside_every_db_lock_and_transaction(dw, tsa):
+        signed_op(dw)
+        seen = []
+        for name in ('stamp', 'verify_document_timestamp', 'verify_seal'):
+            real = getattr(timestamps, name)
+    
+            def guarded(*a, _real=real, _name=name, **k):
+                seen.append(_name)
+                assert not sign_for.holding_lock() and not connection.savepoint_ids, 'TSA work inside a lock or publication transaction: ' + _name
+                return _real(*a, **k)
+            patcher = patch('dealroom_sign.timestamps.' + name, side_effect=guarded)
+            patcher.start()
+            dw.cleanup = getattr(dw, 'cleanup', []) + [patcher]
+        try:
+            publish(dw, sealed=sealed_set(tsa))
+        finally:
+            for patcher in dw.cleanup:
+                patcher.stop()
+>       assert {'stamp', 'verify_document_timestamp', 'verify_seal'} <= set(seen)
+E       AssertionError: assert {'stamp', 've...'verify_seal'} <= set()
+E         
+E         Extra items in the left set:
+E         'verify_seal'
+E         'stamp'
+E         'verify_document_timestamp'
+
+dealroom_sign/tests/test_delegation_d4.py:266: AssertionError
+___________________ test_seal_requires_valid_tsa_token[none] ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+case = 'none'
+
+    @pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+    def test_seal_requires_valid_tsa_token(dw, tsa, case):
+        signed_op(dw)
+        if case == 'none':
+            sealed = seal(tsa, stamped=False)
+        elif case == 'rogue':
+            sealed = seal(tsa, mode='rogue')
+        elif case == 'appended':
+            sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
+        elif case == 'tampered':
+            good = seal(tsa)
+            at = good.index(b'/Type')
+            sealed = good[:at + 1] + bytes([good[at + 1] ^ 1]) + good[at + 2:]
+        else:
+            sealed = seal(tsa)
+            dw.settings.SIGN_SEAL_SHA256 = 'f' * 64
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:287: Failed
+__________________ test_seal_requires_valid_tsa_token[rogue] ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+case = 'rogue'
+
+    @pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+    def test_seal_requires_valid_tsa_token(dw, tsa, case):
+        signed_op(dw)
+        if case == 'none':
+            sealed = seal(tsa, stamped=False)
+        elif case == 'rogue':
+            sealed = seal(tsa, mode='rogue')
+        elif case == 'appended':
+            sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
+        elif case == 'tampered':
+            good = seal(tsa)
+            at = good.index(b'/Type')
+            sealed = good[:at + 1] + bytes([good[at + 1] ^ 1]) + good[at + 2:]
+        else:
+            sealed = seal(tsa)
+            dw.settings.SIGN_SEAL_SHA256 = 'f' * 64
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:287: Failed
+_________________ test_seal_requires_valid_tsa_token[appended] _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45471\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+case = 'appended'
+
+    @pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+    def test_seal_requires_valid_tsa_token(dw, tsa, case):
+        signed_op(dw)
+        if case == 'none':
+            sealed = seal(tsa, stamped=False)
+        elif case == 'rogue':
+            sealed = seal(tsa, mode='rogue')
+        elif case == 'appended':
+            sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
+        elif case == 'tampered':
+            good = seal(tsa)
+            at = good.index(b'/Type')
+            sealed = good[:at + 1] + bytes([good[at + 1] ^ 1]) + good[at + 2:]
+        else:
+            sealed = seal(tsa)
+            dw.settings.SIGN_SEAL_SHA256 = 'f' * 64
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:287: Failed
+_________________ test_seal_requires_valid_tsa_token[tampered] _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+case = 'tampered'
+
+    @pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+    def test_seal_requires_valid_tsa_token(dw, tsa, case):
+        signed_op(dw)
+        if case == 'none':
+            sealed = seal(tsa, stamped=False)
+        elif case == 'rogue':
+            sealed = seal(tsa, mode='rogue')
+        elif case == 'appended':
+            sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
+        elif case == 'tampered':
+            good = seal(tsa)
+            at = good.index(b'/Type')
+            sealed = good[:at + 1] + bytes([good[at + 1] ^ 1]) + good[at + 2:]
+        else:
+            sealed = seal(tsa)
+            dw.settings.SIGN_SEAL_SHA256 = 'f' * 64
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:287: Failed
+___________________ test_seal_requires_valid_tsa_token[pin] ____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+case = 'pin'
+
+    @pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+    def test_seal_requires_valid_tsa_token(dw, tsa, case):
+        signed_op(dw)
+        if case == 'none':
+            sealed = seal(tsa, stamped=False)
+        elif case == 'rogue':
+            sealed = seal(tsa, mode='rogue')
+        elif case == 'appended':
+            sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
+        elif case == 'tampered':
+            good = seal(tsa)
+            at = good.index(b'/Type')
+            sealed = good[:at + 1] + bytes([good[at + 1] ^ 1]) + good[at + 2:]
+        else:
+            sealed = seal(tsa)
+            dw.settings.SIGN_SEAL_SHA256 = 'f' * 64
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:287: Failed
+_ test_a_valid_seal_with_the_pinned_identity_is_filed_with_its_time_and_serial _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45523\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_a_valid_seal_with_the_pinned_identity_is_filed_with_its_time_and_serial(dw, tsa):
+        signed_op(dw)
+        sealed = seal(tsa)
+        dw.settings.SIGN_SEAL_SHA256 = seal_sha()
+        work = publish(dw, sealed=dict(pdfs(), sealed_pdf=sealed))
+        final = ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf')
+>       assert final.tsa_time and re.fullmatch(r'[0-9a-f]+', final.tsa_serial)
+E       AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:299: AttributeError
+__________________ test_delayed_seal_accepted_separate_times ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_delayed_seal_accepted_separate_times(dw, tsa):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa), completed_at=timezone.now() - timedelta(hours=8))
+        final = ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf')
+>       assert work.state == 'done' and final.tsa_time - (timezone.now() - timedelta(hours=8)) >= timedelta(hours=7, minutes=59)    # the seal time is its own fact, not the signing time
+E       AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:307: AttributeError
+____ test_non_delegated_completion_also_verifies_the_seal_when_a_tsa_is_set ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...ocument -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\naudit"})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_non_delegated_completion_also_verifies_the_seal_when_a_tsa_is_set(dw, tsa):
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:312: Failed
+__________ test_delegation_not_delegable_without_tsa_outside_preview ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e334-4f93-8dff-a01a32ac751b)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x79420769d790>)
+
+    def test_delegation_not_delegable_without_tsa_outside_preview(dw):
+        grant_to_becki(dw)
+        dw.settings.SIGN_TSA_PREVIEW_UNTIMESTAMPED = True
+        assert sign_for.provisioned() is True and panel(dw).data['blocked'] is None
+        dw.settings.SIGN_TSA_PREVIEW_UNTIMESTAMPED = False                 # the production default: no TSA and no preview switch
+>       assert sign_for.provisioned() is False and panel(dw).data['blocked']['code'] == 'not_delegable'
+E       assert (True is False)
+E        +  where True = <function provisioned at 0x79420fad1c60>()
+E        +    where <function provisioned at 0x79420fad1c60> = sign_for.provisioned
+
+dealroom_sign/tests/test_delegation_d4.py:326: AssertionError
+____________ test_a_delegated_completion_with_the_tsa_removed_holds ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_a_delegated_completion_with_the_tsa_removed_holds(dw, tsa):
+        signed_op(dw)
+        sealed = sealed_set(tsa)
+        dw.settings.SIGN_TSA_URL = ''
+>       with pytest.raises(SignError) as held:
+E       Failed: DID NOT RAISE <class 'dealroom_sign.client.SignError'>
+
+dealroom_sign/tests/test_delegation_d4.py:340: Failed
+___________ test_preview_switch_publishes_untimestamped_and_says_so ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+
+    def test_preview_switch_publishes_untimestamped_and_says_so(dw):
+        signed_op(dw)
+        work = publish(dw)
+        entry = ExecutedArtifact.objects.get(workflow=work, kind='delegation_certificate')
+>       assert entry.tsa_time is None and entry.tsa_serial == ''
+E       AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:350: AttributeError
+__ test_every_completion_email_carries_final_hash_tsa_time_and_serial[False] ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45576\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+link_only = False
+
+    @pytest.mark.parametrize('link_only', [False, True])
+    def test_every_completion_email_carries_final_hash_tsa_time_and_serial(dw, tsa, link_only):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+>       wanted = expected_lines(work)
+
+dealroom_sign/tests/test_delegation_d4.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+work = <Workflow: Workflow object (2ba3aafc-8f1b-41cd-9c02-b4f1538e2361)>
+
+    def expected_lines(work):
+        seal_row = ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf')
+        cert_row = ExecutedArtifact.objects.get(workflow=work, kind='delegation_certificate')
+        out = []
+        for row in (seal_row, cert_row):
+>           out += [row.sha256, row.tsa_time.strftime('%Y-%m-%d %H:%M:%S UTC'), row.tsa_serial]
+E           AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:369: AttributeError
+___ test_every_completion_email_carries_final_hash_tsa_time_and_serial[True] ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+link_only = True
+
+    @pytest.mark.parametrize('link_only', [False, True])
+    def test_every_completion_email_carries_final_hash_tsa_time_and_serial(dw, tsa, link_only):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+>       wanted = expected_lines(work)
+
+dealroom_sign/tests/test_delegation_d4.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+work = <Workflow: Workflow object (eebf7b43-aa3b-4b5c-a2fd-ef315c9d1d0b)>
+
+    def expected_lines(work):
+        seal_row = ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf')
+        cert_row = ExecutedArtifact.objects.get(workflow=work, kind='delegation_certificate')
+        out = []
+        for row in (seal_row, cert_row):
+>           out += [row.sha256, row.tsa_time.strftime('%Y-%m-%d %H:%M:%S UTC'), row.tsa_serial]
+E           AttributeError: 'ExecutedArtifact' object has no attribute 'tsa_time'
+
+dealroom_sign/tests/test_delegation_d4.py:369: AttributeError
+_________________ test_final_evidence_reads_only_the_manifest __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_final_evidence_reads_only_the_manifest(dw, tsa):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+>       assert final_evidence(work)['sealed_pdf']['sha256'] == ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf').sha256
+
+dealroom_sign/tests/test_delegation_d4.py:398: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (8cf312d5-31d0-4f01-84c4-6c2fdb83531f)>
+
+>   def final_evidence(workflow): raise NotImplementedError
+E   NotImplementedError
+
+dealroom_sign/counterparty_mail.py:366: NotImplementedError
+_______________ test_every_composer_calls_the_manifest_evidence ________________
+
+    def test_every_composer_calls_the_manifest_evidence():
+        for name in ('counterparty_mail.py', 'delegation_mail.py'):
+            text = (PACKAGE / name).read_text()
+>           assert 'final_evidence' in text, name
+E           AssertionError: delegation_mail.py
+E           assert 'final_evidence' in '"""Delegation mail (EDD §7.4): grant-keyed and signing-keyed effects, delivered with fail_silently=False.\n\nDelegate....filter(state=\'pending\').order_by(\'updated_at\')[:limit]:\n        sent += bool(send(effect.pk))\n    return sent\n'
+
+dealroom_sign/tests/test_delegation_d4.py:408: AssertionError
+____________________ test_copy_status_per_party_and_counts _____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45577\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_copy_status_per_party_and_counts(dw, tsa):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+        effects = party_effects(dw, work)
+>       pending = copy_status(work)
+
+dealroom_sign/tests/test_delegation_d4.py:440: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (7ea57b78-3ddd-4acd-85a4-858aa6eec6db)>
+
+>   def copy_status(workflow): raise NotImplementedError
+E   NotImplementedError
+
+dealroom_sign/counterparty_mail.py:367: NotImplementedError
+______________ test_request_detail_exposes_copies_for_humans_only ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45418\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_request_detail_exposes_copies_for_humans_only(dw, tsa):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+        party_effects(dw, work)
+        from dealroom_sign.tests.test_delegated_signing import get
+        human = get(f'/api/v1/dealroom-sign/requests/{dw.req.pk}', login=DAN)
+>       assert human.status_code == 200 and human.data['copies']['total'] == 4
+E       KeyError: 'copies'
+
+dealroom_sign/tests/test_delegation_d4.py:462: KeyError
+__________________ test_send_effects_record_how_the_copy_went __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...11 0 R\n/ID [ <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> <9b6433bf2f080b0ec6bfaa6c2fdf8dd4> ]\n>>\nstartxref\n45524\n%%EOF\n'})
+tsa = <dealroom_sign.tests.fake_tsa.FakeTsa object at 0x79420f915ee0>
+
+    def test_send_effects_record_how_the_copy_went(dw, tsa):
+        signed_op(dw)
+        work = publish(dw, sealed=sealed_set(tsa))
+        effects = party_effects(dw, work)
+        access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+        with served(dw)[0], patch('dealroom_sign.counterparty_mail.get_tenant_brand') as brand:
+            brand.return_value = SimpleNamespace(logo_bytes=None, chrome='#111', name='Fleet')
+            attached = counterparty_compose(Mock(access=access, kind='fully_signed', message_id='<m@example.test>'))
+            link = counterparty_compose(Mock(access=access, kind='fully_signed', message_id='<m@example.test>'), force_link=True)
+            delegate = delegation_mail.compose(effects['delegate'])
+            delegate_link = delegation_mail.compose(effects['delegate'], force_link=True)
+>       assert (attached.delivery, link.delivery, delegate.delivery, delegate_link.delivery) == ('attached', 'link_only', 'attached', 'link_only')
+E       AttributeError: 'StableMessage' object has no attribute 'delivery'
+
+dealroom_sign/tests/test_delegation_d4.py:480: AttributeError
+_________________ test_the_tsa_is_a_setting_with_safe_defaults _________________
+
+    def test_the_tsa_is_a_setting_with_safe_defaults():
+        from django.conf import settings
+        text = (PACKAGE.parent / 'backend/settings.py').read_text()
+        for name in ('SIGN_TSA_URL', 'SIGN_TSA_ROOTS', 'SIGN_TSA_TIMEOUT', 'SIGN_TSA_PREVIEW_UNTIMESTAMPED', 'SIGN_SEAL_SHA256'):
+>           assert name in text, name
+E           AssertionError: SIGN_TSA_URL
+E           assert 'SIGN_TSA_URL' in '"""\nDjango settings for backend project.\n\nGenerated by \'django-admin startproject\' using Django 5.2.6.\n\nFor mo...ABOUT_URL = os.environ.get(\'FLEET_ABOUT_URL\', \'\')\nFLEET_SOURCE_URL = os.environ.get(\'FLEET_SOURCE_URL\', \'\')\n'
+
+dealroom_sign/tests/test_delegation_d4.py:489: AssertionError
+___________ test_pyhanko_is_pinned_and_only_timestamps_py_imports_it ___________
+
+    def test_pyhanko_is_pinned_and_only_timestamps_py_imports_it():
+>       assert re.search(r'^pyhanko==\d', (PACKAGE.parent / 'requirements.txt').read_text(), re.M)
+E       AssertionError: assert None
+E        +  where None = <function search at 0x79421952fce0>('^pyhanko==\\d', 'asgiref==3.9.1\nDjango==5.2.17\nsqlparse==0.6.0\ndjangorestframework==3.18.2\ndrf-spectacular==0.28.0\npython-ulid==3...=3.2.13\nopenapi-spec-validator==0.7.1\n\ngunicorn==23.0.0\nsentry-sdk==2.60.0\nopenpyxl==3.1.5\nzipstream-ng==1.8.0\n', re.MULTILINE)
+E        +    where <function search at 0x79421952fce0> = re.search
+E        +    and   'asgiref==3.9.1\nDjango==5.2.17\nsqlparse==0.6.0\ndjangorestframework==3.18.2\ndrf-spectacular==0.28.0\npython-ulid==3...=3.2.13\nopenapi-spec-validator==0.7.1\n\ngunicorn==23.0.0\nsentry-sdk==2.60.0\nopenpyxl==3.1.5\nzipstream-ng==1.8.0\n' = <bound method Path.read_text of PosixPath('/root/.hermes/cache/scratch/base-d4/backend/requirements.txt')>()
+E        +      where <bound method Path.read_text of PosixPath('/root/.hermes/cache/scratch/base-d4/backend/requirements.txt')> = (PosixPath('/root/.hermes/cache/scratch/base-d4/backend') / 'requirements.txt').read_text
+E        +        where PosixPath('/root/.hermes/cache/scratch/base-d4/backend') = PosixPath('/root/.hermes/cache/scratch/base-d4/backend/dealroom_sign').parent
+E        +    and   re.MULTILINE = re.M
+
+dealroom_sign/tests/test_delegation_d4.py:495: AssertionError
+___________________ test_migration_0006_touches_no_d3_table ____________________
+
+    def test_migration_0006_touches_no_d3_table():
+>       text = (PACKAGE / 'migrations/0006_artifact_timestamps.py').read_text()
+
+dealroom_sign/tests/test_delegation_d4.py:501: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/root/.hermes/cache/scratch/base-d4/backend/dealroom_sign/migrations/0006_artifact_timestamps.py')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+E       FileNotFoundError: [Errno 2] No such file or directory: '/root/.hermes/cache/scratch/base-d4/backend/dealroom_sign/migrations/0006_artifact_timestamps.py'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_delegated_publication_requires_verified_certificate_timestamp
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_a_swapped_certificate_is_refused
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_down_holds_publication_and_nothing_is_mailed[down]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_down_holds_publication_and_nothing_is_mailed[garbage]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_down_holds_publication_and_nothing_is_mailed[wrong_imprint]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_timeout_holds_publication
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_connection_refused_holds_publication
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_untrusted_and_no_eku_tokens_hold_publication[rogue]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_untrusted_and_no_eku_tokens_hold_publication[no_eku]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_send_requires_the_timestamping_eku_itself_not_only_pyhanko
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_a_certificate_changed_after_stamping_is_refused
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_without_roots_holds_and_never_trusts_first_use
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_void_commits_while_tsa_call_stalled
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_tsa_calls_run_outside_every_db_lock_and_transaction
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_seal_requires_valid_tsa_token[none]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_seal_requires_valid_tsa_token[rogue]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_seal_requires_valid_tsa_token[appended]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_seal_requires_valid_tsa_token[tampered]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_seal_requires_valid_tsa_token[pin]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_a_valid_seal_with_the_pinned_identity_is_filed_with_its_time_and_serial
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_delayed_seal_accepted_separate_times
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_non_delegated_completion_also_verifies_the_seal_when_a_tsa_is_set
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_delegation_not_delegable_without_tsa_outside_preview
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_a_delegated_completion_with_the_tsa_removed_holds
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_preview_switch_publishes_untimestamped_and_says_so
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_every_completion_email_carries_final_hash_tsa_time_and_serial[False]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_every_completion_email_carries_final_hash_tsa_time_and_serial[True]
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_final_evidence_reads_only_the_manifest
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_every_composer_calls_the_manifest_evidence
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_copy_status_per_party_and_counts
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_request_detail_exposes_copies_for_humans_only
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_send_effects_record_how_the_copy_went
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_the_tsa_is_a_setting_with_safe_defaults
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_pyhanko_is_pinned_and_only_timestamps_py_imports_it
+FAILED dealroom_sign/tests/test_delegation_d4.py::test_migration_0006_touches_no_d3_table
