@@ -14,7 +14,7 @@ Branch `agent/sign-delegation-d5` (remote `origin`, `dwhly/coneshare`), from `ag
 
 ## Red to green
 
-Tests were written first and run on `b39dc3fd` (code absent): `evidence/red-send-sqlite-b39dc3fd.txt` (29 failures; the 14 that passed are negative guards that already held on the base: `test_create_validates_scope_lists` x13 and `test_request_scope_cannot_carry_lists`) and `evidence/red-send-pg-b39dc3fd.txt` (both PostgreSQL tests). After the code and the Gate 3 r1 fold: `test_delegation_d5.py` **70 passed** (SQLite) and `test_delegation_d5_pg.py` **2 passed**. The r1 fold's tests were also run against the pre-fold code (`evidence/red-send-r1-fold-before-fix.txt`: 18 failures: the lost-response replay, the saved-picks lookup, and the damaged-scope cases through every consumer).
+Tests were written first and run on `b39dc3fd` (code absent): `evidence/red-send-sqlite-b39dc3fd.txt` (29 failures; the 14 that passed are negative guards that already held on the base: `test_create_validates_scope_lists` x13 and `test_request_scope_cannot_carry_lists`) and `evidence/red-send-pg-b39dc3fd.txt` (both PostgreSQL tests). After the code and the Gate 3 r1 fold: `test_delegation_d5.py` **76 passed** (SQLite) and `test_delegation_d5_pg.py` **2 passed**. The r1 fold's tests were also run against the pre-fold code (`evidence/red-send-r1-fold-before-fix.txt`: 18 failures: the lost-response replay, the saved-picks lookup, and the damaged-scope cases through every consumer).
 
 | Property | Named tests |
 |---|---|
@@ -28,16 +28,17 @@ Tests were written first and run on `b39dc3fd` (code absent): `evidence/red-send
 
 ## Gate 3
 
+- **r2: CHANGES-REQUIRED** (1 MAJOR, 1 SHOULD; `...gate3-r2.md`; r1 #1, #3, #4 confirmed closed). Folded: the stored scope version must be the integer 1: JSON `true` and `1.0` equal 1 in Python and were accepted (new cases in both damaged-scope tests, M5a/M5f killed). The SHOULD (board roster test config key) is on the board side.
 - **r1: CHANGES-REQUIRED** (3 MAJOR, 3 SHOULD-ADDRESS; `docs/edd/reviews/sign-delegation-d5.gate3-r1.md`). Folded here: #1 an identical replay of a create is resolved by `command()` before designations are admitted, so a lost response followed by a revocation returns the created request, not a 422 (new requests are still admitted against the current grants); #2 a stored scope is validated in full (`stored_scope`: version 1, only its own list, every entry valid and canonical, no repeats) by the one predicate every consumer uses; #3 the digest and replay tests now run the real `command()` and the real view (the board side runs the real `Dealroom.send` body); #5 the lookup also returns verdicts for the draft's saved picks (`delegate_logins`); #6 the evidence now has the lookup's API-key admission, revoked-grant and principal-in-body mutations (M31-M33), and the final board failure-set comparison. #4 is on the board side.
 
 ## Mutation checks
 
-`evidence/mutations-send.md`: every guard in the brief weakened on a frozen detached worktree, its named test shown to fail, the file restored byte-exact. **39 of 40 rows killed**, 2 on PostgreSQL with two real connections; the one survivor, M28a, is deliberate (removing only the grant view's own human check is masked by the registry's human-only gate; M28 removes both layers and is killed). First-run survivors were fixed, not excused (M14 redundant guards, M28 layering, M29 a missing test).
+`evidence/mutations-send.md`: every guard in the brief weakened on a frozen detached worktree, its named test shown to fail, the file restored byte-exact. **40 of 41 rows killed**, 2 on PostgreSQL with two real connections; the one survivor, M28a, is deliberate (removing only the grant view's own human check is masked by the registry's human-only gate; M28 removes both layers and is killed). First-run survivors were fixed, not excused (M14 redundant guards, M28 layering, M29 a missing test).
 
 ## Suites (at the post-r1 head)
 
-- **Send non-placement SQLite**, every `test_*.py` except `placement*` (44 files): **981 passed, 34 skipped (the PostgreSQL files), 0 failed** (`evidence/green-send-sqlite-nonplacement-r1-fold.txt`; the runner prints no summary with `-q`, so the counts are of its progress characters, as in D3/D4). The `b39dc3fd` baseline was 911 passed / 32 skipped / 0 failed; the difference is the 70 + 2 new tests. The failure set is identical (empty).
-- **PostgreSQL on the existing `d3-test-pg`** (D3, D4 and D5 files, 14 files): **399 passed** (`evidence/green-send-pg-d3d4d5-r1-fold.txt`; D4 recorded 327 for its files, plus the 72 D5 tests). Earlier runs are kept in `evidence/superseded/`.
+- **Send non-placement SQLite**, every `test_*.py` except `placement*` (44 files): **987 passed, 34 skipped (the PostgreSQL files), 0 failed** (`evidence/green-send-sqlite-nonplacement-r2-fold.txt`; the runner prints no summary with `-q`, so the counts are of its progress characters, as in D3/D4). The `b39dc3fd` baseline was 911 passed / 32 skipped / 0 failed; the difference is the 76 + 2 new tests (the parametrized cases count). The failure set is identical (empty).
+- **PostgreSQL on the existing `d3-test-pg`** (D3, D4 and D5 files, 14 files): **399 passed** at the r1 fold (`evidence/green-send-pg-d3d4d5-r1-fold.txt`; after the one-line r2 fold the D5 and grant PostgreSQL files were re-run: 116 passed; D4 recorded 327 for its files, plus the 72 D5 tests). Earlier runs are kept in `evidence/superseded/`.
 
 ## Budgets
 
