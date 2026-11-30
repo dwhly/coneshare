@@ -1,0 +1,71 @@
+{
+ "sqlite": {
+  "M29 evidence not persisted before apply (persist_evidence is a no-op)": {
+   "sqlite_failed": [
+    "test_evidence_in_hand_when_resolution_wins_is_appended",
+    "test_webhook_evidence_path_runs_for_cancelled_workflow",
+    "test_late_completion_after_resolution_appended_not_rewritten",
+    "test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass",
+    "test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history",
+    "test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+   ],
+   "summary": "FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+  },
+  "M30 persist not idempotent (plain create, no ignore_conflicts)": {
+   "sqlite_failed": [
+    "test_evidence_in_hand_when_resolution_wins_is_appended",
+    "test_late_completion_after_resolution_appended_not_rewritten",
+    "test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass"
+   ],
+   "summary": "FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass"
+  },
+  "M31 dispatcher pass does not settle pending evidence": {
+   "sqlite_failed": [
+    "test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass",
+    "test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history"
+   ],
+   "summary": "FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history"
+  },
+  "M32 applied_at not recorded (evidence applied again on every pass)": {
+   "sqlite_failed": [
+    "test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass",
+    "test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history",
+    "test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+   ],
+   "summary": "FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+  },
+  "M33 ended op drops late evidence (no append)": {
+   "sqlite_failed": [
+    "test_evidence_in_hand_when_resolution_wins_is_appended",
+    "test_webhook_evidence_path_runs_for_cancelled_workflow",
+    "test_late_completion_after_resolution_appended_not_rewritten",
+    "test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history",
+    "test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+   ],
+   "summary": "FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown"
+  }
+ },
+ "postgres": {
+  "M29 persist_evidence is a no-op": {
+   "failed": [
+    "test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once",
+    "test_two_passes_apply_one_piece_of_evidence_once",
+    "test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it"
+   ],
+   "summary": "3 failed, 28 deselected in 49.39s"
+  },
+  "M31 dispatcher pass does not settle": {
+   "failed": [
+    "test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once",
+    "test_two_passes_apply_one_piece_of_evidence_once"
+   ],
+   "summary": "2 failed, 1 passed, 28 deselected in 29.29s"
+  },
+  "M34 evidence apply waits for the lock (NOWAIT removed from _under_void_lock)": {
+   "failed": [
+    "test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it"
+   ],
+   "summary": "1 failed, 2 passed, 28 deselected in 51.86s"
+  }
+ }
+}

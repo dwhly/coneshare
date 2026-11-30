@@ -22,7 +22,7 @@ from core.models import APIKey
 from dealroom.models import Activity
 from dealroom_sign import delegation_mail, exports, models, recipient_proxy, sign_for, workflows
 from dealroom_sign.client import SignError
-from dealroom_sign.models import DelegatedSigning, DelegationEffect, ObservedSignEvent, SigningGrant
+from dealroom_sign.models import DelegatedSigning, DelegationEffect, DelegationEvidence, ObservedSignEvent, SigningGrant
 from dealroom_sign.tests.test_delegation_grants import PREFIX, GRANTS, get, give, post, world  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -531,6 +531,7 @@ def test_crash_after_native_commit_resolves_signed(dw):
     assert op.state == 'signed' and len(dw.fake.writes_of('complete')) == 1
     # a crash between the native commit and the journal write: the row is stale, the slot is signed
     DelegatedSigning.objects.filter(pk=op.pk).update(state='completing', completion_audit_id='')
+    DelegationEvidence.objects.all().delete()                   # the evidence commits with the state, so a crash loses both
     assert sign_for.advance(DelegatedSigning.objects.get(pk=op.pk), dw.fake).state == 'signed'
     assert len(dw.fake.writes_of('complete')) == 1
 

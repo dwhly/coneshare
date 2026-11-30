@@ -1,0 +1,35 @@
+..................................................................F..... [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+...ssssssssssssssss..................................................... [ 80%]
+..........................sssssssssssssss............................... [ 88%]
+........................................................................ [ 96%]
+...........................                                              [100%]
+=================================== FAILURES ===================================
+________________ test_crash_after_native_commit_resolves_signed ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-bb56-439a-9865-0d8180c89fec)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7fb9e694e570>)
+
+    def test_crash_after_native_commit_resolves_signed(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'commit_lose'
+        op = run(dw)
+        assert op.state == 'signed' and len(dw.fake.writes_of('complete')) == 1
+        # a crash between the native commit and the journal write: the row is stale, the slot is signed
+        DelegatedSigning.objects.filter(pk=op.pk).update(state='completing', completion_audit_id='')
+>       assert sign_for.advance(DelegatedSigning.objects.get(pk=op.pk), dw.fake).state == 'signed'
+E       AssertionError: assert 'completing' == 'signed'
+E         
+E         - signed
+E         + completing
+
+dealroom_sign/tests/test_delegated_signing.py:534: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_crash_after_native_commit_resolves_signed
