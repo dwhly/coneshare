@@ -719,16 +719,20 @@ class DelegationVoidView(DelegationView):
         row = scoped_request(request, request_id)
         ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
             access__workflow=row.workflow, state__in=('fenced', 'paused')))
+        eligible = ops
         if not ops and row.workflow.voided_at is not None:
             # a retry after the dispatcher's cancel (the first response was lost): authorise against the operations
-            # the durable Void-in-flight facts name, and answer the same pending result
-            ops = [op for op in models.DelegatedSigning.objects.select_related('grant', 'access__workflow').filter(
-                access__workflow=row.workflow) if sign_for._void_in_flight(op)]
+            # that authorised the committed Void (recorded with it), and answer the same result
+            named = models.ObservedSignEvent.objects.filter(workflow=row.workflow, kind=sign_for.VOID_ELIGIBLE) \
+                .values_list('source_id', flat=True)
+            ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
+                access__workflow=row.workflow, pk__in=[s.split(':', 1)[1] for s in named]))
+            eligible = ()
         if request.data or not sign_for.may_void(request.user, binding, row, ops):
             raise PermissionDenied('forbidden')
         if not ops:
             raise sign_for.SignForError('not_voidable', 'not_voidable')
-        voided, reason = sign_for.void_workflow(row.workflow)
+        voided, reason = sign_for.void_workflow(row.workflow, eligible)
         if not voided:
             raise sign_for.SignForError(reason, reason)
         # a write journaled before Void took the lock may still land: say so, never a clean void (r5 #18)

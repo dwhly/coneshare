@@ -43,6 +43,8 @@ MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
 RECONCILE_BACKOFF = timedelta(seconds=60)     # read-back of a write in flight at a Void: at most once a minute
 RECONCILE_WINDOW = timedelta(minutes=15)      # ... and for this long after the cancel when nothing turns up
+RECONCILE_LATE_BACKOFF = timedelta(minutes=15)  # unresolved after the window (read errors, 404, PENDING): slower, never settled
+VOID_ELIGIBLE = 'signer.delegation_void_eligible'
 COLUMN_ONE_PERCENT = 30      # render-certificate.ts: columnWidthPercentages = [30, 30, 40]
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
@@ -1293,27 +1295,40 @@ def _completed_after_void(op, audit_id):
 def _reconcile(op, gateway):
     """Read-only, after the cancel: an op whose write was in flight at the Void is read back until nothing more can
     land. A completion found is recorded as evidence; nothing is ever written to Sign here."""
+    started = timezone.now()                            # a snapshot proves nothing about commits after it began
+    late = bool(op.completed_at) and started - op.completed_at > RECONCILE_WINDOW
     try:
         envelope = gateway.read()
-    except SignError as exc:
-        if exc.code == 'sign_http_404':                 # the draft was deleted: nothing can land
-            _set(op, step='reconciled')
-        return op
+    except SignError:
+        # an error proves nothing; a 404 included (the current credential may no longer reach the original
+        # envelope): it stays unresolved, at the slow rate once the window has passed
+        return _reconcile_unresolved(op, late)
     recipient = _recipient(envelope, op.access) or {}
     if recipient.get('signingStatus') == 'SIGNED':
         try:
             done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
         except SignError:
-            return op
+            return _reconcile_unresolved(op, late)
         if done:
             _completed_after_void(op, done)
             return op
     # A closed envelope does not prove a dispatched Finish cannot still commit (Sign checks PENDING before its
     # completion transaction), so an unsigned recipient keeps being read back, at RECONCILE_BACKOFF, for
-    # RECONCILE_WINDOW after the cancel; only then is it settled as `reconciled` with nothing found.
+    # RECONCILE_WINDOW after the cancel; only a read that STARTED after the window settles it as `reconciled` with
+    # nothing found (a read begun inside the window may predate a commit made inside it).
     closed = envelope.get('status') in ('CANCELLED', 'REJECTED', 'COMPLETED')
-    if closed and op.completed_at and timezone.now() - op.completed_at > RECONCILE_WINDOW:
+    if closed and late:
         _set(op, step='reconciled')
+        return op
+    return _reconcile_unresolved(op, late)
+
+
+def _reconcile_unresolved(op, late):
+    """Read-back found nothing conclusive. Past the window this is surfaced once (a private fact on the request) and
+    read back at RECONCILE_LATE_BACKOFF from then on (`next_op`); it is never settled without a conclusive read."""
+    if late:
+        record_private_fact(op.access.workflow, 'signer.delegation_reconcile_unresolved', f'reconcile_unresolved:{op.pk}',
+                            {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk)})
     return op
 
 
@@ -1384,7 +1399,9 @@ def _compensate(op, gateway, reason):
 def next_op():
     """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others."""
     from django.db.models import Q
-    due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=timezone.now() - RECONCILE_BACKOFF)
+    now = timezone.now()
+    due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=now - RECONCILE_LATE_BACKOFF) | \
+        (Q(completed_at__gt=now - RECONCILE_WINDOW) & Q(last_attempt_at__lt=now - RECONCILE_BACKOFF))
     return DelegatedSigning.objects.filter(Q(state__in=('decided', 'staging', 'completing', 'fenced')) | (Q(state='terminal', step='reconcile') & due)) \
         .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk').first()
 
@@ -1401,7 +1418,7 @@ def run_once(gateway_factory=None):
 
 # ------------------------------------------------------------------ void and publication gate
 
-def void_workflow(workflow):
+def void_workflow(workflow, eligible=()):
     """Void: commit `voided_at` under the Workflow lock; the native cancel is the dispatcher's job (`cancel_voided`),
     after this has committed. Returns (voided, reason). A request already published cannot be voided."""
     with transaction.atomic():
@@ -1414,6 +1431,8 @@ def void_workflow(workflow):
             access__workflow_id=locked.pk, state__in=DelegatedSigning.ACTIVE) if _dispatch_pending(op)]
         if locked.voided_at is None:
             Workflow.objects.filter(pk=locked.pk).update(voided_at=timezone.now())
+        for op in eligible:                              # the fenced/paused ops that authorised this Void (retry auth)
+            record_private_fact(locked, VOID_ELIGIBLE, f'void_eligible:{op.pk}', {'delegation': str(op.pk)})
         for op in in_flight:
             record_private_fact(locked, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
                                 {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': op.step})
@@ -1562,6 +1581,11 @@ def _first_column_runs(page):
     edge; anything else starts a new run. Runs are never glued together, so a name can never complete an address.
     The column starts at the leftmost text holding an `@` and is COLUMN_ONE_PERCENT of the table content, which
     spans the page between symmetric margins: right edge = left + 30% of (page width - 2 x left)."""
+    return [text for text, font, size in _first_column_styled_runs(page)]
+
+
+def _first_column_styled_runs(page):
+    """`_first_column_runs` with each run's style: [(text, font, size)]."""
     items = _styled_items(page)
     lefts = [x for text, x, y, font, size in items if '@' in text]
     if not lefts:
@@ -1576,11 +1600,11 @@ def _first_column_runs(page):
         same_line = same_style and abs(y - last[2]) < 0.5
         next_line = same_style and abs(x - last[1]) <= 2 and 0 < last[2] - y <= 1.5 * max(size, 1) + 0.5
         if same_line or next_line:
-            runs[-1] += text
+            runs[-1][0] += text
         else:
-            runs.append(text)
+            runs.append([text, font, size])
         last = (text, x, y, font, size)
-    return [run.lower() for run in runs]
+    return [(text.lower(), font, size) for text, font, size in runs]
 
 
 def _anchors(runs, addresses, masked):
@@ -1617,19 +1641,32 @@ def _line_in_row(page, op, ops=()):
     principal's (one, complete) address and before the next row start, in the first column. A name run equal to
     the address directly above the email run is the same row. Ambiguity (no row, two rows, another row start in
     the principal's own run) fails closed."""
-    runs = _first_column_runs(page)
+    styled = _first_column_styled_runs(page)
+    runs = [text for text, font, size in styled]
     squash = lambda text: re.sub(r'\s+', '', text).lower()
     wanted = squash(certificate_line(op))
-    # an attribution run is exactly one line (the renderer draws it as its own text); text that merely contains a
-    # line (another recipient's display name, say) is not one, and keeps its addresses as row starts
-    lines = [index for index, text in enumerate(runs) if squash(text) == wanted]
-    masked = {index for index, text in enumerate(runs) for other in {op, *ops} if squash(text) == squash(certificate_line(other))}
+    texts = {squash(certificate_line(other)) for other in {op, *ops}}
     email = (op.access.email or '').strip().lower()
-    addresses = {(r.get('email') or '').strip().lower() for r in op.access.workflow.recipients} | {email}
-    anchors = _anchors(runs, sorted(a for a in addresses if a), masked)
-    own = [a for a in anchors if a[3] == email]
-    own = [a for k, a in enumerate(own) if not (k + 1 < len(own) and own[k + 1][0] == a[0] + 1)]   # name == email
-    if len(own) != 1:
+    addresses = sorted(a for a in {(r.get('email') or '').strip().lower() for r in op.access.workflow.recipients} | {email} if a)
+
+    def own_row(masked):
+        anchors = _anchors(runs, addresses, masked)
+        own = [a for a in anchors if a[3] == email]
+        own = [a for k, a in enumerate(own) if not (k + 1 < len(own) and own[k + 1][0] == a[0] + 1)]   # name == email
+        return anchors, own
+    # An attribution run is exactly one line (the renderer draws it as its own text) in the attribution style: the
+    # email's regular face, never larger (render-certificate.ts: email textBase, fleetLine textSm, both without
+    # fontMedium; names are fontMedium). Text that merely contains a line, or a line drawn in another face (a
+    # display name equal to a line, say), is not one and keeps its addresses as row starts.
+    _, first = own_row({index for index, text in enumerate(runs) if squash(text) in texts})
+    if len(first) != 1:
+        return False
+    _, font, size = styled[first[0][0]]
+    attribution = lambda index: styled[index][1] == font and styled[index][2] <= size + 0.2
+    masked = {index for index, text in enumerate(runs) if squash(text) in texts and attribution(index)}
+    lines = [index for index, text in enumerate(runs) if squash(text) == wanted and attribution(index)]
+    anchors, own = own_row(masked)
+    if len(own) != 1 or own[0][0] != first[0][0]:
         return False
     start = own[0]
     stop = next((a[0] for a in anchors if (a[0], a[1]) > (start[0], start[1]) and a[0] > start[0]), len(runs))

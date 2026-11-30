@@ -61,11 +61,13 @@ def test_reconciliation_backs_off_and_ends_after_its_window(dw):
     lost_finish_voided_and_cancelled(dw)
     DelegatedSigning.objects.update(last_attempt_at=None)
     sign_for.run_once(lambda op: dw.fake)
+    assert DelegatedSigning.objects.get().step == 'reconcile'               # closed, unsigned, inside the window: eligible
     reads = dw.fake.reads
     sign_for.run_once(lambda op: dw.fake)
     assert dw.fake.reads == reads                                           # backed off: not read again at once
-    DelegatedSigning.objects.update(completed_at=timezone.now() - sign_for.RECONCILE_WINDOW - timedelta(seconds=1),
-                                    last_attempt_at=timezone.now() - sign_for.RECONCILE_BACKOFF * 2)
+    # fixture-owned timing (r9 #48): 16 minutes after the cancel (window 15), last read 16 minutes ago (slow rate 15)
+    DelegatedSigning.objects.update(completed_at=timezone.now() - timedelta(minutes=16),
+                                    last_attempt_at=timezone.now() - timedelta(minutes=16))
     sign_for.run_once(lambda op: dw.fake)
     assert DelegatedSigning.objects.get().step == 'reconciled'              # closed, unsigned, past the window
 

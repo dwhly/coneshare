@@ -262,9 +262,9 @@ def test_void_endpoint_reports_reconciliation_when_recovery_resumed_after_its_ch
     first = fenced_creation_made_visible(dw)
     real = sign_for.void_workflow
 
-    def recovery_resumed_meanwhile(workflow):
+    def recovery_resumed_meanwhile(workflow, *args, **kwargs):      # passes the endpoint's arguments through unchanged
         DelegatedSigning.objects.filter(pk=first.pk).update(state='staging', error='', step=f'field:{first.plan["fields"][0]["id"]}:dispatched')
-        return real(workflow)
+        return real(workflow, *args, **kwargs)
     monkeypatch.setattr(sign_for, 'void_workflow', recovery_resumed_meanwhile)
     r = post(f'{PREFIX}/requests/{dw.req.pk}/delegation/void', {}, login=DAN)
     assert r.status_code == 200 and r.data == {'voided': True, 'reconciliation': 'pending'}
