@@ -149,8 +149,9 @@ def provisioned():
     passed the pinned-image e2e test (`test_sign_for_lifecycle_against_pinned_image`): the record stores the tested digest."""
     record = getattr(settings, 'SIGN_DELEGATION_CERTIFICATE', None) or {}
     digest = record.get('tested_image_digest')
+    from . import timestamps       # Q9: delegation outside the fictional preview needs the independent timestamp (D4)
     return bool(record.get('include_signing_certificate') is True and record.get('playwright_pdf') is False
-                and digest and digest == getattr(settings, 'SIGN_IMAGE_DIGEST', None))
+                and digest and digest == getattr(settings, 'SIGN_IMAGE_DIGEST', None) and timestamps.ready())
 
 
 def principal_binding(access, board):

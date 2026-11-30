@@ -98,6 +98,7 @@ def publish(workflow, staged):
             render_status=DocumentVersion.RENDER_NOT_GENERATED)
         DataroomDocument.objects.create(dataroom=room, document=document, folder=folder, name=document.name, is_direct_upload=True)
         ExecutedArtifact.objects.create(workflow=workflow, version=version,
+            tsa_time=item.get('tsa_time'), tsa_serial=item.get('tsa_serial', ''),
             **{k: item[k] for k in ('item_id', 'kind', 'sha256', 'size')})
 
 

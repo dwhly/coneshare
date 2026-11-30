@@ -615,6 +615,13 @@ SIGN_REPORT_EMAIL = os.environ.get('SIGN_REPORT_EMAIL', 'support@fleet.test')
 SIGN_MESSAGE_DOMAIN = os.environ.get('SIGN_MESSAGE_DOMAIN', 'fleet.test')
 SIGN_MAIL_MAX_BYTES = int(os.environ.get('SIGN_MAIL_MAX_BYTES', str(14 * 1024 * 1024)))
 SIGN_SMTP_SIZE = int(os.environ.get('SIGN_SMTP_SIZE', '0'))
+# Evidence independence (EDD §8, D4). One independent RFC 3161 TSA; roots are pinned, never trusted on first use.
+SIGN_TSA_URL = os.environ.get('SIGN_TSA_URL', '')
+SIGN_TSA_ROOTS = os.environ.get('SIGN_TSA_ROOTS', '')
+SIGN_TSA_TIMEOUT = int(os.environ.get('SIGN_TSA_TIMEOUT', '10'))
+# Only the fictional preview may publish a delegation certificate with no timestamp, and it says so everywhere.
+SIGN_TSA_PREVIEW_UNTIMESTAMPED = os.environ.get('SIGN_TSA_PREVIEW_UNTIMESTAMPED', '').lower() in {'1', 'true', 'yes'}
+SIGN_SEAL_SHA256 = os.environ.get('SIGN_SEAL_SHA256', '').lower()
 MIDDLEWARE = ['dealroom_sign.recipient_proxy.RecipientBoundaryMiddleware', *MIDDLEWARE]
 
 # Public Fleet attribution; source URL is pinned by the deployment to its commit.

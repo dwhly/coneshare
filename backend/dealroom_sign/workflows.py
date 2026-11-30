@@ -13,7 +13,7 @@ from .evidence import ingest, snapshot_fields, instant
 from .legacy import legacy_request
 from .models import NdaAcceptance, ObservedSignEvent, SignCredential, SignatureRequest, Workflow
 from .placement import place, to_native_fields, validate_result
-from . import simple_placement
+from . import simple_placement, timestamps
 from .presentation import clean_title, requester_snapshot
 from .storage import publish, source_bytes, stage, verify_seal
 from .validation import digest, request_digest, validate_recipients
@@ -261,6 +261,10 @@ def observe_native_mail(workflow, rows):
             record_fact(workflow, 'native_email.alert', fact['id'])
 
 
+def evidence_of(proof):
+    return {'tsa_time': proof['time'] if proof else None, 'tsa_serial': proof['serial'] if proof else ''}
+
+
 def _reconcile_locked(workflow, client, envelope=None):
     audit = client.audit(workflow.envelope_id)
     audit_rows = audit if isinstance(audit, list) else audit.get('data', audit.get('logs', []))
@@ -300,7 +304,8 @@ def _reconcile_locked(workflow, client, envelope=None):
         for item_id in workflow.item_ids:
             pdf = client.signed_item(item_id)
             seal = verify_seal(pdf)
-            staged.append(stage(workflow, item_id, 'sealed_pdf', pdf))
+            proof = timestamps.verify_seal(pdf) if timestamps.enabled() else None       # Sign's seal timestamp, before anything is filed or mailed
+            staged.append(dict(stage(workflow, item_id, 'sealed_pdf', pdf), **evidence_of(proof)))
         staged.append(stage(workflow, workflow.envelope_id, 'certificate', client.certificate(workflow.envelope_id)))
         staged.append(stage(workflow, workflow.envelope_id, 'audit', client.audit_pdf(workflow.envelope_id)))
         if delegated:        # Send's own record of the delegations, from its journal (no Sign PDF text is read)
@@ -314,7 +319,13 @@ def _reconcile_locked(workflow, client, envelope=None):
             except Exception:
                 raise SignError('delegation_certificate_failed') from None
             if pdf:
-                staged.append(stage(workflow, workflow.envelope_id, 'delegation_certificate', pdf))
+                proof = None
+                if timestamps.enabled():              # outside every lock: a Void may commit meanwhile and then vetoes publication
+                    stamped = timestamps.stamp(pdf)
+                    proof, pdf = timestamps.verify_document_timestamp(stamped, pdf), stamped
+                elif not timestamps.preview_untimestamped():
+                    raise SignError('tsa_not_configured')
+                staged.append(dict(stage(workflow, workflow.envelope_id, 'delegation_certificate', pdf), **evidence_of(proof)))
                 certified = (hashes, delegation_certificate.fingerprint(data))
     with transaction.atomic():
         locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
@@ -346,7 +357,11 @@ def _reconcile_locked(workflow, client, envelope=None):
         if staged:
             publish(workflow, staged)
             if certified:
-                record_fact(workflow, 'signer.delegation_certificate', certified[1], {'sha256': next(i['sha256'] for i in staged if i['kind'] == 'delegation_certificate')})
+                filed = next(i for i in staged if i['kind'] == 'delegation_certificate')
+                record_fact(workflow, 'signer.delegation_certificate', certified[1], {'sha256': filed['sha256'],
+                    'tsa_time': filed['tsa_time'].isoformat() if filed['tsa_time'] else None, 'tsa_serial': filed['tsa_serial']})
+                if not filed['tsa_time']:            # the preview switch is the only way here, and it is recorded, never silent
+                    record_fact(workflow, 'signer.timestamp_off', certified[1], {'sha256': filed['sha256']})
             for item in staged:
                 if item["kind"] == "sealed_pdf":
                     snapshot_fields(workflow, item["sha256"], item["item_id"], envelope)

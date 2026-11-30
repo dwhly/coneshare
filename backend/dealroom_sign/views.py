@@ -29,7 +29,7 @@ from . import storage as product_storage
 from .board_auth import BoardProxyAuthentication
 from . import delegation, delegation_mail, models, sign_for
 from .client import SignError
-from .counterparty_mail import retry_email
+from .counterparty_mail import copy_status, retry_email
 from .evidence import fields_for_snapshot, projection as evidence_projection
 from .exports import (
     SnapshotChanged, Unavailable, delegation_marker, download, existing_artifact, recheck_delegation,
@@ -481,6 +481,7 @@ class SignatureRequestDetailView(SignatureProductView):
             'email_effects': [{'id': str(effect.pk), 'kind': effect.kind, 'state': effect.state,
                 'last_error': effect.last_error, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],
+            'copies': copy_status(row.workflow) if human else None,
             'last_error': row.workflow.last_error, 'human':human, 'own_slot': delegation.own_slot(request, row, human),
             'sign_for': delegation.signable_slots(request, row, human),
             'delegation': sign_for.recovery(request, row, human),

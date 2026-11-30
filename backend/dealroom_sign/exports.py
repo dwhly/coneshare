@@ -158,6 +158,7 @@ def manifest(row, human):
         available = item is not None or kind in {'partial', 'audit'} and row.workflow.state == 'awaiting_signature'
         result.append({'kind':kind,'snapshot_id':item.snapshot_id if item else None,
             'sha256':item.sha256 if item else None,'size':item.size if item else None,
+            'tsa_time':getattr(item, 'tsa_time', None),'tsa_serial':getattr(item, 'tsa_serial', ''),
             'as_of':getattr(item, 'as_of', getattr(item, 'fetched_at', None)) if item else None,
             'available':available,'interim':kind in {'partial','audit'} and row.workflow.state != 'done'})
     return result

@@ -67,6 +67,9 @@ class ExecutedArtifact(models.Model):
     kind = models.CharField(max_length=24)
     sha256 = models.CharField(max_length=64)
     size = models.PositiveBigIntegerField()
+    # RFC 3161 evidence for this file (D4): the token time and serial, null when no timestamp applies.
+    tsa_time = models.DateTimeField(null=True, blank=True)
+    tsa_serial = models.CharField(max_length=80, blank=True)
     version = models.OneToOneField('documents.DocumentVersion', on_delete=models.PROTECT)
     fetched_at = models.DateTimeField(auto_now_add=True)
 
@@ -235,6 +238,7 @@ class CounterpartyEffect(models.Model):
     message_id = models.CharField(max_length=254)
     payload_hash = models.CharField(max_length=64, blank=True)
     last_error = models.CharField(max_length=100, blank=True)
+    delivery = models.CharField(max_length=16, blank=True)      # 'attached' | 'link_only': how the copy was composed (D4)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

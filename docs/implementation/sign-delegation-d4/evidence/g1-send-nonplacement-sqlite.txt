@@ -1,0 +1,542 @@
+.......................FFFF...F.F....................................... [  7%]
+..................................F..................................... [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 31%]
+.........................................FF........FFFFF................ [ 38%]
+....F.F..F.............................................................. [ 46%]
+........................................................................ [ 54%]
+........................................................................ [ 62%]
+.............................................................F.......... [ 69%]
+......................................ssssssssssssssss.................. [ 77%]
+.............................................................sssssssssss [ 85%]
+ssss.................................................................... [ 93%]
+..............................................................           [100%]
+=================================== FAILURES ===================================
+_______ test_final_copy_size_threshold_and_real_filenames[9999999-True] ________
+
+access = <SignerAccess: SignerAccess object (5090f0fa-d5e0-45da-9831-fbb14352a505)>
+size = 9999999, attached = True
+
+    @pytest.mark.parametrize('size,attached', [(9_999_999, True), (10_000_000, True), (10_000_001, False)])
+    def test_final_copy_size_threshold_and_real_filenames(access, size, attached):
+        effect = completed(access)
+        files = [('Mutual NDA — signed.pdf', b'%PDF-' + b'x'*(size-10)), ('Signing certificate.pdf', b'%PDF-')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_counterparty_mail.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (b1e41b4f-4a04-415c-b664-df423f8e1860)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_______ test_final_copy_size_threshold_and_real_filenames[10000000-True] _______
+
+access = <SignerAccess: SignerAccess object (4236e0e1-1fb9-4d18-8189-5957b457acba)>
+size = 10000000, attached = True
+
+    @pytest.mark.parametrize('size,attached', [(9_999_999, True), (10_000_000, True), (10_000_001, False)])
+    def test_final_copy_size_threshold_and_real_filenames(access, size, attached):
+        effect = completed(access)
+        files = [('Mutual NDA — signed.pdf', b'%PDF-' + b'x'*(size-10)), ('Signing certificate.pdf', b'%PDF-')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_counterparty_mail.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (766ae3b7-209e-4dd2-a164-dedbedabec94)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+______ test_final_copy_size_threshold_and_real_filenames[10000001-False] _______
+
+access = <SignerAccess: SignerAccess object (c1ce7105-436d-4040-8684-19705c3c4cf4)>
+size = 10000001, attached = False
+
+    @pytest.mark.parametrize('size,attached', [(9_999_999, True), (10_000_000, True), (10_000_001, False)])
+    def test_final_copy_size_threshold_and_real_filenames(access, size, attached):
+        effect = completed(access)
+        files = [('Mutual NDA — signed.pdf', b'%PDF-' + b'x'*(size-10)), ('Signing certificate.pdf', b'%PDF-')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_counterparty_mail.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (c00ca19a-396c-40c0-966c-f1b01d246d95)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_____ test_final_mime_cap_falls_back_as_a_pair_and_room_expiry_holds_mail ______
+
+access = <SignerAccess: SignerAccess object (6098bade-32cb-47b0-ab55-86acff8756be)>
+settings = <pytest_django.fixtures.SettingsWrapper object at 0x79f90ff25760>
+
+    def test_final_mime_cap_falls_back_as_a_pair_and_room_expiry_holds_mail(access, settings):
+        effect = completed(access)
+        settings.SIGN_SMTP_SIZE = 12_000
+>       message = compose(effect, files=[('signed.pdf', b'%PDF-' + b'x'*10000), ('certificate.pdf', b'%PDF-')])
+
+dealroom_sign/tests/test_counterparty_mail.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (571dd26a-d13c-4396-9d2b-c3bd65c9c1a2)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_ test_mime_hash_matches_the_message_actually_sent_and_size_rejection_uses_link _
+
+access = <SignerAccess: SignerAccess object (1ffe9927-9f24-438b-9c33-b9985d807378)>
+
+    def test_mime_hash_matches_the_message_actually_sent_and_size_rejection_uses_link(access):
+        import hashlib
+        import smtplib
+        effect = completed(access)
+        files = [('Source — signed.pdf', b'%PDF-final'), ('Signing certificate.pdf', b'%PDF-certificate')]
+        messages = []
+        def deliver(message, **kwargs):
+            messages.append(message)
+            if len(messages) == 1:
+                raise smtplib.SMTPDataError(552, b'SIZE exceeded')
+            return 1
+        with patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=envelope(access.workflow)), \
+             patch('dealroom_sign.counterparty_mail.final_files', return_value=files), \
+             patch('dealroom_sign.counterparty_mail.StableMessage.send', autospec=True, side_effect=deliver):
+            send_effect(effect.pk)
+        effect.refresh_from_db()
+>       assert effect.state == 'succeeded' and len(messages) == 2
+E       AssertionError: assert ('pending' == 'succeeded'
+E         
+E         - succeeded
+E         + pending)
+
+dealroom_sign/tests/test_counterparty_mail.py:159: AssertionError
+__ test_sender_name_follows_the_app_sign_for_invitations_dealroom_for_copies ___
+
+access = <SignerAccess: SignerAccess object (49e5d2e4-0a43-4ec9-95c6-0d316a062a12)>
+
+    def test_sender_name_follows_the_app_sign_for_invitations_dealroom_for_copies(access):
+        # Owner, 15 Nov 2026: the app is "Sign" while signing and "Dealroom" once signed, so the From name matches the
+        # email's own header ("Fleet | Sign" on the invitation, "Fleet | Dealroom" on the fully-signed copy).
+        invitation = compose(enqueue(access, 'invitation', 'release'))
+        assert parseaddr(invitation.from_email) == (access.sender['name'] + ' via Fleet Sign', 'sign@fleet.test')
+>       final = compose(completed(access), files=[('signed.pdf', b'%PDF-'), ('certificate.pdf', b'%PDF-')])
+
+dealroom_sign/tests/test_counterparty_mail.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (480feaa4-18ed-4cd9-9228-177a3c28c8b3)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_________ test_delegate_invite_and_copy_mime_have_no_slot_url_or_code __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2cf7-4d27-bbbb-e2e1cf9dd156)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x79f90fd952e0>)
+mailoutbox = [<django.core.mail.message.EmailMessage object at 0x79f90fdb6030>, <django.core.mail.message.EmailMessage object at 0x79f90fdb45f0>]
+
+    def test_delegate_invite_and_copy_mime_have_no_slot_url_or_code(dw, mailoutbox):
+        dw.settings.BOARD_SIGN_BOARDS['fixture']['public_url'] = 'https://board.example.test'
+        grant_to_becki(dw)
+        delegation_mail.on_slot_open(dw.slots[DAN], dw.req, dw.b['dan'], [dw.b['becki']])
+        op = None
+        delegation_mail.enqueue('delegate_copy', BECKI, 'k', {'principal': 'Dan', 'title': 'Mutual NDA', 'board': 'fixture',
+                                'access': str(dw.slots[DAN].pk)})
+        with patch('dealroom_sign.counterparty_mail.final_files', return_value=[('Mutual NDA — signed.pdf', PDF), ('Signing certificate.pdf', PDF)]):
+>           assert delegation_mail.drain() >= 3
+E           assert 2 >= 3
+E            +  where 2 = <function drain at 0x79f91287d6c0>()
+E            +    where <function drain at 0x79f91287d6c0> = delegation_mail.drain
+
+dealroom_sign/tests/test_delegated_signing.py:878: AssertionError
+______________ test_m3_private_final_mail_and_nit5_distinct_copy _______________
+
+access = <SignerAccess: SignerAccess object (8a3c4cd6-99b1-4a34-9e88-6be95c6cd0f0)>
+
+    def test_m3_private_final_mail_and_nit5_distinct_copy(access):
+        effect = completed(access)
+        access.sender = {**access.sender, 'name': 'Requester'}
+        access.context['timezone'] = 'America/Los_Angeles'
+        access.workflow.recipients = [{'email': access.email, 'name': '', 'company': 'Harbor', 'role': 'SIGNER'},
+            {'email': 'copy@example.test', 'name': 'CC Person', 'role': 'CC'}]
+        access.workflow.signer_projection = [{'email': access.email, 'signedAt': '2026-11-14T23:42:00Z'},
+            {'email': 'copy@example.test', 'role': 'CC', 'signedAt': None}]
+>       message = compose(effect, files=[('signed.pdf', b'%PDF-a'), ('certificate.pdf', b'%PDF-b')])
+
+dealroom_sign/tests/test_gate3.py:191: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (bd8cdd37-78b4-45db-b222-9cca00ae1348)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_______________ test_minor2_final_date_is_stable_completion_time _______________
+
+access = <SignerAccess: SignerAccess object (8d95daf4-1fe9-473e-8328-df6c88d635f6)>
+
+    def test_minor2_final_date_is_stable_completion_time(access):
+        effect = completed(access)
+        access.workflow.completed_at = datetime(2026, 11, 14, 23, 42, tzinfo=dt_timezone.utc)
+>       message = compose(effect, files=[])
+
+dealroom_sign/tests/test_gate3.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (d9253ac6-3953-48d3-a58c-798ea6a2cace)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_______ test_minor1_relay_size_rejection_recomposes_pair_once[response0] _______
+
+access = <SignerAccess: SignerAccess object (12a6bb04-a531-4134-b75c-b1a3e8035b47)>
+response = SMTPSenderRefused(552, b'SIZE exceeded', 'sender@fleet.test')
+
+    @pytest.mark.parametrize('response', [smtplib.SMTPSenderRefused(552, b'SIZE exceeded', 'sender@fleet.test'),
+        smtplib.SMTPDataError(552, b'SIZE exceeded')])
+    def test_minor1_relay_size_rejection_recomposes_pair_once(access, response):
+        effect = completed(access)
+        with patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=envelope(access.workflow, 'COMPLETED')), \
+             patch('dealroom_sign.counterparty_mail.final_files', return_value=[('signed.pdf', b'%PDF-a'), ('cert.pdf', b'%PDF-b')]), \
+             patch('dealroom_sign.counterparty_mail.StableMessage.send', side_effect=[response, 1]) as send:
+            send_effect(effect.pk)
+        effect.refresh_from_db()
+>       assert effect.state == 'succeeded' and send.call_count == 2
+E       AssertionError: assert ('pending' == 'succeeded'
+E         
+E         - succeeded
+E         + pending)
+
+dealroom_sign/tests/test_gate3.py:268: AssertionError
+_______ test_minor1_relay_size_rejection_recomposes_pair_once[response1] _______
+
+access = <SignerAccess: SignerAccess object (87c4969c-b464-42dc-9303-40bd6c092ec6)>
+response = SMTPDataError(552, b'SIZE exceeded')
+
+    @pytest.mark.parametrize('response', [smtplib.SMTPSenderRefused(552, b'SIZE exceeded', 'sender@fleet.test'),
+        smtplib.SMTPDataError(552, b'SIZE exceeded')])
+    def test_minor1_relay_size_rejection_recomposes_pair_once(access, response):
+        effect = completed(access)
+        with patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=envelope(access.workflow, 'COMPLETED')), \
+             patch('dealroom_sign.counterparty_mail.final_files', return_value=[('signed.pdf', b'%PDF-a'), ('cert.pdf', b'%PDF-b')]), \
+             patch('dealroom_sign.counterparty_mail.StableMessage.send', side_effect=[response, 1]) as send:
+            send_effect(effect.pk)
+        effect.refresh_from_db()
+>       assert effect.state == 'succeeded' and send.call_count == 2
+E       AssertionError: assert ('pending' == 'succeeded'
+E         
+E         - succeeded
+E         + pending)
+
+dealroom_sign/tests/test_gate3.py:268: AssertionError
+_________________ test_minor1_cap_uses_actual_smtp_crlf_bytes __________________
+
+access = <SignerAccess: SignerAccess object (1cd5681a-0da3-49ac-a17f-afecfacad363)>
+settings = <pytest_django.fixtures.SettingsWrapper object at 0x79f90cf98230>
+
+    def test_minor1_cap_uses_actual_smtp_crlf_bytes(access, settings):
+        effect = completed(access)
+        files = [('signed.pdf', b'%PDF-'+b'x'*3000), ('cert.pdf', b'%PDF-b')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_gate3.py:274: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (078d6eb1-82bb-4fb9-88e3-7e6fa13c48a8)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+__ test_minor10_requester_gets_separate_copy_without_other_capability[False] ___
+
+access = <SignerAccess: SignerAccess object (60639e75-a645-4c7f-b97b-3a2d65b8aa60)>
+incoming = False
+
+    @pytest.mark.parametrize('incoming', [False, True])
+    def test_minor10_requester_gets_separate_copy_without_other_capability(access, incoming):
+        from dealroom_sign import counterparty_mail
+        work = access.workflow
+        if incoming:
+            SignatureRequest.objects.create(workflow=work, board_id='fixture', creator=work.owner, title=work.title,
+                kind='in', state='done', room=work.room, source_context={'requester': {'name': 'Requester', 'email': 'requester@harbor.test'}})
+        work.state = 'done'; work.completed_at = timezone.now(); work.save()
+        recipient_effect = completed(access)
+        effect = counterparty_mail.enqueue_requester(work, 'completion')
+        assert effect.pk != recipient_effect.pk
+        assert counterparty_mail.enqueue_requester(work, 'completion').pk == effect.pk
+        expected = 'requester@harbor.test' if incoming else work.owner.email
+        files = [('signed.pdf', b'%PDF-a'), ('certificate.pdf', b'%PDF-b')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_gate3.py:294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (97d442e0-c828-492f-93ad-fbc0d9d14fe1)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+___ test_minor10_requester_gets_separate_copy_without_other_capability[True] ___
+
+access = <SignerAccess: SignerAccess object (c6d3d58f-a834-4f25-a521-2f35b72195a9)>
+incoming = True
+
+    @pytest.mark.parametrize('incoming', [False, True])
+    def test_minor10_requester_gets_separate_copy_without_other_capability(access, incoming):
+        from dealroom_sign import counterparty_mail
+        work = access.workflow
+        if incoming:
+            SignatureRequest.objects.create(workflow=work, board_id='fixture', creator=work.owner, title=work.title,
+                kind='in', state='done', room=work.room, source_context={'requester': {'name': 'Requester', 'email': 'requester@harbor.test'}})
+        work.state = 'done'; work.completed_at = timezone.now(); work.save()
+        recipient_effect = completed(access)
+        effect = counterparty_mail.enqueue_requester(work, 'completion')
+        assert effect.pk != recipient_effect.pk
+        assert counterparty_mail.enqueue_requester(work, 'completion').pk == effect.pk
+        expected = 'requester@harbor.test' if incoming else work.owner.email
+        files = [('signed.pdf', b'%PDF-a'), ('certificate.pdf', b'%PDF-b')]
+>       message = compose(effect, files=files)
+
+dealroom_sign/tests/test_gate3.py:294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (f5b95035-100f-43b5-9cd2-b68155e8bb95)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+____________________ test_nit6_final_footer_refers_to_link _____________________
+
+access = <SignerAccess: SignerAccess object (d3e12f16-f037-4dae-91b3-1638501cb134)>
+
+    def test_nit6_final_footer_refers_to_link(access):
+>       message = compose(completed(access), files=[])
+
+dealroom_sign/tests/test_gate3_r4.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (063bdb7b-5860-4398-ab00-59d79413548c)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+_______ test_major3_multiple_signers_have_neutral_rows_and_no_addresses ________
+
+access = <SignerAccess: SignerAccess object (3ae5b970-772f-4408-8e2a-7e0640101146)>
+
+    def test_major3_multiple_signers_have_neutral_rows_and_no_addresses(access):
+        effect = completed(access)
+        access.workflow.recipients = [
+            {'email': access.email, 'name': 'First Signer', 'role': 'SIGNER'},
+            {'email': 'second@example.test', 'name': '', 'role': 'SIGNER'},
+            {'email': 'copy@example.test', 'name': 'Copy Person', 'role': 'CC'},
+        ]
+        access.workflow.signer_projection = [{'email': p['email'], 'signedAt': '2026-11-14T23:42:00Z'} for p in access.workflow.recipients]
+>       message = compose(effect, files=[])
+
+dealroom_sign/tests/test_gate3_r4.py:172: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (25297a1f-4a43-4748-bdba-f6f17403524d)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+____________ test_major3_address_valued_display_labels_stay_private ____________
+
+access = <SignerAccess: SignerAccess object (33282bf3-6e57-4313-a06b-4f705129d0f6)>
+
+    def test_major3_address_valued_display_labels_stay_private(access):
+        effect = completed(access)
+        access.sender['name'] = 'sender@example.test'
+        access.workflow.recipients = [
+            {'email': access.email, 'name': access.email, 'company': 'other@example.test', 'role': 'SIGNER'},
+            {'email': 'second@example.test', 'name': 'Second', 'role': 'SIGNER'},
+        ]
+>       message = compose(effect, files=[])
+
+dealroom_sign/tests/test_gate3_r4.py:219: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (cd630eef-cbaf-49b5-b6cc-88cdce00e174)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+______________________ test_email_cid_band_and_plain_text ______________________
+
+access = <SignerAccess: SignerAccess object (6b83086b-a04a-499a-909c-9f5ddc7f7ddb)>
+logo = PosixPath('/root/.hermes/cache/scratch/d1-tests-d6ni7lj1/pytest-of-root/pytest-0/test_email_cid_band_and_plain_0/logo.png')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79f90ca48ad0>
+settings = <pytest_django.fixtures.SettingsWrapper object at 0x79f90ca4a6f0>
+
+    @pytest.mark.django_db
+    def test_email_cid_band_and_plain_text(access, logo, monkeypatch, settings):
+        effect = enqueue(access, 'invitation', 'tenant')
+        original = compose(effect).body
+        monkeypatch.setenv('FLEET_TENANT_NAME', 'Acme Test Co')
+        settings.FLEET_TENANT_NAME = 'Acme Test Co'
+        monkeypatch.setenv('FLEET_TENANT_CHROME', '#123456')
+        monkeypatch.setenv('FLEET_TENANT_LOGO', str(logo))
+        monkeypatch.setenv('FLEET_TENANT_CHROME_RULE', '#abcdef')
+        monkeypatch.setenv('FLEET_TENANT_POWERED_BY', '1')
+        message = compose(effect)
+        assert parseaddr(message.from_email)[0] == access.sender['name'] + ' via Acme Test Co Sign'
+        assert message.body == original.replace('Fleet | Dealroom', 'Acme Test Co | Dealroom').replace(
+            'This is open-source software built on', 'This is open-source software run by Acme Test Co, built on')
+        html = message.alternatives[0][0]
+        assert 'background:#123456' in html and 'border-bottom:2px solid #abcdef' in html
+        assert 'src="cid:' in html and 'Open-source software run by Acme Test Co, built on the Fleet.' in html and 'Powered by Fleet' not in html and str(logo) not in html
+        mime = message.message()
+        related = next(p for p in mime.walk() if p.get_content_type() == 'multipart/related')
+        image = next(p for p in related.walk() if p.get_content_type() == 'image/png')
+        assert image.get_payload(decode=True) == PNG and image['Content-Disposition'].startswith('inline')
+        assert f'cid:{image["Content-ID"][1:-1]}' in html
+        assert [p.get_content_type() for p in related.get_payload()] == ['text/html', 'image/png']
+        assert mime.as_bytes() == message.message().as_bytes()
+>       final = compose(completed(access), files=[('signed.pdf', b'%PDF-final'), ('certificate.pdf', b'%PDF-cert')])
+
+dealroom_sign/tests/test_tenant_brand.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/counterparty_mail.py:197: in compose
+    data['evidence'] = evidence_lines(final_evidence(access.workflow))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (3fad3615-8543-413a-addb-858ae0ef14ef)>
+
+    def final_evidence(workflow):
+        """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+        rows = {a.kind: a for a in manifest(workflow)}
+        if 'sealed_pdf' not in rows:
+>           raise SignError('copy_not_ready')
+E           dealroom_sign.client.SignError: copy_not_ready
+
+dealroom_sign/counterparty_mail.py:101: SignError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_final_copy_size_threshold_and_real_filenames[9999999-True]
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_final_copy_size_threshold_and_real_filenames[10000000-True]
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_final_copy_size_threshold_and_real_filenames[10000001-False]
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_final_mime_cap_falls_back_as_a_pair_and_room_expiry_holds_mail
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_mime_hash_matches_the_message_actually_sent_and_size_rejection_uses_link
+FAILED dealroom_sign/tests/test_counterparty_mail.py::test_sender_name_follows_the_app_sign_for_invitations_dealroom_for_copies
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_delegate_invite_and_copy_mime_have_no_slot_url_or_code
+FAILED dealroom_sign/tests/test_gate3.py::test_m3_private_final_mail_and_nit5_distinct_copy
+FAILED dealroom_sign/tests/test_gate3.py::test_minor2_final_date_is_stable_completion_time
+FAILED dealroom_sign/tests/test_gate3.py::test_minor1_relay_size_rejection_recomposes_pair_once[response0]
+FAILED dealroom_sign/tests/test_gate3.py::test_minor1_relay_size_rejection_recomposes_pair_once[response1]
+FAILED dealroom_sign/tests/test_gate3.py::test_minor1_cap_uses_actual_smtp_crlf_bytes
+FAILED dealroom_sign/tests/test_gate3.py::test_minor10_requester_gets_separate_copy_without_other_capability[False]
+FAILED dealroom_sign/tests/test_gate3.py::test_minor10_requester_gets_separate_copy_without_other_capability[True]
+FAILED dealroom_sign/tests/test_gate3_r4.py::test_nit6_final_footer_refers_to_link
+FAILED dealroom_sign/tests/test_gate3_r4.py::test_major3_multiple_signers_have_neutral_rows_and_no_addresses
+FAILED dealroom_sign/tests/test_gate3_r4.py::test_major3_address_valued_display_labels_stay_private
+FAILED dealroom_sign/tests/test_tenant_brand.py::test_email_cid_band_and_plain_text
+done

@@ -2,7 +2,7 @@
 import hashlib
 import smtplib
 import uuid
-from datetime import timedelta
+from datetime import timedelta, timezone as tz
 from email.mime.image import MIMEImage
 from email.utils import formataddr, format_datetime
 from urllib.parse import urlsplit
@@ -90,6 +90,60 @@ def final_files(access):
     return files
 
 
+def _evidence_entry(artifact):
+    return {'sha256': artifact.sha256, 'size': artifact.size, 'tsa_time': artifact.tsa_time, 'tsa_serial': artifact.tsa_serial}
+
+
+def final_evidence(workflow):
+    """The final hash and timestamp evidence, read only from the committed manifest (EDD §8; amendment A3)."""
+    rows = {a.kind: a for a in manifest(workflow)}
+    if 'sealed_pdf' not in rows:
+        raise SignError('copy_not_ready')
+    sealed, certificate = _evidence_entry(rows['sealed_pdf']), _evidence_entry(rows['delegation_certificate']) if 'delegation_certificate' in rows else None
+    return {'sealed_pdf': sealed, 'delegation_certificate': certificate,
+            'timestamped': bool(sealed['tsa_time'] or (certificate and certificate['tsa_time']))}
+
+
+def evidence_lines(evidence):
+    """The same lines in every completion email, text and HTML: the final hash, its TSA time and serial."""
+    def stamp(entry):
+        return f"Independent timestamp (RFC 3161): {entry['tsa_time'].astimezone(tz.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}, serial {entry['tsa_serial']}"
+    lines = ['Final signed document SHA-256 ' + evidence['sealed_pdf']['sha256']]
+    if evidence['sealed_pdf']['tsa_time']:
+        lines.append(stamp(evidence['sealed_pdf']))
+    certificate = evidence['delegation_certificate']
+    if certificate:
+        lines.append('Delegation certificate SHA-256 ' + certificate['sha256'])
+        lines.append(stamp(certificate) if certificate['tsa_time'] else 'No independent timestamp (preview)')
+    return lines
+
+
+PARTY_STATES = {'attached': 'relay_accepted_attached', 'link_only': 'relay_accepted_link_only'}
+
+
+def _state(state, delivery):
+    if state == 'succeeded':
+        return PARTY_STATES.get(delivery, 'uncertain')       # accepted, but how it was composed was not recorded: say so
+    return {'delivery_uncertain': 'uncertain', 'failed': 'failed'}.get(state, 'pending')
+
+
+def copy_status(workflow):
+    """Per-party copy delivery (EDD §8.3): relay acceptance only, never "held outside Fleet" (a relay can still bounce)."""
+    from .models import DelegationEffect
+    latest = {}
+    for effect in CounterpartyEffect.objects.filter(access__workflow=workflow, kind='fully_signed').select_related('access').order_by('updated_at', 'pk'):
+        latest[effect.access_id] = effect
+    parties = [{'party': e.access.name or e.access.email, 'email': e.access.email, 'effect_id': str(e.pk),
+                'role': 'requester' if e.access.native_recipient_id == 'requester' else 'cc' if e.access.role == 'CC' else 'signer',
+                'state': _state(e.state, e.delivery)} for e in latest.values()]
+    for effect in DelegationEffect.objects.filter(kind='delegate_copy', payload__workflow=str(workflow.pk)).order_by('target_email', 'pk'):
+        parties.append({'party': effect.payload.get('delegate') or effect.target_email, 'email': effect.target_email, 'effect_id': str(effect.pk),
+                        'role': 'delegate', 'state': _state(effect.state, effect.payload.get('delivery', ''))})
+    accepted = sum(p['state'] == 'relay_accepted_attached' for p in parties)
+    return {'parties': parties, 'accepted_attached': accepted, 'total': len(parties),
+            'summary': f'Copy attached and accepted by the mail relay: {accepted} of {len(parties)} parties'}
+
+
 def audit_entry(access):
     """The audit log is in the manifest but never attached; a link-only message still lists its hash."""
     artifact = next((a for a in manifest(access.workflow) if a.kind == 'audit'), None)
@@ -134,12 +188,13 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
         'origin': public.scheme + '://' + public.netloc, 'report': report,
         'alternate': alternate_code(access), 'invitation': invitation,
         'estimated_minutes': max(1, (access.context.get('pages') or 1) // 3 + access.context.get('signatures', 1)),
-        'parties': parties, 'files': [], 'link_only': False}
+        'parties': parties, 'files': [], 'link_only': False, 'evidence': []}
     if not invitation:
         if access_state(access) != 'signed':
             raise SignError('copy_link_unavailable')
         files = files if files is not None else final_files(access)
         data['files'] = [{'name': name, 'size': len(content), 'sha256': hashlib.sha256(content).hexdigest()} for name, content in files]
+        data['evidence'] = evidence_lines(final_evidence(access.workflow))
     listed = list(data['files'])
     def build(attach):
         data['link_only'] = not invitation and not attach
@@ -155,6 +210,7 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
         if attach:
             for name, content in files:
                 message.attach(name, content, 'application/pdf')
+        message.delivery = 'attached' if attach else 'link_only'
         return message
     attach = not invitation and not force_link and sum(len(b) for _, b in files) <= 10_000_000
     message = build(attach)
@@ -287,7 +343,8 @@ def send_effect(effect_id):
         message = compose(effect, smtp_size=smtp_size)
         message.connection = connection
         effect.payload_hash = hashlib.sha256(message.message().as_bytes(linesep='\r\n')).hexdigest()
-        effect.save(update_fields=['payload_hash', 'updated_at'])
+        effect.delivery = getattr(message, 'delivery', '')
+        effect.save(update_fields=['payload_hash', 'delivery', 'updated_at'])
         access.refresh_from_db()
         if access_state(access) not in {'welcome', 'signed'}:
             raise SignError('recipient_unavailable')
@@ -306,7 +363,8 @@ def send_effect(effect_id):
                 message = compose(effect, force_link=True, smtp_size=smtp_size)
                 message.connection = connection
                 effect.payload_hash = hashlib.sha256(message.message().as_bytes(linesep='\r\n')).hexdigest()
-                effect.save(update_fields=['payload_hash', 'updated_at'])
+                effect.delivery = message.delivery
+                effect.save(update_fields=['payload_hash', 'delivery', 'updated_at'])
                 accepted = message.send(fail_silently=False)
             if accepted != 1:
                 raise smtplib.SMTPRecipientsRefused({access.email: (550, b'rejected')})

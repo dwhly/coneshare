@@ -90,7 +90,7 @@ def enqueue_copies(workflow, completion_id):
                 f'{row.pk if row else workflow.pk}:{completion_id}:copy',
                 {'principal': op.plan.get('principal'), 'title': row.title if row else workflow.title,
                  'board': row.board_id if row else '', 'request': str(row.pk) if row else '',
-                 'workflow': str(workflow.pk), 'access': str(op.access_id)})
+                 'delegate': op.plan.get('delegate'), 'workflow': str(workflow.pk), 'access': str(op.access_id)})
 
 
 SUBJECTS = {
@@ -119,18 +119,21 @@ def compose(effect, *, force_link=False, smtp_size=0):
     message = EmailMessage(subject[:200], '\n'.join(lines), settings.SIGN_FROM_EMAIL, [effect.target_email],
                            cc=[data['cc']] if data.get('cc') and data['cc'] != effect.target_email else None)
     if effect.kind == 'delegate_copy':
-        from .counterparty_mail import audit_entry, final_files, mail_cap
+        from .counterparty_mail import audit_entry, evidence_lines, final_evidence, final_files, mail_cap
         from .models import SignerAccess
-        files = final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
-        audit = audit_entry(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
-        message.body += '\n\n' + '\n'.join([f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files]
+        access = SignerAccess.objects.select_related('workflow').get(pk=data['access'])
+        files, audit = final_files(access), audit_entry(access)
+        message.body += '\n\n' + '\n'.join(evidence_lines(final_evidence(access.workflow)) + [''] + [f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files]
                                            + ([f"{audit['name']} (never attached): SHA-256 {audit['sha256']}"] if audit else []))
+        message.delivery = 'link_only'
         if force_link or sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
             return message
         for name, content in files:
             message.attach(name, content, 'application/pdf')
         if len(message.message().as_bytes(linesep='\r\n')) > mail_cap(smtp_size):
             message.attachments = []
+        else:
+            message.delivery = 'attached'
     return message
 
 
@@ -169,12 +172,13 @@ def send(effect_id):
         if accepted != 1:
             raise smtplib.SMTPRecipientsRefused({effect.target_email: (550, b'rejected')})
         effect.state, effect.last_error = 'succeeded', ''
+        effect.payload = {**effect.payload, 'delivery': getattr(message, 'delivery', '')}
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError, ConnectionRefusedError):
         effect.state, effect.last_error = 'failed', 'mail_rejected'
     except Exception:
         # Acceptance is unknown: never send again blindly.
         effect.state, effect.last_error = 'delivery_uncertain', 'mail_acceptance_unknown'
-    effect.save(update_fields=['state', 'last_error', 'updated_at'])
+    effect.save(update_fields=['state', 'last_error', 'payload', 'updated_at'])
     try:
         connection.close()
     except Exception:
