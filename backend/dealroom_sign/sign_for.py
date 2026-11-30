@@ -790,9 +790,8 @@ def _lock_all(access_id, principal_id, delegate_id):
 
 @contextmanager
 def _decision_tx(access):
-    """The decision's transaction. `Workflow` is the FIRST lock (as for Void, `_authorize` and reconciliation), so the
-    request cannot be voided between the admission checks and the insert; a lock not had within LOCK_TIMEOUT is a
-    retryable 409 with nothing written."""
+    """The decision's transaction: `Workflow` is the FIRST lock (as for Void, `_authorize` and reconciliation); a lock not
+    had within LOCK_TIMEOUT is a retryable 409 with nothing written."""
     try:
         with transaction.atomic(), locks_held():
             if connection.vendor == 'postgresql':
@@ -1037,11 +1036,6 @@ def _dispatch_pending(op):
     """The journal shows a native write dispatched whose outcome was never resolved (in any active state: a fenced
     or paused op's unconfirmed write may still land)."""
     return op.step.endswith(':dispatched') or bool((op.plan or {}).get('comp_dispatched'))
-
-
-def _in_flight(op):
-    """A native write is journaled as dispatched and the dispatcher has not resolved it yet: it may be on the wire."""
-    return op.state in ('staging', 'completing') and _dispatch_pending(op)
 
 
 def _authorize(op, **journal):
@@ -1388,8 +1382,7 @@ def _append_after_resolution(op, row):
 
 
 def record_closure(op, envelope, at):
-    """`resolution.closed` from a native read whose externalId matches the workflow and whose status is a closed one.
-    A 404, an error or a mismatch writes nothing. Called under the op row lock; never touches a human resolution."""
+    """`resolution.closed` from a correlated native read with a closed status (under the op lock; never after a resolution)."""
     work = op.access.workflow
     res = dict(op.resolution or {})
     if (envelope and envelope.get('id') == work.envelope_id and envelope.get('externalId') == work.external_id
@@ -1409,7 +1402,7 @@ def _note_read(op, envelope, at, row=None):
 
 
 def _open_review(op, cause, envelope=None, at=None):
-    """Move an op with a Finish in flight to needs_review (caller holds the Workflow and op locks)."""
+    """Op with a Finish in flight -> needs_review (caller holds the Workflow and op locks)."""
     at = at or timezone.now()
     op.resolution = {**(op.resolution or {}), 'cause': cause, 'call': (op.resolution or {}).get('call', _call_of(op)),
                      'opened_at': (op.resolution or {}).get('opened_at', at.isoformat())}
@@ -1561,8 +1554,7 @@ def void_workflow(workflow):
 
 
 def void_body(request, row, binding):
-    """The same body for every human who may see the request: a read of durable rows, no write, no authority recomputed.
-    Membership is fixed by `resolution.call`; `state` and `can_resolve` are live."""
+    """Write-free, the same for every human who sees the request: membership fixed by `resolution.call`, state live."""
     voided_at = Workflow.objects.filter(pk=row.workflow_id).values_list('voided_at', flat=True).first()
     return {'voided': True, 'voided_at': voided_at, 'review': review_items(request, row, binding)}
 
@@ -1613,8 +1605,8 @@ def cancel_voided(cancel=None):
 
 
 def delegation_evidence(workflow):
-    """Called from the webhook task, outside `workflows.process` (whose claim excludes cancelled workflows): a bound
-    completion row for an op a human resolved is appended as evidence. Best effort; the resolution is never rewritten."""
+    """Webhook-task read, outside `workflows.process` (it skips cancelled workflows): a bound completion row for a
+    resolved op is appended as evidence. Best effort; the resolution is never rewritten."""
     for op in DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').filter(
             access__workflow=workflow, state='terminal', error='resolved'):
         try:
@@ -1638,8 +1630,7 @@ def clean_reason(text):
 
 
 def resolve(request, row, binding, op_id, reason, reviewed_read_id, via):
-    """A human closes a review item with a recorded reason. Under the Workflow then op lock; no native call inside.
-    -> (op, written)."""
+    """A human closes a review item with a recorded reason (Workflow, then op lock; no native call). -> (op, written)."""
     op = DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
         pk=op_id, access__workflow_id=row.workflow_id).first()
     if op is None:

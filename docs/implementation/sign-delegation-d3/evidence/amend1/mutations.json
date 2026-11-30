@@ -1,0 +1,139 @@
+[
+ {
+  "mutation": "M1 preflight index-predicate compare reduced to \"contains needs_review\"",
+  "test": "narrowed_active_index_predicate",
+  "failed": [
+   "test_preflight_rejects_narrowed_active_index_predicate"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M2 remnant check allows empty/any D3 tables",
+  "test": "rejects_empty_or_nonempty_remnants_without_record",
+  "failed": [
+   "test_preflight_rejects_empty_or_nonempty_remnants_without_record[empty_table]",
+   "test_preflight_rejects_empty_or_nonempty_remnants_without_record[nonempty_table]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M3 marker check removed",
+  "test": "rejects_old_0005_record_even_with_empty_tables",
+  "failed": [
+   "test_preflight_rejects_old_0005_record_even_with_empty_tables"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M4 client_ua length 512 -> 300 in 0005 (snapshot compare)",
+  "test": "snapshot_regenerated_from_0005_equals_committed",
+  "failed": [
+   "test_snapshot_regenerated_from_0005_equals_committed"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M5 delegate veto moved after the manager check",
+  "test": "resolve_delegate_veto_first",
+  "failed": [
+   "test_resolve_delegate_veto_first_then_principal_creator_manager_only"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M6 closure precondition accepts a local cancelled state",
+  "test": "resolve_needs_correlated_closure_evidence_not_local_cancelled",
+  "failed": [
+   "test_resolve_needs_correlated_closure_evidence_not_local_cancelled"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M7 stale_review check removed",
+  "test": "stale_review_refused",
+  "failed": [
+   "test_stale_review_refused_when_poll_lands_between_display_and_resolve"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M8 require_human_board removed from Resolve",
+  "test": "agent_and_service_cannot_resolve",
+  "failed": [
+   "test_agent_and_service_cannot_resolve"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M9a a 404 read settles a needs_review op",
+  "test": "survives_404_cancelled_completed_unsigned_missing_recipient",
+  "failed": [
+   "test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[404]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M9b a clock (15 minutes after opening) settles a needs_review op",
+  "test": "needs_review_survives_any_clock",
+  "failed": [
+   "test_needs_review_survives_any_clock"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M10 decide without the Workflow lock first",
+  "test": "decision_and_void_serialize_on_workflow_lock",
+  "failed": [
+   "test_decision_and_void_serialize_on_workflow_lock[decision]",
+   "test_decision_and_void_serialize_on_workflow_lock[void]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M11 voided_at recheck removed from the publication transaction",
+  "test": "certificate_filed_in_publication_transaction_and_vetoed_by_void",
+  "failed": [
+   "test_certificate_filed_in_publication_transaction_and_vetoed_by_void"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M12 a pypdf text read reintroduced in _reconcile_locked",
+  "test": "publication_never_reads_sign_certificate_text",
+  "failed": [
+   "test_publication_never_reads_sign_certificate_text"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M13 manifest bypassed in the delegate composer",
+  "test": "manifest_drives_board_room_and_every_composer",
+  "failed": [
+   "test_manifest_drives_board_room_and_every_composer"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M14 (board) is_sign_write without the resolve path",
+  "test": "resolve_route_refuses_service_and_needs_csrf_and_preview_policy",
+  "failed": [
+   "test_resolve_route_refuses_service_and_needs_csrf_and_preview_policy"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ }
+]
