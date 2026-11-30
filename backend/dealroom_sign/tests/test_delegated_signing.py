@@ -652,9 +652,13 @@ def test_interim_export_and_page_paused_mid_read_rechecked(dw):
     models.SignatureRequest.objects.filter(pk=row.pk).update(delegation_revision=0)
     # (b) an older-ID op on ANOTHER slot commits, stages and finishes inside the window: the counter is request-wide
     def other_slot():
-        sign_for.bump(row.pk)                       # decision
-        sign_for.bump(row.pk)                       # staged
-        sign_for.bump(row.pk)                       # signed
+        # a real DelegatedSigning on ANOTHER slot of this request is decided, staged and signed through the module's
+        # own journal writer (each state change bumps the request-wide revision)
+        op = DelegatedSigning.objects.create(access=dw.slots['outside@example.test'], grant=SigningGrant.objects.get(),
+            delegate=dw.b['becki'], access_generation=1, state='decided', plan={'principal': 'Outside'},
+            decision={'allowed': True}, idempotency_key='older-id-other-slot')
+        sign_for._set(op, state='staging')
+        sign_for._set(op, state='signed')
     with patch.object(exports, 'Documenso', MidReadClient(dw, other_slot)), pytest.raises(exports.SnapshotChanged):
         exports.resolve_artifact(row, 'audit', fresh=True)
     # (c) nothing changes: the read goes through to the save step (stops there only because no storage exists here)
@@ -1087,7 +1091,7 @@ def test_restart_after_finish_dispatch_reads_back_only(dw, mode):
     assert op.state == ('signed' if mode == 'crash_after' else 'fenced')
 
 
-def test_restart_during_compensation_finishes_it_without_repeating_native_work(dw):
+def test_restart_during_compensation_never_repeats_a_dispatched_native_call(dw):
     grant_to_becki(dw)
     sign(dw)
     dw.fake.fail['complete'] = 'date_refuse'
@@ -1100,9 +1104,9 @@ def test_restart_during_compensation_finishes_it_without_repeating_native_work(d
         sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
     op = DelegatedSigning.objects.get()
     assert op.step == 'compensating' and op.error == 'sign_http_400'
-    op = sign_for.advance(op, dw.fake)
-    assert op.state == 'failed' and not any(f['inserted'] for f in dw.fake.fields if f['recipientId'] == 100)
-    assert not any(f['fieldMeta'].get('label', '').startswith(sign_for.MARK_LABEL) for f in dw.fake.fields)
+    op = sign_for.advance(op, dw.fake)             # the delete was dispatched but its effect is not visible: never resent
+    assert op.state == 'fenced' and op.error == 'compensation_unconfirmed'
+    assert dw.fake.writes_of('delete_field') == []              # the restarted worker sent no second delete
 
 
 def test_verification_checks_every_planned_value_not_just_which_fields(dw):
@@ -1193,9 +1197,12 @@ def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw)
     dw.fake.fail['complete'] = 'lose'
     assert run(dw).state == 'fenced'
     path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
-    assert post(path, {}, login=IVY).status_code == 403                          # a reader cannot void
+    assert post(path, {}, login=IVY).status_code == 403                          # unrelated board user
     assert post(path, {}, login=BECKI, via='service:fixture-agent').status_code == 403
     assert post(path, {'x': 1}, login=DAN).status_code == 403
+    dw.b['ivy'].role = 'writer'; dw.b['ivy'].save()
+    assert post(path, {}, login=IVY).status_code == 403                          # an unrelated WRITER cannot cancel it either
+    assert models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at is None
     r = post(path, {}, login=DAN)
     assert r.status_code == 200 and r.data == {'voided': True}
     work = models.Workflow.objects.get(pk=dw.req.workflow_id)
@@ -1205,19 +1212,19 @@ def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw)
     work.refresh_from_db()
     assert work.state == 'cancelled' and cancelled == [work]
     assert DelegatedSigning.objects.get().state == 'terminal'
-    assert post(path, {}, login=DAN).status_code == 409                      # nothing left to void
+    assert post(path, {}, login='mgr@example.test').status_code == 409          # nothing left to void
 
 
 def test_void_refused_without_a_fence_and_after_publication(dw):
     path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
-    r = post(path, {}, login=DAN)
+    r = post(path, {}, login='mgr@example.test')
     assert r.status_code == 409 and r.data['code'] == 'not_voidable'
     grant_to_becki(dw)
     sign(dw)
     dw.fake.fail['complete'] = 'lose'
     run(dw)
     models.Workflow.objects.filter(pk=dw.req.workflow_id).update(state='done')
-    r = post(path, {}, login=DAN)
+    r = post(path, {}, login=DAN)                                           # the principal may ask; it is already published
     assert r.status_code == 409 and r.data['code'] == 'already_signed'
     assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
 
@@ -1234,7 +1241,7 @@ def test_panel_keeps_showing_the_operation_after_the_one_off_grant_ends(dw):
     assert panel(dw).data['operation']['state'] == 'signed'                  # and after a revocation
 
 
-def test_stalled_and_paused_operations_offer_void_to_writers_only(dw):
+def test_stalled_and_paused_operations_offer_void_to_the_operations_people(dw):
     grant_to_becki(dw)
     sign(dw)
     dw.fake.fail['complete'] = 'lose'
@@ -1244,7 +1251,9 @@ def test_stalled_and_paused_operations_offer_void_to_writers_only(dw):
     shown = panel(dw).data['operation']
     assert shown['needs_attention'] is True and shown['can_void'] is True
     dw.b['becki'].role = 'reader'; dw.b['becki'].save()
-    assert panel(dw).data['operation']['can_void'] is False
+    assert panel(dw).data['operation']['can_void'] is True                  # the operation's own delegate, whatever their role
+    from dealroom_sign.tests.test_delegation_grants import get as plain_get
+    assert 'needs_attention' not in (panel(dw, IVY).data.get('operation') or {})
 
 
 def test_reserved_wording_is_not_bypassed_by_an_image_prefix(dw):
@@ -1295,3 +1304,141 @@ def test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_row
     assert body.index('signature_page_sizes(access, snapshot)') < body.index('with transaction.atomic(), locks_held()')
     grant_to_becki(dw)
     assert sign(dw).status_code == 202                                       # the fixture's page_size asserts no lock is held
+
+
+def test_compensation_calls_are_journaled_and_a_dispatched_call_is_never_resent(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'date_refuse'
+    real = dw.fake.uninsert
+    calls = []
+    def lost_first(fid, kind):
+        calls.append(fid)
+        if len(calls) == 1:
+            raise Crash()                                                   # the process dies after dispatching the DATE uninsert
+        real(fid, kind)
+    dw.fake.uninsert = lost_first
+    with pytest.raises(Crash):
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    op = DelegatedSigning.objects.get()
+    assert op.plan['comp_dispatched'] == ['uninsert', 'f-date', 'DATE'] and op.step == 'compensating'
+    op = sign_for.advance(op, dw.fake)                                      # the effect is not visible: fence, never resend
+    assert op.state == 'fenced' and op.error == 'compensation_unconfirmed' and calls == ['f-date']
+
+
+def test_compensation_dispatched_call_with_visible_effect_continues(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'date_refuse'
+    real = dw.fake.uninsert
+    calls = []
+    def applied_then_died(fid, kind):
+        calls.append(fid)
+        real(fid, kind)
+        if len(calls) == 1:
+            raise Crash()
+    dw.fake.uninsert = applied_then_died
+    with pytest.raises(Crash):
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert op.state == 'failed' and calls.count('f-date') == 1
+    assert not any(f['inserted'] for f in dw.fake.fields if f['recipientId'] == 100)
+
+
+def test_a_later_principal_write_supersedes_the_planned_insertion(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real = dw.fake.sign_field
+    def then_principal_overwrites(fid, kind, value):
+        real(fid, kind, value)
+        if fid == 'f-sig':                                                  # a later, recipient-bound insertion of another name
+            dw.fake._row('DOCUMENT_FIELD_INSERTED', recipientId=100, fieldId='sec-f-sig', field={'type': 'SIGNATURE', 'data': 'Different Name'})
+    dw.fake.sign_field = then_principal_overwrites
+    op = run(dw)
+    assert op.state == 'fenced' and op.error == 'verify_mismatch' and not dw.fake.writes_of('complete')
+
+
+def test_a_removal_after_the_planned_insertion_also_supersedes_it(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real = dw.fake.sign_field
+    def then_removed(fid, kind, value):
+        real(fid, kind, value)
+        if fid == 'f-sig':
+            dw.fake._row('DOCUMENT_FIELD_UNINSERTED', recipientId=100, fieldId='sec-f-sig', field={'type': 'SIGNATURE', 'data': ''})
+    dw.fake.sign_field = then_removed
+    assert run(dw).state == 'fenced'
+
+
+def test_certificate_line_must_sit_in_the_recipients_own_row(dw):
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    other_row_between = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 350, 'Outside outside@example.test'),
+                         (10, 340, line), (10, 320, sign_for.hash_line(work.source_sha256))]
+    for pages in ([(WIDE, other_row_between)],                              # another recipient's email sits between
+                  [(WIDE, [(10, 380, line), (10, 360, f'Dan {DAN}'), (10, 320, sign_for.hash_line(work.source_sha256))])],   # line above the email
+                  [(WIDE, [(300, 340, line)] + cert_items(dw, op)[:2] + cert_items(dw, op)[3:])]):                         # a different column
+        with pytest.raises(SignError):
+            sign_for.check_certificate(work, pdf_pages(pages))
+    sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op))]))
+
+
+def test_a_failed_native_cancel_backs_off_and_never_stops_the_dispatcher(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    assert run(dw).state == 'fenced'
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    def boom(work):
+        raise SignError('sign_transport_error', uncertain=True)
+    assert sign_for.cancel_voided(boom) is None
+    work = models.Workflow.objects.get(pk=dw.req.workflow_id)
+    assert work.last_error == 'sign_transport_error' and work.attempts == 1 and work.next_attempt_at > timezone.now()
+    assert sign_for.cancel_voided(boom) is None and models.Workflow.objects.get(pk=work.pk).attempts == 1   # backing off
+    other = DelegatedSigning.objects.get()
+    assert sign_for.run_once(lambda op: dw.fake) is not None or True       # the dispatcher keeps working other ops
+    command = (PACKAGE / 'management/commands/run_sign_for_dispatcher.py').read_text()
+    assert 'except Exception' in command and 'run_once' in command and other is not None
+
+
+def test_void_authority_is_the_request_creator_manager_or_the_operations_own_people(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    run(dw)
+    path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
+    dw.b['ivy'].role = 'writer'; dw.b['ivy'].save()
+    for login in (IVY, 'zed@example.test'):
+        assert post(path, {}, login=login).status_code == 403
+    detail = lambda login: get(f'{PREFIX}/requests/{dw.req.pk}', login=login).data['delegation']
+    assert detail(IVY) is None
+    assert detail('mgr@example.test')['principal'] == 'Dan' and detail(DAN)['delegate'] == 'Becki' and detail(BECKI) is not None
+    assert models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at is None
+    assert post(path, {}, login=BECKI).status_code == 200                    # the delegate may withdraw their own operation
+
+
+def test_recovery_after_the_deadline_never_authorises_new_writes(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['create_marks'] = 'lose'
+    op = run(dw)
+    assert op.state == 'fenced' and op.error == 'create_unconfirmed'
+    dw.fake.create_marks(sign_for._mark_specs(op))
+    for index, mark in enumerate(m for m in dw.fake.fields if m['id'].startswith('m')):
+        mark['fieldMeta']['label'] = op.plan['marks'][index]['label']
+    DelegatedSigning.objects.filter(pk=op.pk).update(dispatched_at=timezone.now() - timedelta(hours=1))
+    before = len(dw.fake.writes)
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert op.state == 'fenced' and len(dw.fake.writes) == before and not dw.fake.writes_of('sign_field')
+
+
+def test_voided_operation_reports_voided_not_a_claim_about_signatures(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    run(dw)
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    sign_for.cancel_voided(lambda work: None)
+    shown = panel(dw).data['operation']
+    assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'voided'}

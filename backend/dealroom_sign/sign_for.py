@@ -445,6 +445,31 @@ class DelegationBusy(SignError):
 
 # ------------------------------------------------------------------ panel (GET) and decision (POST)
 
+def may_void(user, binding, row, ops):
+    """Who may Void a request that holds a fenced or paused delegated signature: a board manager, the request's
+    creator or a collaborator on it, or the principal or delegate of that very operation. Never an unrelated
+    writer (the same ownership idea as revoking a signer's room access)."""
+    if binding is None:
+        return False
+    if binding.role == 'manager' or row.creator_id == user.pk or str(user.pk) in {str(i) for i in (row.collaborator_ids or [])}:
+        return True
+    return any(op.delegate_id == binding.pk or op.grant.principal_id == binding.pk for op in ops)
+
+
+def recovery(request, row, human):
+    """Request-level state for people who may Void, independent of any signing grant: a stalled or paused
+    delegated signature on this request. None when there is nothing to recover."""
+    binding = getattr(request, 'board_binding', None)
+    if not human or binding is None:
+        return None
+    ops = list(DelegatedSigning.objects.select_related('grant', 'delegate__send_user').filter(
+        access__workflow=row.workflow, state__in=('fenced', 'paused')).order_by('-created_at'))
+    if not ops or not may_void(request.user, binding, row, ops):
+        return None
+    view = op_view(ops[0], True)
+    return {**view, 'principal': ops[0].plan.get('principal'), 'delegate': ops[0].plan.get('delegate')}
+
+
 def op_view(op, can_void=False):
     if op is None:
         return None
@@ -477,7 +502,7 @@ def panel(request, row, access, delegate):
     now = timezone.now()
     latest = DelegatedSigning.objects.filter(access=access, delegate=delegate).order_by('-created_at').first()
     stub = {'name': latest.plan.get('principal'), 'login': None} if latest else None
-    can_void = delegate.role in {'writer', 'manager'}
+    can_void = may_void(request.user, delegate, row, [latest] if latest else [])
     envelope = fetch_snapshot(access)
     principal, code, reason = delegable(access, row, envelope)
     grant = matching_grant(principal, delegate, access, now) if principal else None
@@ -668,22 +693,28 @@ def _inserted(envelope, field_id):
 
 
 def _insert_audit(audit, field, value, since, recipient_id):
-    """Positive evidence that exactly the planned value went into this field after the dispatch, bound to the
-    recipient: a native `DOCUMENT_FIELD_INSERTED` row has `data.fieldId` = the field's secondaryId and
-    `data.field.data` = the inserted value (the typed signature included; the envelope read omits it)."""
+    """Positive evidence that the field's LATEST effective mutation after the dispatch is exactly the planned
+    insertion, bound to the recipient. A native `DOCUMENT_FIELD_INSERTED` row has `data.fieldId` = the field's
+    secondaryId and `data.field.data` = the inserted value (the typed signature included; the envelope read omits
+    it). A later insertion or removal by anyone else supersedes it."""
     from .evidence import instant
     secondary = (field or {}).get('secondaryId')
     if not secondary:
         return False
-    for row in audit:
-        if row.get('type') != 'DOCUMENT_FIELD_INSERTED':
+    latest = None
+    for index, row in enumerate(audit):
+        if row.get('type') not in ('DOCUMENT_FIELD_INSERTED', 'DOCUMENT_FIELD_UNINSERTED'):
             continue
         data = row.get('data') or {}
         at = instant(row.get('createdAt'))
-        if (str(data.get('fieldId')) == str(secondary) and (data.get('field') or {}).get('data') == value
-                and str(data.get('recipientId')) == str(recipient_id) and (since is None or (at is not None and at >= since))):
-            return True
-    return False
+        if str(data.get('fieldId')) != str(secondary) or (since is not None and (at is None or at < since)):
+            continue
+        if latest is None or (at, index) >= (latest[0], latest[1]):
+            latest = (at, index, row)
+    if latest is None or latest[2].get('type') != 'DOCUMENT_FIELD_INSERTED':
+        return False
+    data = latest[2].get('data') or {}
+    return (data.get('field') or {}).get('data') == value and str(data.get('recipientId')) == str(recipient_id)
 
 
 def _completed_audit(audit, recipient_id, since):
@@ -705,6 +736,10 @@ def _mark_specs(op):
                       'width': w, 'height': h,
                       'fieldMeta': {'type': 'text', 'label': m['label'], 'fontSize': 8, 'textAlign': 'left', 'required': True}})
     return specs
+
+
+def _expired(op):
+    return bool(op.dispatched_at and timezone.now() - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS))
 
 
 def _touch(op):
@@ -746,7 +781,7 @@ def advance(op, gateway=None):
         return op
     if op.state == 'fenced':
         return _recover_fenced(op, gateway, envelope)
-    if op.dispatched_at and now - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS) and op.state in ('staging', 'completing'):
+    if _expired(op) and op.state in ('staging', 'completing'):
         return _fence(op, 'deadline_exceeded')       # the op's total budget is spent: positive evidence or Void only
     if op.state == 'decided':
         _set(op, state='staging', step='marks', dispatched_at=now)
@@ -757,6 +792,8 @@ def _recover_fenced(op, gateway, envelope):
     """A fenced op moves only on positive evidence. Completion is handled in `advance` (a completed recipient with
     its audit row). A creation or an insertion that turns out to have committed after all resumes from there;
     nothing is ever re-sent. The human exit is Void."""
+    if _expired(op):
+        return op                                   # read-back may resolve earlier writes, never authorise new ones
     if op.error == 'create_unconfirmed' and len(_marks_in(envelope, op)) == len(op.plan['marks']):
         _set(op, state='staging', error='', step='marks:dispatched')
         return _readback_marks(op, gateway)
@@ -789,6 +826,8 @@ def _stage(op, gateway, envelope):
         return _compensate(op, gateway, op.error or 'compensation')
     # --- step 1: create marks (never re-sent after an ambiguous dispatch) ---
     if op.step == 'marks':
+        if _expired(op):
+            return _fence(op, 'deadline_exceeded')
         _set(op, step='marks:dispatched')
         try:
             ids = gateway.create_marks(_mark_specs(op))
@@ -809,6 +848,8 @@ def _stage(op, gateway, envelope):
     for fid, planned in _planned_values(op, marks):
         if fid in op.plan['done']:
             continue
+        if _expired(op):
+            return _fence(op, 'deadline_exceeded')
         _set(op, step=f'field:{fid}:dispatched')
         try:
             gateway.sign_field(fid, planned['type'], planned['value'])
@@ -882,6 +923,8 @@ def _verified(op, envelope, gateway):
 
 
 def _complete(op, gateway):
+    if _expired(op):
+        return _fence(op, 'deadline_exceeded')
     _set(op, state='completing', step='complete')
     secondary = (gateway.read().get('secondaryId') or '')
     document_id = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
@@ -915,21 +958,58 @@ def _signed(op, audit_id):
     return op
 
 
+def _compensation_calls(op, envelope):
+    calls = []
+    for f in principal_fields(envelope, op.access):
+        if f['type'] == 'DATE' and f.get('inserted'):
+            calls.append(('uninsert', str(f['id']), 'DATE'))
+    for fid, planned in _planned_values(op, _marks_in(envelope, op)):
+        if _inserted(envelope, fid):
+            calls.append(('uninsert', fid, planned['type']))
+    calls.extend(('delete', str(f['id']), 'TEXT') for f in _marks_in(envelope, op))
+    return calls
+
+
+def _compensation_done(call, envelope, op):
+    kind, fid, _ = call
+    field = next((f for f in envelope.get('fields', []) if str(f['id']) == fid), None)
+    return field is None if kind == 'delete' else (field is None or not field.get('inserted'))
+
+
 def _compensate(op, gateway, reason):
     """Definite refusal: clear Finish-inserted DATE fields, uninsert planned fields, delete marks, re-read.
-    Journaled as step `compensating` (the reason is kept in `error`); a restart re-reads first and only undoes
-    what is still there, so it is safe to run again."""
+    Every native call is journaled (`plan.comp_dispatched`) before it is sent and confirmed (`plan.comp_done`)
+    after. A restart re-reads first: a dispatched call whose effect is visible counts as done, one whose effect
+    is not visible is NOT re-sent: the op is fenced (Void is the exit)."""
     _set(op, step='compensating', error=reason[:200])
     try:
-        envelope = gateway.read()
-        for f in principal_fields(envelope, op.access):
-            if f['type'] == 'DATE' and f.get('inserted'):
-                gateway.uninsert(str(f['id']), 'DATE')
-        for fid, planned in _planned_values(op, _marks_in(envelope, op)):
-            if _inserted(envelope, fid):
-                gateway.uninsert(fid, planned['type'])
-        for f in _marks_in(envelope, op):
-            gateway.delete_field(str(f['id']))
+        for _ in range(64):
+            envelope = gateway.read()
+            plan = dict(op.plan)
+            pending = plan.get('comp_dispatched')
+            if pending:
+                call = tuple(pending)
+                if _compensation_done(call, envelope, op):
+                    plan['comp_done'] = list(plan.get('comp_done', [])) + [list(call)]
+                    plan['comp_dispatched'] = None
+                    _set(op, plan=plan)
+                    continue
+                return _fence(op, 'compensation_unconfirmed')
+            calls = [c for c in _compensation_calls(op, envelope) if list(c) not in plan.get('comp_done', [])]
+            if not calls:
+                break
+            call = calls[0]
+            plan['comp_dispatched'] = list(call)
+            _set(op, plan=plan)                                  # journaled before the native call
+            kind, fid, field_type = call
+            if kind == 'uninsert':
+                gateway.uninsert(fid, field_type)
+            else:
+                gateway.delete_field(fid)
+            plan = dict(op.plan)
+            plan['comp_done'] = list(plan.get('comp_done', [])) + [list(call)]
+            plan['comp_dispatched'] = None
+            _set(op, plan=plan)
         after = gateway.read()
         clean = not _marks_in(after, op) and not any(f.get('inserted') for f in principal_fields(after, op.access))
     except SignError:
@@ -947,8 +1027,7 @@ def next_op():
 
 def run_once(gateway_factory=None):
     """The dispatcher body: one op, one cycle. The command loops over this."""
-    if cancel_voided() is not None:
-        return None
+    cancel_voided()
     op = next_op()
     if op is None:
         return None
@@ -974,17 +1053,26 @@ def void_workflow(workflow):
 
 
 def cancel_voided(cancel=None):
-    """Dispatcher step: natively cancel one voided workflow and end its delegation ops. Idempotent."""
-    work = Workflow.objects.select_related('owner').filter(voided_at__isnull=False).exclude(state__in=('cancelled', 'done')).first()
+    """Dispatcher step: natively cancel one voided workflow and end its delegation ops. Idempotent. A failed
+    cancel is contained: it backs off (`next_attempt_at`) and never blocks other operations."""
+    work = Workflow.objects.select_related('owner').filter(voided_at__isnull=False, next_attempt_at__lte=timezone.now()) \
+        .exclude(state__in=('cancelled', 'done')).order_by('next_attempt_at', 'pk').first()
     if work is None:
         return None
-    if cancel is None:
-        with Documenso(SignCredential.objects.get(owner=work.owner, enabled=True)) as client:
-            client.cancel(work.envelope_id, work.external_id)
-    else:
-        cancel(work)
+    try:
+        if cancel is None:
+            with Documenso(SignCredential.objects.get(owner=work.owner, enabled=True)) as client:
+                client.cancel(work.envelope_id, work.external_id)
+        else:
+            cancel(work)
+    except Exception as exc:
+        code = exc.code if isinstance(exc, SignError) else 'cancel_' + type(exc).__name__[:60]
+        attempts = work.attempts + 1
+        Workflow.objects.filter(pk=work.pk).update(last_error=code[:100], attempts=attempts,
+            next_attempt_at=timezone.now() + timedelta(seconds=min(900, 15 * 2 ** min(attempts, 6))))
+        return None
     with transaction.atomic():
-        Workflow.objects.filter(pk=work.pk).update(state='cancelled')
+        Workflow.objects.filter(pk=work.pk).update(state='cancelled', last_error='')
         row = SignatureRequest.objects.filter(workflow=work).first()
         if row:
             SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
@@ -1064,13 +1152,31 @@ def _mark_at(page, mark):
     return any(wanted in _flat(text) and x0 <= px <= x1 and y_low <= py <= y_high for text, px, py in _text_items(page))
 
 
-def _certificate_pages_ok(texts, ops, source_sha256):
-    """Each signed op's exact line sits on a certificate page that also carries that recipient's own row (their
-    email), and the as-sent hash line is on a certificate page."""
+def _line_in_row(page, op):
+    """The delegate line sits in the recipient's own row: same column as their email, directly below it, with no
+    other email between them (rows are stacked, one recipient per row)."""
+    items = _text_items(page)
+    email = (op.access.email or '').lower()
+    own = [(x, y) for text, x, y in items if email and email in text.lower()]
+    prefix = _flat(certificate_line(op))[:24]
+    lines = [(x, y) for text, x, y in items if _flat(text).startswith(prefix)]
+    for ex, ey in own:
+        for lx, ly in lines:
+            if abs(lx - ex) > 6 or ly > ey:
+                continue
+            others = [1 for text, x, y in items if '@' in text and email not in text.lower() and abs(x - ex) <= 6 and ly < y < ey]
+            if not others:
+                return True
+    return False
+
+
+def _certificate_pages_ok(pages, ops, source_sha256):
+    """Each signed op's exact line sits on a certificate page, inside that recipient's own row, and the as-sent
+    hash line is on a certificate page."""
+    texts = [_flat(p.extract_text()) for p in pages]
     if not any(hash_line(source_sha256) in text for text in texts):
         return False
-    return all(any(_flat(certificate_line(op)) in text and (op.access.email or '').lower() in text.lower() for text in texts)
-               for op in ops)
+    return all(any(_flat(certificate_line(op)) in text and _line_in_row(page, op) for text, page in zip(texts, pages)) for op in ops)
 
 
 def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
@@ -1080,14 +1186,14 @@ def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
     ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
     if not ops:
         return
-    standalone = [_flat(p.extract_text()) for p in PdfReader(io.BytesIO(certificate_pdf)).pages]
+    standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
     if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
         raise SignError('delegation_certificate_mismatch')
     if sealed_pdf is None:
         return
     pages = list(PdfReader(io.BytesIO(sealed_pdf)).pages)
     source_pages = source_page_count(workflow)
-    if len(pages) <= source_pages or not _certificate_pages_ok([_flat(p.extract_text()) for p in pages[source_pages:]], ops, workflow.source_sha256):
+    if len(pages) <= source_pages or not _certificate_pages_ok(pages[source_pages:], ops, workflow.source_sha256):
         raise SignError('delegation_certificate_mismatch')
     for op in ops:
         for mark in op.plan['marks']:

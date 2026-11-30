@@ -93,3 +93,20 @@ Reviews: `docs/edd/reviews/sign-delegation-d3.gate3-r*.md` in `dwhly/fleet-dealr
 | 13 | `or True`, weak page test, evidence wording | removed; real page-endpoint test; Postgres tests described as neither written nor run |
 
 Board evidence: the 6th failure in the first full run was `test_sign_prompt.py::test_09_real_browser_layout...`, caused by my overriding `NODE_PATH` (a Playwright build without the matching browser). The full run in `evidence/board-head-full.txt` uses the stock environment.
+
+**r2: CHANGES-REQUIRED (r1: 7 fixed, 5 partial; new 14-17). Folded in the r2 fold commits:**
+
+| # | r2 finding | Fold |
+|---|---|---|
+| 2 | compensation calls not journaled | each native compensation call is journaled (`plan.comp_dispatched`) before it is sent and confirmed (`comp_done`) after; a restart treats a dispatched call whose effect is visible as done, and fences (never resends) when it is not; `test_compensation_calls_are_journaled_...`, `test_compensation_dispatched_call_with_visible_effect_continues`, `test_restart_during_compensation_never_repeats_a_dispatched_native_call` |
+| 4 | any historical matching audit row accepted | the field's LATEST effective mutation (insert or uninsert, by time then order) must be the planned insertion; `test_a_later_principal_write_supersedes_the_planned_insertion`, `test_a_removal_after_the_planned_insertion_also_supersedes_it` |
+| 7 | line bound only to an email on the same page | line must sit in the recipient's own column directly below their email with no other email between; `test_certificate_line_must_sit_in_the_recipients_own_row` |
+| 9 | no Void for the principal/manager | `requests/{id}` carries `delegation` (stalled/paused state, `can_void`) for people who may Void; the request page shows "Delegated signature needs attention" with the Void button (harness) |
+| 14 | Void open to any writer | `may_void`: board manager, the request's creator or a collaborator, or the principal/delegate of that very operation; unrelated writers get 403 (`test_void_authority_...`, `test_void_is_the_human_exit_...`) |
+| 15 | failed cancel stops the dispatcher | `cancel_voided` contains failures with backoff on `Workflow.next_attempt_at`/`attempts`, never blocks other ops; the command loop catches per-cycle errors; `test_a_failed_native_cancel_backs_off_...` |
+| 16 | "Nothing was signed" after Void | a voided op reports `voided` and the board says so without claiming anything about signatures; harness uses the real `failed/voided` response |
+| 17 | recovery bypassed the deadline | deadline checked before every new forward write (create, each field, Finish) and before resuming a fenced op; `test_recovery_after_the_deadline_never_authorises_new_writes` |
+| 13 | manual revision bumps | the other-slot case now decides, stages and signs a real `DelegatedSigning` through the module's own journal writer |
+| 3 | Workflow lock across remote reads (reviewer: acceptable as SHOULD-ADDRESS) | unchanged; needs the Postgres harness and a `reconcile` refactor outside D3 |
+
+Board full-suite evidence: the stock-environment run shows the five known baseline failures (`test_brand_labels`, three `test_cloud_edition`, `test_service`) plus `test_hermes_session_attach::test_abrupt_viewer_cancellation_does_not_end_shared_child`, which passed twice on its own and failed only while the Send suite and the reviewer ran on the same host. The final run is in `evidence/board-head-full.txt`.

@@ -483,6 +483,7 @@ class SignatureRequestDetailView(SignatureProductView):
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],
             'last_error': row.workflow.last_error, 'human':human, 'own_slot': delegation.own_slot(request, row, human),
             'sign_for': delegation.signable_slots(request, row, human),
+            'delegation': sign_for.recovery(request, row, human),
             **freshness(row)})
 
 
@@ -716,9 +717,11 @@ class DelegationVoidView(DelegationView):
     def post(self, request, request_id):
         binding = delegation.require_human_board(request)
         row = scoped_request(request, request_id)
-        if request.data or binding.role not in {'writer', 'manager'}:
+        ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
+            access__workflow=row.workflow, state__in=('fenced', 'paused')))
+        if request.data or not sign_for.may_void(request.user, binding, row, ops):
             raise PermissionDenied('forbidden')
-        if not models.DelegatedSigning.objects.filter(access__workflow=row.workflow, state__in=('fenced', 'paused')).exists():
+        if not ops:
             raise sign_for.SignForError('not_voidable', 'not_voidable')
         voided, reason = sign_for.void_workflow(row.workflow)
         if not voided:

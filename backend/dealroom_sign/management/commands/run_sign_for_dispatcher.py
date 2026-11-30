@@ -19,6 +19,8 @@ class Command(BaseCommand):
         while True:
             try:
                 sign_for.run_once()
+            except Exception as exc:                 # one bad operation must never stop the dispatcher
+                self.stderr.write('sign-for dispatcher cycle failed: ' + type(exc).__name__)
             finally:
                 connection.close_if_unusable_or_obsolete()
             if options['once']:
