@@ -56,7 +56,7 @@ Board `tests/`: base `e3934d7` **5 failed, 1315 passed, 104 skipped**; head `340
 
 ## Review
 
-Codex, read-only, high reasoning; files `docs/edd/reviews/sign-delegation-d1.gate3-r*.md` on fleet-dealroom `agent/edd-delegated-signing`. Rounds 1 to 3: CHANGES-REQUIRED, every finding folded (r1: PG lock on nullable joins, lock order, revoke/renew race, one-off slot liveness, durable void on renew; r2: ownership race, ambiguous retry, renewal replay, lock order; r3: delegate recheck, global lock pass, chain lock, unreconciled retry). Round 4 verdict: see `sign-delegation-d1.gate3-r4.md` and the hand-off message.
+Codex, read-only, high reasoning; files `docs/edd/reviews/sign-delegation-d1.gate3-r*.md` on fleet-dealroom `agent/edd-delegated-signing`. Rounds 1 to 3: CHANGES-REQUIRED, every finding folded (r1: PG lock on nullable joins, lock order, revoke/renew race, one-off slot liveness, durable void on renew; r2: ownership race, ambiguous retry, renewal replay, lock order; r3: delegate recheck, global lock pass, chain lock, unreconciled retry). Round 4 (Send) correct. Board rounds 4 and 5 CHANGES-REQUIRED, folded. **Round 6 (Board delta `7f1df2a..3200f9c`): APPROVED-WITH-SHOULD-ADDRESS**, no new findings; all three r5 fixes verified. The one SHOULD-ADDRESS is the open validation below (PostgreSQL execution, full placement run, preview walkthrough, Dan's panel review). Gate 3 closed on D1. Board head `3200f9c` full suite: 5 failed (the same five baseline failures), 1342 passed, 104 skipped (counted from the progress log).
 
 ## Mutation evidence
 
