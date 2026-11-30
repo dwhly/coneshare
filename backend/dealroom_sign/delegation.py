@@ -395,3 +395,26 @@ def audit_rows(request, board):
 def _signings(board, binding, manager):
     from .sign_for import signing_rows
     return signing_rows(board, binding, manager)
+
+
+def signable_slots(request, row, human):
+    """Open slots on this request the caller may sign for (a valid-looking grant, nothing written): the board
+    shows \"Sign for Dan\" for these. Send re-decides everything at sign time; this is only an offer."""
+    binding = getattr(request, 'board_binding', None)
+    if not human or binding is None or row.state in ENDED_REQUEST_STATES:
+        return []
+    now = timezone.now()
+    grants = list(SigningGrant.objects.select_related('principal__send_user').filter(
+        delegate=binding, board_id=row.board_id, revoked_at__isnull=True, expires_at__gt=now))
+    if not grants:
+        return []
+    out = []
+    for access in row.workflow.signer_accesses.all():
+        if not slot_is_open(access, row):
+            continue
+        email = (access.email or '').strip().lower()
+        for grant in grants:
+            if (grant.principal.signer_email or '').strip().lower() == email and (grant.scope_kind == 'all' or grant.access_id == access.pk):
+                out.append({'signer_id': str(access.pk), 'principal': _display(grant.principal)['name'], 'grant': grant.public_id})
+                break
+    return out

@@ -79,6 +79,13 @@ def people(row):
     return result
 
 
+def _sign_for(request, row):
+    from .board_auth import HUMAN_VIAS
+    from .delegation import signable_slots
+    context = getattr(request, 'board_context', None)
+    return signable_slots(request, row, bool(context and context.get('via') in HUMAN_VIAS))
+
+
 def list_row(row, request):
     persons = people(row)
     required = [p for p in persons if p['role'] != 'CC']
@@ -92,6 +99,7 @@ def list_row(row, request):
         'task': row.task_ref, 'room': {'id': str(row.room_id), 'name': row.room.name} if row.room_id else None,
         'people': persons, 'creator': row.creator.email, 'created_at': row.created_at,
         'completed_at':work.completed_at, 'last_activity_at': last_activity_at(row),
+        'sign_for': _sign_for(request, row),
         'needs_you': any(p['email'].lower() in signer_emails and p['status'] != 'SIGNED' for p in required)
             and work.state == 'awaiting_signature'}
 

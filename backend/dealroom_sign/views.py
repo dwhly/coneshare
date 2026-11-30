@@ -482,6 +482,7 @@ class SignatureRequestDetailView(SignatureProductView):
                 'last_error': effect.last_error, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],
             'last_error': row.workflow.last_error, 'human':human, 'own_slot': delegation.own_slot(request, row, human),
+            'sign_for': delegation.signable_slots(request, row, human),
             **freshness(row)})
 
 

@@ -944,3 +944,18 @@ def test_only_sign_for_writes_delegated_signing_and_never_activity():
     text = (PACKAGE / 'sign_for.py').read_text()
     assert 'dealroom.activity' not in text and 'record_fact' not in text
     assert 'dealroom.activity' not in (PACKAGE / 'delegation_mail.py').read_text()
+
+
+def test_requests_offer_sign_for_only_to_a_delegate_with_a_grant(dw):
+    path = f'{PREFIX}/requests/{dw.req.pk}'
+    assert get(path, login=BECKI).data['sign_for'] == []
+    grant = grant_to_becki(dw)
+    offer = get(path, login=BECKI).data['sign_for']
+    assert offer == [{'signer_id': str(dw.slots[DAN].pk), 'principal': 'Dan', 'grant': grant.public_id}]
+    assert get(path, login=IVY).data['sign_for'] == [] and get(path, login=DAN).data['sign_for'] == []
+    assert get(path, login=BECKI, via='service:fixture-agent').status_code in (200, 403)
+    listed = get(f'{PREFIX}/requests?board=fixture', login=BECKI).data
+    rows = listed.get('items') or listed.get('results') or listed
+    assert any(r['sign_for'] for r in rows if r['id'] == str(dw.req.pk))
+    post(f'{GRANTS}/{grant.pk}/revoke', {}, login=DAN)
+    assert get(path, login=BECKI).data['sign_for'] == []
