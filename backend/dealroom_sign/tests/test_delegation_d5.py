@@ -80,7 +80,8 @@ def test_board_colleagues_and_ccs_are_not_outside_signers(dw):
 
 DAMAGED = [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'}, {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]},
            {'v': 1, 'counterparties': [OUTSIDE]}, {'v': 1, 'doc_types': ['nda', 'bogus']}, {'v': 2, 'doc_types': ['nda']}, {'doc_types': ['nda']},
-           {'v': 1, 'doc_types': ['nda'], 'counterparties': [OUTSIDE]}, {'v': 1, 'doc_types': ['nda', 'nda']}, {'v': '1', 'doc_types': ['nda']}]
+           {'v': 1, 'doc_types': ['nda'], 'counterparties': [OUTSIDE]}, {'v': 1, 'doc_types': ['nda', 'nda']}, {'v': '1', 'doc_types': ['nda']},
+           {'v': True, 'doc_types': ['nda']}, {'v': 1.0, 'doc_types': ['nda']}, {'v': None, 'doc_types': ['nda']}]
 
 
 @pytest.mark.parametrize('scope', DAMAGED)

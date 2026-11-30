@@ -137,7 +137,8 @@ def status_of(grant, now=None):
 def stored_scope(kind, scope):
     """The list a stored scope grants, or None. Strict: version 1, only the kind's own list, no repeats, every entry valid and
     in the canonical form `normalise_scope` writes. Anything else is damage and grants nothing."""
-    if kind not in SCOPED or not isinstance(scope, dict) or scope.get('v') != 1 or any(k != kind and k in scope for k in SCOPED):
+    if kind not in SCOPED or not isinstance(scope, dict) or type(scope.get('v')) is not int or scope['v'] != 1 \
+            or any(k != kind and k in scope for k in SCOPED):          # `type(...) is int`: JSON true and 1.0 are not version 1
         return None
     values = scope.get(kind)
     if not isinstance(values, list) or not values or len(values) != len(set(map(str, values))):
