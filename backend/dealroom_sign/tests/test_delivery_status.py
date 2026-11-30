@@ -76,3 +76,19 @@ def test_mirrored_activity_keeps_is_resend_none_when_sign_omits_flag(base):
     reconcile(base.work, client, client.get.return_value)
     event = next(e for e in get(PREFIX + f'/requests/{req.pk}').data['activity'] if 'old' in e['source_event_ids'])
     assert 'is_resend' in event and event['is_resend'] is None
+
+
+def test_evidence_sent_at_ignores_a_resend_when_the_invitation_was_never_observed(base):
+    req, _ = product(base)
+    base.work.signer_projection[0].pop('sentAt', None)
+    base.work.save()
+    late = timezone.now()
+    ObservedSignEvent.objects.create(workflow=base.work, source_id='mail-again', kind='native_email.alert', occurred_at=late,
+        recipient_id='12', payload={'type': 'EMAIL_SENT', 'data': {'emailType': 'SIGNING_REQUEST', 'isResending': True}})
+    assert get(PREFIX + f'/requests/{req.pk}').data['evidence'][0]['sent_at'] is None
+    first_at = late - timezone.timedelta(days=1)
+    for n, data in enumerate(({}, {'isResending': None}, {'isResending': False})):
+        ObservedSignEvent.objects.filter(source_id='mail-first').delete()
+        ObservedSignEvent.objects.create(workflow=base.work, source_id='mail-first', kind='native_email.alert',
+            occurred_at=first_at, recipient_id='12', payload={'type': 'EMAIL_SENT', 'data': {'emailType': 'SIGNING_REQUEST', **data}})
+        assert get(PREFIX + f'/requests/{req.pk}').data['evidence'][0]['sent_at'] == first_at

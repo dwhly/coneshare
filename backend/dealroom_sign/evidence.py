@@ -81,7 +81,8 @@ def projection(row):
         def first(types):
             return next((f.occurred_at for f in events if f.payload.get('type') in types and f.occurred_at), None)
         sent = next((f.occurred_at for f in events if f.payload.get('type') == 'EMAIL_SENT'
-            and f.payload.get('data', {}).get('emailType') == 'SIGNING_REQUEST' and f.occurred_at), None)
+            and f.payload.get('data', {}).get('emailType') == 'SIGNING_REQUEST'
+            and f.payload.get('data', {}).get('isResending') is not True and f.occurred_at), None)
         signed = first({'DOCUMENT_RECIPIENT_COMPLETED'}) or instant(person.get('signed_at'))
         addresses = [{'event_id':f.source_id,'at':f.occurred_at,'ip':f.ip_address,'user_agent':f.user_agent} for f in events if f.ip_address or f.user_agent]
         ip = next((f.ip_address for f in reversed(events) if f.ip_address), None)
