@@ -1899,6 +1899,56 @@
     "tier": "read_write",
     "widens_access": false
   },
+  "dealroom_sign_DelegationAuditView_endpoint_get": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "GET",
+    "operation_id": "dealroom_sign_DelegationAuditView_endpoint_get",
+    "path": "/api/v1/dealroom-sign/delegation/audit",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_only",
+    "widens_access": false
+  },
+  "dealroom_sign_DelegationGrantListView_endpoint_get": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "GET",
+    "operation_id": "dealroom_sign_DelegationGrantListView_endpoint_get",
+    "path": "/api/v1/dealroom-sign/delegation/grants",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_only",
+    "widens_access": false
+  },
+  "dealroom_sign_DelegationGrantListView_endpoint_post": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "POST",
+    "operation_id": "dealroom_sign_DelegationGrantListView_endpoint_post",
+    "path": "/api/v1/dealroom-sign/delegation/grants",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_write",
+    "widens_access": "evaluate_change"
+  },
+  "dealroom_sign_DelegationGrantRenewView_endpoint_post": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "POST",
+    "operation_id": "dealroom_sign_DelegationGrantRenewView_endpoint_post",
+    "path": "/api/v1/dealroom-sign/delegation/grants/{grant_id}/renew",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_write",
+    "widens_access": "evaluate_change"
+  },
+  "dealroom_sign_DelegationGrantRevokeView_endpoint_post": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "POST",
+    "operation_id": "dealroom_sign_DelegationGrantRevokeView_endpoint_post",
+    "path": "/api/v1/dealroom-sign/delegation/grants/{grant_id}/revoke",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_write",
+    "widens_access": "evaluate_change"
+  },
   "dealroom_sign_RecipientNdaEnterView_endpoint_post": {
     "boundary": "public",
     "human_only": false,

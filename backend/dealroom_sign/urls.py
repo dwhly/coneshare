@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import SigningNdaResetView, RecipientNdaEnterView, RecipientNdaView, SignCredentialView, SigningWhoViewedView, SigningSourceView, SigningEnvelopeViewSet, SigningNdaPolicyView
 from .webhooks import webhook
+from .views import DelegationAuditView, DelegationGrantListView, DelegationGrantRenewView, DelegationGrantRevokeView
 from .views import SignatureEmailRetryView, SignatureSignerRevokeView, SignatureRequestListView, SignatureOverviewView, SignatureRequestDetailView, SignaturePageListView, SignaturePageView, SignatureExportView
 
 router = DefaultRouter()
@@ -16,6 +17,10 @@ urlpatterns = [
     path('requests/<uuid:request_id>/pages', SignaturePageListView.as_view()),
     path('requests/<uuid:request_id>/pages/<int:page>', SignaturePageView.as_view()),
     path('exports', SignatureExportView.as_view()),
+    path('delegation/grants', DelegationGrantListView.as_view()),
+    path('delegation/grants/<str:grant_id>/revoke', DelegationGrantRevokeView.as_view()),
+    path('delegation/grants/<str:grant_id>/renew', DelegationGrantRenewView.as_view()),
+    path('delegation/audit', DelegationAuditView.as_view()),
     path('', include(router.urls)),
     path('who-viewed/<str:room_id>/', SigningWhoViewedView.as_view()),
     path('sources/<str:room_id>/', SigningSourceView.as_view()),

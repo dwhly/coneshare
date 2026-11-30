@@ -7,6 +7,7 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from core.models import User
+from dealroom_sign.bindings import create_binding, update_binding
 from dealroom_sign.client import Documenso
 from dealroom_sign.evidence import refresh_audit, snapshot_fields
 from dealroom_sign.legacy import legacy_request
@@ -55,13 +56,24 @@ class Command(BaseCommand):
                 requests.append((item, work, creator))
         except (ValueError, TypeError, KeyError, AttributeError, ValidationError, User.DoesNotExist, Workflow.DoesNotExist) as exc:
             raise CommandError('Invalid or unmapped import manifest.') from exc
+        # A binding of this board that the manifest no longer lists is offboarded: disabled through
+        # update_binding, which voids its grants for good (EDD r4 #30).
+        omitted = sorted(BoardStaffBinding.objects.filter(board_id=board, enabled=True)
+                         .exclude(login__in=list(bindings)).values_list('login', flat=True))
         if not options['apply']:
             self.stdout.write(f'Dry run: {len(bindings)} bindings, {len(requests)} requests; no changes or network reads.')
+            if omitted:
+                self.stdout.write('Would disable (missing from the manifest): ' + ', '.join(omitted))
             return
         with transaction.atomic():
             for login, (item, user) in bindings.items():
-                BoardStaffBinding.objects.update_or_create(board_id=board, login=login, defaults={
-                    'send_user':user,'signer_email':item['signer_email'],'role':item['role'],'enabled':item['enabled']})
+                fields = {'send_user': user, 'signer_email': item['signer_email'], 'role': item['role'], 'enabled': item['enabled']}
+                if BoardStaffBinding.objects.filter(board_id=board, login=login).exists():
+                    update_binding(board, login, **fields)
+                else:
+                    create_binding(board, login, **fields)
+            for login in omitted:
+                update_binding(board, login, enabled=False)
             for item, work, creator in requests:
                 row = legacy_request(work, board, item['task_ref'], creator=creator)
                 if options['fetch_audit']:
@@ -72,3 +84,5 @@ class Command(BaseCommand):
                             snapshot_fields(work, artifact.sha256, artifact.item_id, envelope)
                         refresh_audit(row, client)
         self.stdout.write(f'Applied: {len(bindings)} bindings, {len(requests)} requests; legacy identity retained.')
+        if omitted:
+            self.stdout.write('Disabled (missing from the manifest): ' + ', '.join(omitted))

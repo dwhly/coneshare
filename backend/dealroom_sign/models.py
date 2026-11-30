@@ -110,6 +110,8 @@ class BoardStaffBinding(models.Model):
     signer_email = models.EmailField()
     enabled = models.BooleanField(default=True)
     role = models.CharField(max_length=16, choices=[('reader', 'Reader'), ('writer', 'Writer'), ('manager', 'Manager')])
+    # Bumped by bindings.update_binding() whenever enabled/login/send_user/signer_email change.
+    authority_epoch = models.PositiveBigIntegerField(default=1)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['board_id', 'login'], name='sign_board_login')]
@@ -231,3 +233,61 @@ class CounterpartyEffect(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['access', 'kind', 'source_id'], name='sign_counterparty_effect')]
+
+
+class SigningGrant(models.Model):
+    """Authority a principal gives another board user (PRD R9). Immutable except revocation."""
+    REVOCATION_FIELDS = frozenset({'revoked_at', 'revoked_login', 'revoked_reason'})
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    public_id = models.CharField(max_length=11, unique=True)  # DG- + 8 Crockford base32
+    board_id = models.CharField(max_length=100)
+    principal = models.ForeignKey(BoardStaffBinding, on_delete=models.PROTECT, related_name='grants_given')
+    delegate = models.ForeignKey(BoardStaffBinding, on_delete=models.PROTECT, related_name='grants_received')
+    principal_epoch = models.PositiveBigIntegerField()
+    delegate_epoch = models.PositiveBigIntegerField()
+    # D1 accepts 'all' and 'request'; the column stays wide enough for 'doc_types'/'counterparties' (D5).
+    scope_kind = models.CharField(max_length=24, choices=[('all', 'All requests'), ('request', 'Only this request')])
+    scope = models.JSONField(default=dict)
+    request = models.ForeignKey(SignatureRequest, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    access = models.ForeignKey(SignerAccess, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    notify_principal = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    created_login = models.CharField(max_length=254)
+    created_via = models.CharField(max_length=32)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_login = models.CharField(max_length=254, blank=True)
+    revoked_reason = models.CharField(max_length=24, blank=True,
+        choices=[('principal', 'Principal'), ('superseded', 'Superseded'), ('binding_changed', 'Binding changed')])
+    supersedes = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='successors')
+    idempotency_key = models.CharField(max_length=200)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(principal=models.F('delegate')), name='sign_grant_not_self'),
+            models.UniqueConstraint(fields=['principal', 'idempotency_key'], name='sign_grant_idempotency'),
+        ]
+        indexes = [models.Index(fields=['board_id', 'created_at'], name='sign_grant_board_created')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            fields = kwargs.get('update_fields')
+            if fields is None or not set(fields) <= self.REVOCATION_FIELDS:
+                raise ValueError('Signing grants are immutable; only revocation may be written.')
+        super().save(*args, **kwargs)
+
+
+class GrantEvent(models.Model):
+    """Board-scoped, append-only. Never written to the organisation-wide Activity."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    grant = models.ForeignKey(SigningGrant, on_delete=models.PROTECT, related_name='events')
+    board_id = models.CharField(max_length=100)
+    kind = models.CharField(max_length=16,
+        choices=[('created', 'Created'), ('renewed', 'Renewed'), ('revoked', 'Revoked'), ('used', 'Used'), ('denied', 'Denied')])
+    actor_login = models.CharField(max_length=254)
+    via = models.CharField(max_length=32)
+    at = models.DateTimeField(default=timezone.now)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        indexes = [models.Index(fields=['board_id', 'at'], name='sign_grantevent_board_at')]

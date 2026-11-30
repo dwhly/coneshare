@@ -13,6 +13,10 @@ OPERATION = 'dealroom_sign_SignatureExportView_endpoint_post'
 def install():
     registry.STAFF.update({'SigningEnvelopeViewSet', 'SignCredentialView', 'SigningNdaPolicyView', 'SigningSourceView', 'SigningWhoViewedView', 'SigningNdaResetView'})
     registry.STAFF.update({'SignatureRequestListView', 'SignatureOverviewView', 'SignatureRequestDetailView', 'SignaturePageListView', 'SignaturePageView', 'SignatureExportView', 'SignatureSignerRevokeView', 'SignatureEmailRetryView'})
+    registry.STAFF.update({'DelegationGrantListView', 'DelegationGrantRevokeView', 'DelegationGrantRenewView', 'DelegationAuditView'})
+    # Grants are the principal's own act from a verified human board session: no agent tool may call any of them.
+    registry.HUMAN_ONLY.update({('DelegationGrantListView', 'get'), ('DelegationGrantListView', 'post'),
+        ('DelegationGrantRevokeView', 'post'), ('DelegationGrantRenewView', 'post'), ('DelegationAuditView', 'get')})
     registry.HUMAN_ONLY.update({('SignaturePageListView', 'get'), ('SignaturePageView', 'get')})
     registry.PUBLIC.update({'RecipientNdaView', 'RecipientNdaEnterView'})
     registry.HUMAN_ONLY.update({('SignatureEmailRetryView', 'post'), ('SignatureSignerRevokeView', 'post'), ('SignCredentialView', 'put'), ('SigningNdaResetView', 'post')})

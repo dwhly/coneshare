@@ -109,3 +109,19 @@ class SignatureExportInputSerializer(StrictInputSerializer):
     format = serializers.ChoiceField(choices=['pdf'])
     snapshot_id = serializers.CharField(max_length=64, required=False)
     reason = serializers.CharField(max_length=500, default='Request page download')
+
+
+class GrantCreateSerializer(StrictInputSerializer):
+    """Slice D1. The principal is never an input: it is the verified board login."""
+    delegate_login = serializers.CharField(min_length=1, max_length=254)
+    scope_kind = serializers.CharField(max_length=24)           # 'all' | 'request'; later kinds rejected in delegation.py
+    request_id = serializers.UUIDField(required=False, allow_null=True)
+    signer_id = serializers.UUIDField(required=False, allow_null=True)
+    expires_at = serializers.DateTimeField(required=False, allow_null=True)
+    notify_principal = serializers.BooleanField(default=True)
+    idempotency_key = serializers.CharField(min_length=1, max_length=200)
+
+
+class GrantRenewSerializer(StrictInputSerializer):
+    expires_at = serializers.DateTimeField(required=False, allow_null=True)
+    idempotency_key = serializers.CharField(min_length=1, max_length=200, required=False)

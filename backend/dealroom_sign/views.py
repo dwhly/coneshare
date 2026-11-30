@@ -27,6 +27,7 @@ from sharelinks.models import Viewer
 
 from . import storage as product_storage
 from .board_auth import BoardProxyAuthentication
+from . import delegation
 from .client import SignError
 from .counterparty_mail import retry_email
 from .evidence import fields_for_snapshot, projection as evidence_projection
@@ -42,7 +43,7 @@ from .requests import (
     request_scope, scoped_request,
 )
 from .serializers import (
-    CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
+    GrantCreateSerializer, GrantRenewSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
     SendInputSerializer, SignatureExportInputSerializer, WorkflowSerializer,
 )
 from .storage import source_bytes
@@ -480,7 +481,8 @@ class SignatureRequestDetailView(SignatureProductView):
             'email_effects': [{'id': str(effect.pk), 'kind': effect.kind, 'state': effect.state,
                 'last_error': effect.last_error, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],
-            'last_error': row.workflow.last_error, 'human':human, **freshness(row)})
+            'last_error': row.workflow.last_error, 'human':human, 'own_slot': delegation.own_slot(request, row, human),
+            **freshness(row)})
 
 
 def signature_field(row, snapshot_id, field_id=None, recipient_id=None):
@@ -574,3 +576,92 @@ class SignatureExportView(SignatureProductView):
         data = serializer.validated_data
         row = scoped_request(request, data['request_ids'][0])
         return download(request, row, data)
+
+
+class DelegationView(APIView):
+    """Slice D1 grant routes: signed human board context only. No JWT, API key, service or dev caller."""
+    authentication_classes = [BoardProxyAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def handle_exception(self, exc):
+        if isinstance(exc, delegation.GrantError):
+            return Response({'code': 'invalid_grant', 'reason': exc.reason}, status=422)
+        response = super().handle_exception(exc)
+        code = {400: 'invalid_request', 401: 'forbidden', 403: 'forbidden', 404: 'not_found'}.get(response.status_code)
+        if code:
+            response.data = {'code': code}
+        return response
+
+    def binding(self, request):
+        binding = delegation.require_human_board(request)
+        board = request.query_params.get('board') if request.method == 'GET' else None
+        if board and board != request.board_context['board']:
+            raise PermissionDenied('forbidden')
+        return binding
+
+    def body(self, serializer_class, request):
+        if not isinstance(request.data, dict):
+            raise delegation.GrantError('bad_request')
+        serializer = serializer_class(data=request.data)
+        if not serializer.is_valid():
+            raise delegation.GrantError('bad_request')
+        return serializer.validated_data
+
+
+class DelegationGrantListView(DelegationView):
+    @extend_schema(parameters=[OpenApiParameter('board', str)], responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        if set(request.query_params) - {'board'}:
+            raise ValidationError('Unsupported input property.')
+        binding = self.binding(request)
+        given, received = delegation.own_grants(binding)
+        now = timezone.now()
+        return Response({'given': [delegation.serialize(g, now) for g in given],
+                         'received': [delegation.serialize(g, now) for g in received]})
+
+    @extend_schema(request=GrantCreateSerializer, responses={201: OpenApiTypes.OBJECT, 200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT})
+    def post(self, request):
+        binding = delegation.require_human_board(request)
+        data = self.body(GrantCreateSerializer, request)
+        scope_kind = data['scope_kind']
+        row = access = None
+        if scope_kind == 'request':
+            if not data.get('request_id') or not data.get('signer_id'):
+                raise delegation.GrantError('bad_request')
+            row, access = delegation.resolve_one_off(request, binding, data['request_id'], data['signer_id'])
+        elif data.get('request_id') or data.get('signer_id'):
+            raise delegation.GrantError('bad_request')
+        grant, created = delegation.create_grant(binding, via=request.board_context['via'],
+            delegate_login=data['delegate_login'], scope_kind=scope_kind, expires_at=data.get('expires_at'),
+            notify_principal=data['notify_principal'], idempotency_key=data['idempotency_key'],
+            request_row=row, access=access)
+        return Response(delegation.serialize(grant), status=201 if created else 200)
+
+
+class DelegationGrantRevokeView(DelegationView):
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, grant_id):
+        binding = delegation.require_human_board(request)
+        if request.data:
+            raise delegation.GrantError('bad_request')
+        grant = delegation.revoke_grant(binding, grant_id, via=request.board_context['via'])
+        return Response(delegation.serialize(grant))
+
+
+class DelegationGrantRenewView(DelegationView):
+    @extend_schema(request=GrantRenewSerializer, responses={201: OpenApiTypes.OBJECT, 200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT})
+    def post(self, request, grant_id):
+        binding = delegation.require_human_board(request)
+        data = self.body(GrantRenewSerializer, request)
+        grant, created = delegation.renew_grant(binding, grant_id, via=request.board_context['via'],
+            expires_at=data.get('expires_at'), idempotency_key=data.get('idempotency_key'))
+        return Response(delegation.serialize(grant), status=201 if created else 200)
+
+
+class DelegationAuditView(DelegationView):
+    @extend_schema(parameters=[OpenApiParameter('board', str)], responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        if set(request.query_params) - {'board'}:
+            raise ValidationError('Unsupported input property.')
+        self.binding(request)
+        return Response(delegation.audit_rows(request, request.board_context['board']))

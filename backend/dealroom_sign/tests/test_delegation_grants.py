@@ -1,0 +1,608 @@
+"""Slice D1 (PRD R9.2/R9.8): signing grants. No signing change, no mail. Fictional data only."""
+import ast
+import hashlib
+import hmac
+import json
+import re
+import time
+import uuid
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from core.authentication import generate_raw_api_key
+from core.models import APIKey, Organization, User
+from datarooms.models import Dataroom, DataroomDocument
+from dealroom.models import Activity
+from dealroom.registry import registry
+from dealroom_sign import models
+from dealroom_sign.models import SignCredential, SignatureRequest, SignerAccess, Workflow
+from documents.models import Document, DocumentVersion
+
+pytestmark = pytest.mark.django_db
+PREFIX = '/api/v1/dealroom-sign'
+KEY = 'fixture-board-proxy-key'
+GRANTS = PREFIX + '/delegation/grants'
+AUDIT = PREFIX + '/delegation/audit'
+OPS = {
+    'dealroom_sign_DelegationGrantListView_endpoint_get': 'GET',
+    'dealroom_sign_DelegationGrantListView_endpoint_post': 'POST',
+    'dealroom_sign_DelegationGrantRevokeView_endpoint_post': 'POST',
+    'dealroom_sign_DelegationGrantRenewView_endpoint_post': 'POST',
+    'dealroom_sign_DelegationAuditView_endpoint_get': 'GET',
+}
+
+
+def sign_headers(method, path, body=b'', *, login, board='fixture', via='tailscale', stamp=None):
+    context = json.dumps({'board': board, 'login': login, 'via': via}, sort_keys=True, separators=(',', ':'))
+    stamp = str(int(time.time()) if stamp is None else stamp)
+    fields = [method, path, hashlib.sha256(body).hexdigest(), stamp, context]
+    message = b''.join(str(len(f.encode())).encode() + b':' + f.encode() for f in fields)
+    signature = hmac.new(KEY.encode(), message, hashlib.sha256).hexdigest()
+    return {'HTTP_X_BOARD_CONTEXT': context, 'HTTP_X_BOARD_TIMESTAMP': stamp, 'HTTP_X_BOARD_SIGNATURE': signature}
+
+
+def get(path, login='dan@example.test', **context):
+    return APIClient().get(path, **sign_headers('GET', path, login=login, **context))
+
+
+def post(path, body=None, login='dan@example.test', **context):
+    raw = json.dumps(body if body is not None else {}, separators=(',', ':')).encode()
+    return APIClient().generic('POST', path, raw, content_type='application/json',
+                               **sign_headers('POST', path, raw, login=login, **context))
+
+
+def counts():
+    return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+
+
+def new_user(org, name, **kw):
+    return User.objects.create_user(username=name, email=name, password='x', organization=org,
+                                    is_staff=True, name=name.split('@')[0].title(), **kw)
+
+
+def make_request(world, board, title, signers):
+    n = uuid.uuid4().hex[:8]
+    work = Workflow.objects.create(owner=world.owner, room=world.room, idempotency_key='k' + n,
+        request_sha256='a' * 64, purpose='room_document', source_version=world.version, source_sha256='b' * 64,
+        recipients=[{'email': e, 'name': e.split('@')[0].title(), 'role': 'SIGNER'} for e in signers],
+        title=title, external_id='ext' + n, envelope_id='env' + n, item_ids=['item'], state='awaiting_signature')
+    req = SignatureRequest.objects.create(board_id=board, creator=world.owner, workflow=work, title=title,
+                                          kind='out', state='awaiting_signature')
+    slots = {}
+    for i, email in enumerate(signers):
+        slots[email] = SignerAccess.objects.create(workflow=work, request=req, revision='r1',
+            native_recipient_id=str(100 + i), native_token='tok', capability_hash=uuid.uuid4().hex * 2,
+            alternate_hash=uuid.uuid4().hex * 2, email=email, name=email.split('@')[0].title(),
+            released_at=timezone.now(), signing_expires_at=timezone.now() + timedelta(days=30))
+    return req, slots
+
+
+@pytest.fixture
+def world(settings):
+    settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+    settings.CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+    settings.BOARD_SIGN_PROXY_KEY = KEY
+    org = Organization.objects.create(name='Fixture Organisation')
+    owner = new_user(org, 'owner@example.test')
+    room = Dataroom.objects.create(organization=org, created_by=owner, name='Fixture room')
+    doc = Document.objects.create(organization=org, created_by=owner, name='Fixture agreement.pdf', type='pdf',
+                                  content_type='application/pdf')
+    version = DocumentVersion.objects.create(document=doc, version_number=1, type='pdf',
+        content_type='application/pdf', original_storage_key='fixture.pdf', num_pages=2)
+    DataroomDocument.objects.create(dataroom=room, document=doc)
+    SignCredential.objects.create(owner=owner, team_id=3, token='fixture-token')
+    cfg = {'owner_ids': [str(owner.pk)], 'team_ids': [3], 'room_ids': [str(room.pk)]}
+    settings.BOARD_SIGN_BOARDS = {'fixture': cfg, 'other': dict(cfg)}
+    w = SimpleNamespace(org=org, owner=owner, room=room, version=version, settings=settings)
+    w.users = {n: new_user(org, f'{n}@example.test') for n in ['dan', 'becki', 'mgr', 'ivy', 'zed']}
+    w.b = {}
+    for name, role in [('dan', 'writer'), ('becki', 'writer'), ('mgr', 'manager'), ('ivy', 'reader')]:
+        w.b[name] = models.BoardStaffBinding.objects.create(board_id='fixture', login=f'{name}@example.test',
+            send_user=w.users[name], signer_email=f'{name}@example.test', role=role)
+    w.b['dan_other'] = models.BoardStaffBinding.objects.create(board_id='other', login='dan@example.test',
+        send_user=w.users['dan'], signer_email='dan@example.test', role='writer')
+    w.b['zed_other'] = models.BoardStaffBinding.objects.create(board_id='other', login='zed@example.test',
+        send_user=w.users['zed'], signer_email='zed@example.test', role='manager')
+    w.req, w.slots = make_request(w, 'fixture', 'Mutual NDA', ['dan@example.test', 'outside@example.test'])
+    w.req_other, w.slots_other = make_request(w, 'other', 'Other board NDA', ['dan@example.test', 'outside@example.test'])
+    return w
+
+
+def give(delegate='becki@example.test', login='dan@example.test', key=None, **body):
+    body = {'delegate_login': delegate, 'scope_kind': 'all', 'notify_principal': True,
+            'idempotency_key': key or uuid.uuid4().hex, **body}
+    return post(GRANTS, body, login=login)
+
+
+# ---------------------------------------------------------------- authority
+
+@pytest.mark.parametrize('via', ['service:fixture-agent', 'dev', 'cloudflare_access', ''])
+def test_grant_write_requires_human_board_context(world, via):
+    before = counts()
+    body = {'delegate_login': 'becki@example.test', 'scope_kind': 'all', 'idempotency_key': 'k1'}
+    assert post(GRANTS, body, via=via).status_code == 403
+    assert get(GRANTS, via=via).status_code == 403
+    assert get(AUDIT, via=via).status_code == 403
+    # domain-fallback-shaped: a verified-looking human with no enabled binding
+    assert post(GRANTS, body, login='visitor@example.test').status_code == 403
+    # a disabled binding is not a principal either
+    world.b['dan'].enabled = False
+    world.b['dan'].save()
+    assert post(GRANTS, body).status_code == 403
+    world.b['dan'].enabled = True
+    world.b['dan'].save()
+    # legacy shared JWT and API key never reach a grant write
+    jwt = str(RefreshToken.for_user(world.users['dan']).access_token)
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION='Bearer ' + jwt)
+    assert client.post(GRANTS, body, format='json').status_code in (401, 403)
+    assert client.get(GRANTS).status_code in (401, 403)
+    raw, prefix, hashed = generate_raw_api_key()
+    APIKey.objects.create(user=world.users['dan'], name='Fixture agent', prefix=prefix, hashed_key=hashed, tier='full_access')
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION='Bearer ' + raw)
+    assert client.post(GRANTS, body, format='json').status_code in (401, 403)
+    assert client.post(GRANTS + f'/{uuid.uuid4()}/revoke', {}, format='json').status_code in (401, 403)
+    assert before == counts() == (0, 0)
+
+
+def test_principal_is_context_login_not_body(world):
+    for extra in ({'principal_login': 'ivy@example.test'}, {'principal': 'ivy@example.test'}):
+        r = give(**extra)
+        assert r.status_code == 422 and r.data['code'] == 'invalid_grant' and r.data['reason'] == 'bad_request'
+    assert counts() == (0, 0)
+    r = give(login='becki@example.test', delegate='dan@example.test')
+    assert r.status_code == 201
+    assert r.data['principal']['login'] == 'becki@example.test'
+    assert r.data['delegate']['login'] == 'dan@example.test'
+    g = models.SigningGrant.objects.get()
+    assert g.principal == world.b['becki'] and g.delegate == world.b['dan'] and g.board_id == 'fixture'
+    assert (g.principal_epoch, g.delegate_epoch) == (1, 1)
+
+
+def test_self_grant_rejected_by_db_and_api(world):
+    r = give(delegate='dan@example.test')
+    assert r.status_code == 422 and r.data['reason'] == 'self'
+    assert counts() == (0, 0)
+    for delegate, reason in [('zed@example.test', 'delegate_not_on_board'), ('nobody@example.test', 'delegate_not_on_board')]:
+        r = give(delegate=delegate)
+        assert r.status_code == 422 and r.data['reason'] == reason
+    world.b['becki'].enabled = False
+    world.b['becki'].save()
+    r = give()
+    assert r.status_code == 422 and r.data['reason'] == 'delegate_disabled'
+    assert counts() == (0, 0)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        models.SigningGrant.objects.create(board_id='fixture', principal=world.b['dan'], delegate=world.b['dan'],
+            principal_epoch=1, delegate_epoch=1, scope_kind='all', expires_at=timezone.now() + timedelta(days=5),
+            public_id='DG-AAAAAAAA', idempotency_key='x', created_login='dan@example.test', created_via='tailscale')
+
+
+def test_foreign_board_request_or_slot_is_404(world):
+    body = lambda req, slot: {'delegate_login': 'becki@example.test', 'scope_kind': 'request',
+        'request_id': str(req.pk), 'signer_id': str(slot.pk), 'idempotency_key': uuid.uuid4().hex}
+    other_dan = world.slots_other['dan@example.test']
+    mine = world.slots['dan@example.test']
+    # same login exists on both boards; the context board decides
+    assert post(GRANTS, body(world.req_other, other_dan)).status_code == 404
+    assert post(GRANTS, body(world.req, other_dan)).status_code == 404
+    assert post(GRANTS, body(world.req_other, mine)).status_code == 404
+    assert post(GRANTS, {**body(world.req, mine), 'request_id': str(uuid.uuid4())}).status_code == 404
+    assert counts() == (0, 0)
+    # and from the other board's context the fixture request is foreign
+    assert post(GRANTS, body(world.req, mine), board='other').status_code == 404
+    assert counts() == (0, 0)
+    assert post(GRANTS, body(world.req, mine)).status_code == 201
+
+
+def test_replayed_create_returns_same_grant(world):
+    first = give(key='same-key')
+    again = give(key='same-key')
+    assert first.status_code == 201 and again.status_code == 200
+    assert first.data['public_id'] == again.data['public_id'] and first.data['id'] == again.data['id']
+    assert re.fullmatch(r'DG-[0-9A-HJKMNP-TV-Z]{8}', first.data['public_id'])
+    assert counts() == (1, 1)
+    clash = give(key='same-key', delegate='ivy@example.test')
+    assert clash.status_code == 422 and clash.data['reason'] == 'idempotency_conflict'
+    assert counts() == (1, 1)
+
+
+def test_grant_rows_immutable_renew_supersedes(world):
+    g = models.SigningGrant.objects.get(pk=give().data['id'])
+    g.expires_at = g.expires_at + timedelta(days=30)
+    with pytest.raises(Exception):
+        g.save()
+    g.refresh_from_db()
+    renewed = post(GRANTS + f'/{g.pk}/renew', {'idempotency_key': 'renew-1'})
+    assert renewed.status_code == 201
+    new = models.SigningGrant.objects.get(pk=renewed.data['id'])
+    g.refresh_from_db()
+    assert new.pk != g.pk and new.supersedes_id == g.pk and new.public_id != g.public_id
+    assert g.revoked_reason == 'superseded' and g.revoked_at and g.revoked_login == 'dan@example.test'
+    assert new.revoked_at is None and new.scope_kind == g.scope_kind and new.delegate_id == g.delegate_id
+    assert [e.kind for e in new.events.order_by('at', 'pk')] == ['renewed']
+    assert sorted(e.kind for e in g.events.all()) == ['created', 'revoked']
+    # renew is replay-safe and a superseded row cannot be renewed into a second successor
+    again = post(GRANTS + f'/{g.pk}/renew', {'idempotency_key': 'renew-1'})
+    assert again.status_code in (200, 201) and again.data['id'] == renewed.data['id']
+    assert models.SigningGrant.objects.count() == 2
+    # the list shows the live row only
+    listed = get(GRANTS).data
+    assert [x['public_id'] for x in listed['given']] == [new.public_id]
+    # revoke is idempotent
+    assert post(GRANTS + f'/{new.pk}/revoke').status_code == 200
+    stamp = models.SigningGrant.objects.get(pk=new.pk).revoked_at
+    assert post(GRANTS + f'/{new.pk}/revoke').status_code == 200
+    again = models.SigningGrant.objects.get(pk=new.pk)
+    assert again.revoked_at == stamp and again.revoked_reason == 'principal'
+    assert models.GrantEvent.objects.filter(grant=new, kind='revoked').count() == 1
+    # a revoked grant never comes back through renew
+    r = post(GRANTS + f'/{new.pk}/renew', {})
+    assert r.status_code == 422 and r.data['reason'] == 'not_renewable'
+
+
+def test_standing_expiry_default_12_months_and_bound(world):
+    now = timezone.now()
+    g = models.SigningGrant.objects.get(pk=give().data['id'])
+    assert timedelta(days=364) <= g.expires_at - now <= timedelta(days=366)
+    ok = give(expires_at=(now + timedelta(days=30)).isoformat())
+    assert ok.status_code == 201
+    over = give(expires_at=(now + timedelta(days=367)).isoformat())
+    assert over.status_code == 422 and over.data['reason'] == 'expiry_too_long'
+    past = give(expires_at=(now - timedelta(days=1)).isoformat())
+    assert past.status_code == 422 and past.data['reason'] == 'expiry_in_past'
+    junk = give(expires_at='next year')
+    assert junk.status_code == 422 and junk.data['reason'] == 'bad_request'
+    for kind in ('doc_types', 'counterparties', 'bogus'):
+        r = give(scope_kind=kind)
+        assert r.status_code == 422 and r.data['reason'] in {'unsupported_scope', 'bad_request'}
+    assert models.SigningGrant.objects.count() == 2
+    # an expiry over the limit on renew is also refused
+    r = post(GRANTS + f'/{g.pk}/renew', {'expires_at': (now + timedelta(days=400)).isoformat()})
+    assert r.status_code == 422 and r.data['reason'] == 'expiry_too_long'
+
+
+def test_one_off_grant_pins_slot_and_ends_with_request(world):
+    from dealroom_sign.delegation import grant_is_valid
+    mine, theirs = world.slots['dan@example.test'], world.slots['outside@example.test']
+    base = {'delegate_login': 'becki@example.test', 'scope_kind': 'request', 'request_id': str(world.req.pk)}
+    bad = post(GRANTS, {**base, 'signer_id': str(theirs.pk), 'idempotency_key': 'a'})
+    assert bad.status_code == 422 and bad.data['reason'] == 'not_your_slot'
+    for incomplete in ({}, {'signer_id': str(mine.pk), 'request_id': None}):
+        r = post(GRANTS, {**base, 'idempotency_key': 'b', **incomplete})
+        assert r.status_code == 422
+    standing_with_slot = give(request_id=str(world.req.pk), signer_id=str(mine.pk))
+    assert standing_with_slot.status_code == 422 and standing_with_slot.data['reason'] == 'bad_request'
+    assert counts() == (0, 0)
+    ok = post(GRANTS, {**base, 'signer_id': str(mine.pk), 'idempotency_key': 'c'})
+    assert ok.status_code == 201
+    assert ok.data['scope_kind'] == 'request' and ok.data['request_id'] == str(world.req.pk)
+    assert ok.data['signer_id'] == str(mine.pk) and ok.data['scope_label'] == 'Only this request'
+    g = models.SigningGrant.objects.get()
+    assert (g.request_id, g.access_id) == (world.req.pk, mine.pk)
+    assert grant_is_valid(g, timezone.now())
+    assert get(GRANTS).data['given'][0]['status'] == 'active'
+    # the slot completes -> the grant ends (and does not come back)
+    mine.completed_at = timezone.now()
+    mine.save()
+    assert not grant_is_valid(models.SigningGrant.objects.get(), timezone.now())
+    assert get(GRANTS).data['given'][0]['status'] == 'ended'
+    mine.completed_at = None
+    mine.save()
+    assert grant_is_valid(models.SigningGrant.objects.get(), timezone.now())
+    world.req.state = 'done'
+    world.req.save()
+    assert not grant_is_valid(models.SigningGrant.objects.get(), timezone.now())
+    r = post(GRANTS + f'/{g.pk}/renew', {})
+    assert r.status_code == 422 and r.data['reason'] == 'not_renewable'
+
+
+# ---------------------------------------------------------------- bindings never revive grants
+
+def manifest(tmp_path, world, bindings, board='fixture'):
+    path = tmp_path / f'm-{uuid.uuid4().hex[:6]}.json'
+    rows = [{'login': f'{n}@example.test', 'send_user_id': world.users[n].pk if send is None else send.pk,
+             'signer_email': f'{n}@example.test', 'role': role, 'enabled': enabled}
+            for n, role, enabled, send in bindings]
+    path.write_text(json.dumps({'board_id': board, 'bindings': rows, 'requests': []}))
+    return str(path)
+
+
+FULL = [('dan', 'writer', True, None), ('becki', 'writer', True, None), ('mgr', 'manager', True, None), ('ivy', 'reader', True, None)]
+
+
+def row(n, **kw):
+    return tuple(kw.get(k, v) for k, v in zip(('n', 'role', 'enabled', 'send'), (n, 'writer', True, None)))
+
+
+def active(grant_id):
+    from dealroom_sign.delegation import grant_is_valid
+    return grant_is_valid(models.SigningGrant.objects.get(pk=grant_id), timezone.now())
+
+
+def test_importer_disable_reenable_and_remap_restore_void_grant_permanently(world, tmp_path):
+    gid = give().data['id']
+    # an unchanged re-import changes nothing and keeps the grant
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, FULL), apply=True)
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).authority_epoch == 1 and active(gid)
+    # disable via the import voids it
+    off = [('becki', 'writer', False, None) if x[0] == 'becki' else x for x in FULL]
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, off), apply=True)
+    g = models.SigningGrant.objects.get(pk=gid)
+    assert g.revoked_at and g.revoked_reason == 'binding_changed' and not active(gid)
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).authority_epoch == 2
+    # re-enable restores the binding but not the grant
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, FULL), apply=True)
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).enabled
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).authority_epoch == 3
+    assert not active(gid)
+    assert models.SigningGrant.objects.get(pk=gid).revoked_at == g.revoked_at
+    # a new grant is voided by a remap of either side, and restoring the mapping does not revive it
+    gid2 = give(delegate='ivy@example.test').data['id']
+    elsewhere = [('dan', 'writer', True, world.users['zed']) if x[0] == 'dan' else x for x in FULL]
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, elsewhere), apply=True)
+    assert models.SigningGrant.objects.get(pk=gid2).revoked_reason == 'binding_changed' and not active(gid2)
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, FULL), apply=True)
+    assert not active(gid2)
+    # a signer_email change counts as an authority change; a role change does not
+    gid3 = give(delegate='mgr@example.test').data['id']
+    roles = [('dan', 'manager', True, None) if x[0] == 'dan' else x for x in FULL]
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, roles), apply=True)
+    assert active(gid3)
+    assert models.GrantEvent.objects.filter(grant_id=gid, kind='revoked', data__reason='binding_changed').count() == 1
+    # new logins get a plain create at epoch 1
+    plus = FULL + [('zed', 'reader', True, None)]
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, plus), apply=True)
+    assert models.BoardStaffBinding.objects.get(board_id='fixture', login='zed@example.test').authority_epoch == 1
+
+
+def test_manifest_omission_and_disable_command_void_grants_then_reenable_does_not_revive(world, tmp_path, capsys):
+    gid = give().data['id']
+    omit_becki = [x for x in FULL if x[0] != 'becki']
+    path = manifest(tmp_path, world, omit_becki)
+    from io import StringIO
+    out = StringIO()
+    call_command('import_board_sign', manifest=path, stdout=out)
+    assert 'becki@example.test' in out.getvalue()                 # the dry run reports it
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).enabled and active(gid)
+    call_command('import_board_sign', manifest=path, apply=True)
+    assert not models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).enabled
+    assert models.SigningGrant.objects.get(pk=gid).revoked_reason == 'binding_changed'
+    # other boards are untouched by this manifest
+    assert models.BoardStaffBinding.objects.get(pk=world.b['dan_other'].pk).enabled
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, FULL), apply=True)
+    assert models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).enabled and not active(gid)
+    # the operator command
+    gid2 = give().data['id']
+    call_command('disable_board_binding', 'fixture', 'becki@example.test')
+    assert not models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk).enabled
+    assert models.SigningGrant.objects.get(pk=gid2).revoked_reason == 'binding_changed'
+    with pytest.raises(CommandError):
+        call_command('disable_board_binding', 'fixture', 'ghost@example.test')
+    with pytest.raises(CommandError):
+        call_command('disable_board_binding', 'other', 'becki@example.test')
+    call_command('import_board_sign', manifest=manifest(tmp_path, world, FULL), apply=True)
+    assert not active(gid2)
+    # a principal who is disabled can no longer create or revoke
+    call_command('disable_board_binding', 'fixture', 'dan@example.test')
+    assert give().status_code == 403
+
+
+def test_update_binding_epoch_and_role_change(world):
+    from dealroom_sign.bindings import update_binding
+    gid = give().data['id']
+    update_binding('fixture', 'dan@example.test', role='manager')
+    b = models.BoardStaffBinding.objects.get(pk=world.b['dan'].pk)
+    assert b.role == 'manager' and b.authority_epoch == 1 and active(gid)
+    update_binding('fixture', 'dan@example.test', enabled=False)
+    b.refresh_from_db()
+    assert b.authority_epoch == 2 and not b.enabled and not active(gid)
+    with pytest.raises(Exception):
+        update_binding('fixture', 'dan@example.test', authority_epoch=99)
+    with pytest.raises(models.BoardStaffBinding.DoesNotExist):
+        update_binding('fixture', 'ghost@example.test', enabled=False)
+
+
+def test_epoch_mismatch_voids_grant_even_without_update_binding(world):
+    """If some other writer ever changed a binding, the first predicate check revokes for good."""
+    gid = give().data['id']
+    models.BoardStaffBinding.objects.filter(pk=world.b['becki'].pk).update(authority_epoch=7)  # test-only direct write
+    assert not active(gid)
+    assert models.SigningGrant.objects.get(pk=gid).revoked_reason == 'binding_changed'
+    models.BoardStaffBinding.objects.filter(pk=world.b['becki'].pk).update(authority_epoch=1)
+    assert not active(gid)
+
+
+def test_only_update_binding_writes_bindings():
+    root = Path(__file__).resolve().parents[1]
+    offenders = []
+    for path in sorted(root.rglob('*.py')):
+        rel = path.relative_to(root)
+        if rel.parts[0] in {'tests', 'migrations', 'e2e'} or rel.name == 'bindings.py':
+            continue
+        text = path.read_text()
+        if 'BoardStaffBinding' not in text and 'board_binding' not in text and 'binding' not in text:
+            continue
+        tree = ast.parse(text)
+        tainted = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id == 'BoardStaffBinding'
+                                                    or isinstance(n, ast.Attribute) and n.attr == 'board_binding'
+                                                    for n in ast.walk(node.value)):
+                for target in node.targets:
+                    for n in ast.walk(target):
+                        if isinstance(n, ast.Name):
+                            tainted.add(n.id)
+            if isinstance(node, (ast.For, ast.comprehension)) and any(isinstance(n, ast.Name) and n.id == 'BoardStaffBinding'
+                                                                      for n in ast.walk(node.iter)):
+                for n in ast.walk(node.target):
+                    if isinstance(n, ast.Name):
+                        tainted.add(n.id)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                continue
+            attr, recv = node.func.attr, node.func.value
+            names = {n.id for n in ast.walk(recv) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(recv) if isinstance(n, ast.Attribute)}
+            on_model = 'BoardStaffBinding' in names
+            if attr in {'update', 'update_or_create', 'bulk_update', 'delete'} and on_model:
+                offenders.append(f'{rel}:{node.lineno} {attr}')
+            if attr == 'save' and (names & tainted or 'board_binding' in names or any('binding' in n.lower() for n in names)):
+                offenders.append(f'{rel}:{node.lineno} save')
+    assert not offenders, offenders
+    assert (root / 'bindings.py').exists()
+
+
+def test_deactivated_send_user_fails_grant_predicate(world):
+    for who in ('becki', 'dan'):
+        gid = give(login='dan@example.test' if who == 'becki' else 'becki@example.test',
+                   delegate='becki@example.test' if who == 'becki' else 'dan@example.test').data['id']
+        assert active(gid)
+        user = world.users[who]
+        user.is_active = False
+        user.save()
+        assert not active(gid)
+        user.is_active = True
+        user.save()
+        assert not active(gid)                                    # and it does not come back
+    gid = give(delegate='ivy@example.test').data['id']
+    ivy = world.users['ivy']
+    ivy.is_staff = False
+    ivy.save()
+    assert not active(gid)
+
+
+def test_expired_grant_fails_predicate_without_revoking(world):
+    from dealroom_sign.delegation import grant_is_valid
+    gid = give(expires_at=(timezone.now() + timedelta(days=2)).isoformat()).data['id']
+    g = models.SigningGrant.objects.get(pk=gid)
+    assert grant_is_valid(g, timezone.now())
+    assert not grant_is_valid(g, timezone.now() + timedelta(days=3))
+    assert models.SigningGrant.objects.get(pk=gid).revoked_at is None
+    assert get(GRANTS).data['given'][0]['status'] == 'active'
+
+
+def test_delegate_cannot_modify_principal_grant(world):
+    gid = give().data['id']
+    snapshot = list(models.SigningGrant.objects.values())
+    events = models.GrantEvent.objects.count()
+    for who in ('becki@example.test', 'ivy@example.test', 'mgr@example.test'):
+        assert post(GRANTS + f'/{gid}/revoke', login=who).status_code == 404
+        assert post(GRANTS + f'/{gid}/renew', {}, login=who).status_code == 404
+    assert post(GRANTS + f'/{gid}/revoke', login='zed@example.test', board='other').status_code == 404
+    assert post(GRANTS + f'/{uuid.uuid4()}/revoke').status_code == 404
+    assert post(GRANTS + '/not-a-uuid/revoke').status_code == 404
+    assert list(models.SigningGrant.objects.values()) == snapshot and models.GrantEvent.objects.count() == events
+    # the delegate cannot create a grant in the principal's name either, and sees it as received
+    received = get(GRANTS, login='becki@example.test').data
+    assert [g['id'] for g in received['received']] == [gid] and received['given'] == []
+
+
+def test_grant_events_not_in_activity_api_two_boards_one_org(world):
+    before = Activity.objects.count()
+    a = give()
+    assert a.status_code == 201
+    b = post(GRANTS, {'delegate_login': 'zed@example.test', 'scope_kind': 'all', 'idempotency_key': 'zz'}, board='other')
+    assert b.status_code == 201, b.data
+    assert post(GRANTS + f"/{a.data['id']}/renew", {}).status_code == 201
+    assert post(GRANTS + f"/{b.data['id']}/revoke", board='other').status_code == 200
+    assert models.GrantEvent.objects.count() >= 5
+    assert Activity.objects.count() == before
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION='Bearer ' + str(RefreshToken.for_user(world.users['mgr']).access_token))
+    listing = client.get('/api/v1/dealroom/activity/')
+    assert listing.status_code == 200
+    text = listing.content.decode()
+    assert 'DG-' not in text and 'delegat' not in text.lower() and 'grant' not in text.lower().replace('grants', '')
+    for ev in models.GrantEvent.objects.all():
+        assert client.get(f'/api/v1/dealroom/activity/{ev.pk}/').status_code == 404
+    for act in Activity.objects.all()[:5]:
+        assert 'DG-' not in json.dumps(act.data)
+
+
+def test_audit_list_principal_vs_manager_scope(world):
+    a = give(delegate='becki@example.test').data            # dan -> becki, fixture
+    b = give(login='ivy@example.test', delegate='mgr@example.test').data   # ivy -> mgr, fixture
+    c = post(GRANTS, {'delegate_login': 'zed@example.test', 'scope_kind': 'all', 'idempotency_key': 'o'}, board='other').data
+    post(GRANTS + f"/{a['id']}/revoke")
+
+    def ids(r):
+        return {g['id'] for g in r.data['grants']}
+
+    dan = get(AUDIT)
+    assert dan.status_code == 200 and dan.data['scope'] == 'own' and ids(dan) == {a['id']}
+    kinds = sorted(e['kind'] for e in dan.data['events'])
+    assert kinds == ['created', 'revoked']
+    assert all(e['grant'] == a['public_id'] and e['board'] == 'fixture' for e in dan.data['events'])
+    delegate = get(AUDIT, login='becki@example.test')
+    assert delegate.data['scope'] == 'own' and ids(delegate) == {a['id']}      # as delegate
+    assert ids(get(AUDIT, login='mgr@example.test', board='fixture')) >= {a['id'], b['id']}
+    mgr = get(AUDIT, login='mgr@example.test')
+    assert mgr.data['scope'] == 'board' and ids(mgr) == {a['id'], b['id']} and c['id'] not in ids(mgr)
+    assert {e['grant'] for e in mgr.data['events']} == {a['public_id'], b['public_id']}
+    assert ids(get(AUDIT, login='ivy@example.test')) == {b['id']}               # a reader sees only own
+    assert ids(get(AUDIT, login='zed@example.test', board='other')) == {c['id']}
+    other_mgr = get(AUDIT + '?board=fixture', login='zed@example.test', board='other')
+    assert other_mgr.status_code == 403                                           # context board wins
+    assert get(AUDIT + '?bogus=1', login='dan@example.test').status_code == 400
+
+
+def test_grant_list_shows_only_own_grants_given_and_received(world):
+    a = give().data
+    give(login='ivy@example.test', delegate='mgr@example.test')
+    r = get(GRANTS).data
+    assert [g['id'] for g in r['given']] == [a['id']] and r['received'] == []
+    assert r['given'][0]['delegate']['name'] and r['given'][0]['scope_label'] == 'All requests'
+    assert get(GRANTS, login='mgr@example.test').data['received'][0]['principal']['login'] == 'ivy@example.test'
+    assert get(GRANTS, login='zed@example.test', board='other').data == {'given': [], 'received': []}
+
+
+def test_registry_tool_parity_delegation():
+    reg = registry()
+    for oid, method in OPS.items():
+        assert oid in reg, oid
+        assert reg[oid]['boundary'] == 'staff' and reg[oid]['human_only'] is True and reg[oid]['method'] == method
+        if method == 'POST':
+            assert reg[oid]['widens_access'] is True or reg[oid]['widens_access'] == 'evaluate_change'
+    root = Path(__file__).resolve().parents[3]
+    tool_map = json.loads((root / 'backend/dealroom_sign/tool_map.json').read_text())
+    tools = {x['operation_id']: x for x in json.loads((root / 'mcp-server/coneshare_mcp/dealroom_tools.json').read_text())}
+    for oid in OPS:
+        assert tool_map[oid].endswith('not-agent-callable'), oid
+        assert tools[oid]['human_only'] is True
+    # The MCP registration describes every one of them as human-session only and exposes no agent write.
+    source = root / 'mcp-server/coneshare_mcp/dealroom.py'
+    register = next(n for n in ast.parse(source.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'register')
+    scope = {'json': json, 'Path': Path, '__file__': str(source), 'RegistryTool': lambda **kw: SimpleNamespace(**kw)}
+    exec(compile(ast.Module(body=[register], type_ignores=[]), str(source), 'exec'), scope)
+    mcp = Mock()
+    scope['register'](mcp)
+    described = {c.args[0].endpoint['operation_id']: c.args[0].description for c in mcp.add_tool.call_args_list}
+    for oid in OPS:
+        assert 'verified human board session' in described[oid].lower(), oid
+        assert 'JWT' not in described[oid]
+    # no delegation operation is open to the agent tier by registry classification
+    assert not [o for o in reg if 'Delegation' in o and o not in OPS]
+
+
+def test_request_detail_offers_only_the_callers_own_open_slot(world):
+    path = PREFIX + f'/requests/{world.req.pk}'
+    mine = world.slots['dan@example.test']
+    detail = get(path)
+    assert detail.status_code == 200, detail.content
+    assert detail.data['own_slot'] == {'signer_id': str(mine.pk), 'email': 'dan@example.test'}
+    assert str(world.slots['outside@example.test'].pk) not in detail.content.decode()
+    assert get(path, login='becki@example.test').data['own_slot'] is None          # no slot of theirs
+    assert get(path, via='service:fixture-agent').data['own_slot'] is None          # never for a non-human context
+    mine.completed_at = timezone.now()
+    mine.save()
+    assert get(path).data['own_slot'] is None                                        # a signed slot cannot be delegated

@@ -290,6 +290,186 @@
     "recipient": false
   },
   {
+    "human_only": true,
+    "method": "GET",
+    "multipart": false,
+    "name": "dealroom_sign_DelegationAuditView_endpoint_get",
+    "operation_id": "dealroom_sign_DelegationAuditView_endpoint_get",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "board": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/delegation/audit",
+    "path_params": [],
+    "query_params": [
+      "board"
+    ],
+    "recipient": false
+  },
+  {
+    "human_only": true,
+    "method": "GET",
+    "multipart": false,
+    "name": "dealroom_sign_DelegationGrantListView_endpoint_get",
+    "operation_id": "dealroom_sign_DelegationGrantListView_endpoint_get",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "board": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/delegation/grants",
+    "path_params": [],
+    "query_params": [
+      "board"
+    ],
+    "recipient": false
+  },
+  {
+    "human_only": true,
+    "method": "POST",
+    "multipart": false,
+    "name": "dealroom_sign_DelegationGrantListView_endpoint_post",
+    "operation_id": "dealroom_sign_DelegationGrantListView_endpoint_post",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Slice D1. The principal is never an input: it is the verified board login.",
+          "properties": {
+            "delegate_login": {
+              "maxLength": 254,
+              "minLength": 1,
+              "type": "string"
+            },
+            "expires_at": {
+              "format": "date-time",
+              "nullable": true,
+              "type": "string"
+            },
+            "idempotency_key": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "notify_principal": {
+              "default": true,
+              "type": "boolean"
+            },
+            "request_id": {
+              "format": "uuid",
+              "nullable": true,
+              "type": "string"
+            },
+            "scope_kind": {
+              "maxLength": 24,
+              "minLength": 1,
+              "type": "string"
+            },
+            "signer_id": {
+              "format": "uuid",
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          "required": [
+            "delegate_login",
+            "idempotency_key",
+            "scope_kind"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/delegation/grants",
+    "path_params": [],
+    "query_params": [],
+    "recipient": false
+  },
+  {
+    "human_only": true,
+    "method": "POST",
+    "multipart": false,
+    "name": "dealroom_sign_DelegationGrantRenewView_endpoint_post",
+    "operation_id": "dealroom_sign_DelegationGrantRenewView_endpoint_post",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "expires_at": {
+              "format": "date-time",
+              "nullable": true,
+              "type": "string"
+            },
+            "idempotency_key": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "grant_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "grant_id"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/delegation/grants/{grant_id}/renew",
+    "path_params": [
+      "grant_id"
+    ],
+    "query_params": [],
+    "recipient": false
+  },
+  {
+    "human_only": true,
+    "method": "POST",
+    "multipart": false,
+    "name": "dealroom_sign_DelegationGrantRevokeView_endpoint_post",
+    "operation_id": "dealroom_sign_DelegationGrantRevokeView_endpoint_post",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "grant_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "grant_id"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/delegation/grants/{grant_id}/revoke",
+    "path_params": [
+      "grant_id"
+    ],
+    "query_params": [],
+    "recipient": false
+  },
+  {
     "human_only": false,
     "method": "GET",
     "multipart": false,
@@ -317,14 +497,31 @@
       "properties": {
         "body": {
           "properties": {
+            "board_id": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
             "idempotency_key": {
               "maxLength": 200,
               "minLength": 1,
               "type": "string"
             },
+            "placement": {
+              "description": "* `auto` - auto\n* `sender` - sender",
+              "enum": [
+                "auto",
+                "sender"
+              ],
+              "type": "string"
+            },
             "recipients": {
               "items": {
                 "properties": {
+                  "company": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
                   "email": {
                     "format": "email",
                     "minLength": 1,
@@ -420,19 +617,50 @@
                     "maximum": 20,
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string"
                   }
                 },
                 "required": [
                   "email",
-                  "fields",
                   "name"
                 ],
                 "type": "object"
               },
               "type": "array"
             },
+            "requester": {},
             "room_id": {
               "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "task_ref": {
+              "allOf": [
+                {
+                  "properties": {
+                    "id": {
+                      "maxLength": 500,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "title": {
+                      "maxLength": 500,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              ],
+              "nullable": true
+            },
+            "title": {
+              "maxLength": 500,
               "minLength": 1,
               "type": "string"
             },
@@ -823,6 +1051,42 @@
   },
   {
     "human_only": true,
+    "method": "POST",
+    "multipart": false,
+    "name": "dealroom_sign_SignatureEmailRetryView_endpoint_post",
+    "operation_id": "dealroom_sign_SignatureEmailRetryView_endpoint_post",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "effect_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect_id",
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/requests/{request_id}/emails/{effect_id}/retry",
+    "path_params": [
+      "effect_id",
+      "request_id"
+    ],
+    "query_params": [],
+    "recipient": false
+  },
+  {
+    "human_only": true,
     "method": "GET",
     "multipart": false,
     "name": "dealroom_sign_SignaturePageListView_endpoint_get",
@@ -912,6 +1176,42 @@
       "kind",
       "snapshot_id"
     ],
+    "recipient": false
+  },
+  {
+    "human_only": true,
+    "method": "POST",
+    "multipart": false,
+    "name": "dealroom_sign_SignatureSignerRevokeView_endpoint_post",
+    "operation_id": "dealroom_sign_SignatureSignerRevokeView_endpoint_post",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "signer_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "signer_id"
+      ],
+      "type": "object"
+    },
+    "path": "/api/v1/dealroom-sign/requests/{request_id}/signers/{signer_id}/revoke-room",
+    "path_params": [
+      "request_id",
+      "signer_id"
+    ],
+    "query_params": [],
     "recipient": false
   },
   {
