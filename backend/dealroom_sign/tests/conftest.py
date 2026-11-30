@@ -17,12 +17,10 @@ def timestamping_off_in_the_preview(settings):
     settings.SIGN_TSA_URL, settings.SIGN_TSA_ROOTS, settings.SIGN_TSA_PREVIEW_UNTIMESTAMPED = '', '', True
 
 
-@pytest.fixture(autouse=True)
-def neutral_evidence_where_final_files_is_stubbed(request, monkeypatch):
-    """Older mail tests stub `final_files` and file no manifest rows. They get a neutral evidence block; every test that
-    files a real manifest (D3 amendment 1, D4) reads the real `final_evidence`."""
-    if request.module.__name__.endswith('test_delegation_d4'):
-        return
+@pytest.fixture
+def neutral_evidence(monkeypatch):
+    """For the older mail tests that fake the final files (`final_files` mocked or `files=` passed) and file no manifest:
+    a missing manifest gets a neutral evidence block. Opt-in per test; every manifest-backed test reads the real `final_evidence`."""
     from dealroom_sign import counterparty_mail
     from dealroom_sign.client import SignError
     real = counterparty_mail.final_evidence

@@ -63,6 +63,7 @@ def completed(access):
 
 
 @pytest.mark.parametrize('size,attached', [(9_999_999, True), (10_000_000, True), (10_000_001, False)])
+@pytest.mark.usefixtures('neutral_evidence')
 def test_final_copy_size_threshold_and_real_filenames(access, size, attached):
     effect = completed(access)
     files = [('Mutual NDA — signed.pdf', b'%PDF-' + b'x'*(size-10)), ('Signing certificate.pdf', b'%PDF-')]
@@ -77,6 +78,7 @@ def test_final_copy_size_threshold_and_real_filenames(access, size, attached):
     assert '.pdf.pdf' not in message.message().as_string()
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_final_mime_cap_falls_back_as_a_pair_and_room_expiry_holds_mail(access, settings):
     effect = completed(access)
     settings.SIGN_SMTP_SIZE = 12_000
@@ -140,6 +142,7 @@ def test_interrupted_effect_is_uncertain_and_waiting_signer_is_not_invited(acces
     assert other.state == 'pending' and not getattr(mail, 'outbox', [])
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_mime_hash_matches_the_message_actually_sent_and_size_rejection_uses_link(access):
     import hashlib
     import smtplib
@@ -176,6 +179,7 @@ def test_incoming_requester_must_be_bound_before_native_release(access):
     native.distribute.assert_not_called()
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_sender_name_follows_the_app_sign_for_invitations_dealroom_for_copies(access):
     # Owner, 15 Nov 2026: the app is "Sign" while signing and "Dealroom" once signed, so the From name matches the
     # email's own header ("Fleet | Sign" on the invitation, "Fleet | Dealroom" on the fully-signed copy).

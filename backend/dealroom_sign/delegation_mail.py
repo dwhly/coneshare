@@ -137,6 +137,13 @@ def compose(effect, *, force_link=False, smtp_size=0):
     return message
 
 
+def record_delivery(effect, message):
+    """How this copy was composed (attached or link-only), stored before it is sent, so a failed or uncertain send still says what it was."""
+    if effect.kind == 'delegate_copy':
+        effect.payload = {**effect.payload, 'delivery': message.delivery}
+        effect.save(update_fields=['payload', 'updated_at'])
+
+
 def send(effect_id):
     with transaction.atomic():
         effect = DelegationEffect.objects.select_for_update().get(pk=effect_id)
@@ -156,6 +163,7 @@ def send(effect_id):
             smtp_size = int(advertised) if str(advertised).isdigit() else 0
         message = compose(effect, smtp_size=smtp_size)
         message.connection = connection
+        record_delivery(effect, message)
     except Exception as exc:
         effect.state, effect.last_error = 'pending', ('mail_preparation_' + type(exc).__name__)[:100]
         effect.save(update_fields=['state', 'last_error', 'updated_at'])
@@ -168,17 +176,17 @@ def send(effect_id):
                 raise
             message = compose(effect, force_link=True, smtp_size=smtp_size)
             message.connection = connection
+            record_delivery(effect, message)
             accepted = message.send(fail_silently=False)
         if accepted != 1:
             raise smtplib.SMTPRecipientsRefused({effect.target_email: (550, b'rejected')})
         effect.state, effect.last_error = 'succeeded', ''
-        effect.payload = {**effect.payload, 'delivery': getattr(message, 'delivery', '')}
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError, ConnectionRefusedError):
         effect.state, effect.last_error = 'failed', 'mail_rejected'
     except Exception:
         # Acceptance is unknown: never send again blindly.
         effect.state, effect.last_error = 'delivery_uncertain', 'mail_acceptance_unknown'
-    effect.save(update_fields=['state', 'last_error', 'payload', 'updated_at'])
+    effect.save(update_fields=['state', 'last_error', 'updated_at'])
     try:
         connection.close()
     except Exception:

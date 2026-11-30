@@ -15,11 +15,11 @@ from django.utils import timezone
 
 from dealroom_sign import delegation_certificate as cert, delegation_mail, models, recipient_proxy, sign_for, timestamps
 from dealroom_sign.client import SignError
-from dealroom_sign.counterparty_mail import compose as counterparty_compose, copy_status, final_evidence, final_files
+from dealroom_sign.counterparty_mail import compose as counterparty_compose, copy_status, final_evidence, send_effect
 from dealroom_sign.models import CounterpartyEffect, DelegationEffect, ExecutedArtifact, ObservedSignEvent
 from dealroom_sign.tests.fake_tsa import FakeTsa
 from dealroom_sign.tests.test_delegated_signing import DAN, PACKAGE, dw, grant_to_becki, make_pdf, panel, signed_op, world  # noqa: F401
-from dealroom_sign.tests.test_delegated_signing_amend1 import pdfs, publish, served
+from dealroom_sign.tests.test_delegated_signing_amend1 import FakeSmtp, pdfs, publish, served
 
 pytestmark = pytest.mark.django_db
 HEX = re.compile(r'[0-9a-f]{64}')
@@ -86,6 +86,28 @@ def seal(tsa, content=None, *, stamped=True, mode='ok'):
     return out.getvalue()
 
 
+def with_second_token(sealed, other):
+    """The seal's signature-timestamp attribute holds two tokens: an untrusted one first, the real one second (unsigned attributes are not covered by the seal)."""
+    from asn1crypto import cms
+    def parts(pdf):
+        found = re.search(rb'/Contents ?<([0-9a-fA-F]+)>', pdf)
+        info = cms.ContentInfo.load(bytes.fromhex(found.group(1).decode()))
+        return found, info, info['content']['signer_infos'][0]
+    found, info, signer = parts(sealed)
+    def token(signer_info):
+        return next(a for a in signer_info['unsigned_attrs'] if a['type'].native == 'signature_time_stamp_token')['values'][0]
+    first, second = cms.ContentInfo.load(token(parts(other)[2]).dump()), cms.ContentInfo.load(token(signer).dump())
+    for each in (first, second):                                        # leaf only: the reserved space is limited, the roots are pinned anyway
+        each['content']['certificates'] = cms.CertificateSet([c for c in each['content']['certificates'] if c.chosen.subject != c.chosen.issuer])
+    attrs = [a for a in signer['unsigned_attrs'] if a['type'].native != 'signature_time_stamp_token']
+    attrs.append(cms.CMSAttribute({'type': 'signature_time_stamp_token', 'values': [first, second]}))
+    signer['unsigned_attrs'] = cms.CMSAttributes(attrs)
+    raw = info.dump(force=True)
+    width = len(found.group(1))
+    assert len(raw) * 2 <= width
+    return sealed[:found.start(1)] + raw.hex().encode().ljust(width, b'0') + sealed[found.end(1):]
+
+
 def sealed_set(tsa, **kwargs):
     return dict(pdfs(), sealed_pdf=seal(tsa, **kwargs))
 
@@ -143,7 +165,7 @@ def test_a_swapped_certificate_is_refused(dw, tsa):
     nothing_filed(dw.slots[DAN].workflow_id)
 
 
-@pytest.mark.parametrize('mode', ['down', 'garbage', 'wrong_imprint'])
+@pytest.mark.parametrize('mode', ['down', 'garbage'])
 def test_tsa_down_holds_publication_and_nothing_is_mailed(dw, tsa, mode):
     signed_op(dw)
     sealed = sealed_set(tsa)
@@ -182,8 +204,8 @@ def test_connection_refused_holds_publication(dw, tsa):
     nothing_filed(dw.slots[DAN].workflow_id)
 
 
-@pytest.mark.parametrize('mode', ['rogue', 'no_eku'])
-def test_untrusted_and_no_eku_tokens_hold_publication(dw, tsa, mode):
+@pytest.mark.parametrize('mode', ['rogue', 'no_eku', 'wrong_imprint'])
+def test_untrusted_no_eku_and_wrong_imprint_tokens_hold_publication(dw, tsa, mode):
     signed_op(dw)
     sealed = sealed_set(tsa)
     tsa.mode = mode
@@ -268,13 +290,17 @@ def test_tsa_calls_run_outside_every_db_lock_and_transaction(dw, tsa):
 
 # ================================================================ the Sign PDF's timestamp, verified before filing or mailing
 
-@pytest.mark.parametrize('case', ['none', 'rogue', 'appended', 'tampered', 'pin'])
+@pytest.mark.parametrize('case', ['none', 'rogue', 'wrong_imprint', 'two_tokens', 'appended', 'tampered', 'pin'])
 def test_seal_requires_valid_tsa_token(dw, tsa, case):
     signed_op(dw)
     if case == 'none':
         sealed = seal(tsa, stamped=False)
     elif case == 'rogue':
         sealed = seal(tsa, mode='rogue')
+    elif case == 'wrong_imprint':
+        sealed = seal(tsa, mode='wrong_imprint')         # a valid, trusted token over other bytes
+    elif case == 'two_tokens':
+        sealed = with_second_token(seal(tsa), seal(tsa, mode='rogue'))
     elif case == 'appended':
         sealed = seal(tsa) + b'\n% an unsigned revision after the seal\n'
     elif case == 'tampered':
@@ -402,10 +428,49 @@ def test_final_evidence_reads_only_the_manifest(dw, tsa):
     assert gone.value.code == 'copy_not_ready'
 
 
-def test_every_composer_calls_the_manifest_evidence():
-    for name in ('counterparty_mail.py', 'delegation_mail.py'):
-        text = (PACKAGE / name).read_text()
-        assert 'final_evidence' in text, name
+def test_every_composer_refuses_when_the_manifest_evidence_is_gone(dw, tsa):
+    signed_op(dw)
+    work = publish(dw, sealed=sealed_set(tsa))
+    access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+    copy = delegation_mail.enqueue('delegate_copy', 'becki@example.test', 'gone', {'title': 't', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})
+    with served(dw)[0], patch('dealroom_sign.counterparty_mail.get_tenant_brand') as brand, \
+            patch('dealroom_sign.counterparty_mail.final_files', return_value=[('x — signed.pdf', b'%PDF-x')]):     # the files read passes; only the evidence read is left
+        brand.return_value = SimpleNamespace(logo_bytes=None, chrome='#111', name='Fleet')
+        ExecutedArtifact.objects.filter(workflow=work, kind='sealed_pdf').delete()
+        for compose in (lambda: counterparty_compose(Mock(access=access, kind='fully_signed', message_id='<m@example.test>')), lambda: delegation_mail.compose(copy)):
+            with pytest.raises(SignError) as gone:
+                compose()
+            assert gone.value.code == 'copy_not_ready'
+
+
+def preview_publication_then_tsa_required(dw, tsa):
+    """A delegated request completed in the untimestamped preview; later the TSA is configured and the preview switch turned off."""
+    dw.settings.SIGN_TSA_URL, dw.settings.SIGN_TSA_PREVIEW_UNTIMESTAMPED = '', True
+    signed_op(dw)
+    work = publish(dw)
+    assert ExecutedArtifact.objects.get(workflow=work, kind='delegation_certificate').tsa_time is None
+    dw.settings.SIGN_TSA_URL, dw.settings.SIGN_TSA_PREVIEW_UNTIMESTAMPED = tsa.url, False
+    return work
+
+
+def test_copies_of_a_request_filed_untimestamped_are_held_once_a_tsa_is_required(dw, tsa):
+    work = preview_publication_then_tsa_required(dw, tsa)
+    access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+    pending = delegation_mail.enqueue('delegate_copy', 'becki@example.test', 'held', {'title': 't', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})
+    mine = CounterpartyEffect.objects.filter(access=access).first() or party_effects(dw, work)['principal']
+    smtp = FakeSmtp()
+    with served(dw)[0], patch('dealroom_sign.counterparty_mail.get_tenant_brand') as brand, patch('dealroom_sign.delegation_mail.get_connection', return_value=smtp), \
+            patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=Mock()), patch('dealroom_sign.counterparty_mail.StableMessage.send', autospec=True) as sent:
+        brand.return_value = SimpleNamespace(logo_bytes=None, chrome='#111', name='Fleet')
+        with pytest.raises(SignError) as held:
+            counterparty_compose(Mock(access=access, kind='fully_signed', message_id='<m@example.test>'))
+        assert held.value.code == 'copy_not_ready'
+        send_effect(mine.pk)
+        delegation_mail.send(pending.pk)
+    mine.refresh_from_db()
+    pending.refresh_from_db()
+    assert mine.state != 'succeeded' and pending.state != 'succeeded' and not sent.called and smtp.sent == []
+    assert pending.last_error.startswith('mail_preparation_SignError')
 
 
 # ================================================================ copy delivery status per party
@@ -466,7 +531,7 @@ def test_request_detail_exposes_copies_for_humans_only(dw, tsa):
     assert agent.status_code == 200 and agent.data['human'] is False and agent.data['copies'] is None
 
 
-def test_send_effects_record_how_the_copy_went(dw, tsa):
+def test_composers_say_how_the_copy_was_composed(dw, tsa):
     signed_op(dw)
     work = publish(dw, sealed=sealed_set(tsa))
     effects = party_effects(dw, work)
@@ -478,6 +543,80 @@ def test_send_effects_record_how_the_copy_went(dw, tsa):
         delegate = delegation_mail.compose(effects['delegate'])
         delegate_link = delegation_mail.compose(effects['delegate'], force_link=True)
     assert (attached.delivery, link.delivery, delegate.delivery, delegate_link.delivery) == ('attached', 'link_only', 'attached', 'link_only')
+
+
+OUTCOMES = {                      # how the relay answered -> (effect state, delivery stored, copy status)
+    'accepted': (None, 'succeeded', 'attached', 'relay_accepted_attached'),
+    'too_large_552': ('552', 'succeeded', 'link_only', 'relay_accepted_link_only'),
+    'rejected': ('rejected', 'failed', 'attached', 'failed'),
+    'unknown': ('unknown', 'delivery_uncertain', 'attached', 'uncertain'),
+}
+
+
+@pytest.mark.parametrize('outcome', list(OUTCOMES))
+def test_counterparty_send_stores_how_the_copy_went(dw, tsa, outcome):
+    import smtplib
+    signed_op(dw)
+    work = publish(dw, sealed=sealed_set(tsa))
+    access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+    CounterpartyEffect.objects.all().delete()
+    effect = enqueue_copy(access)
+    how, state, delivery, shown = OUTCOMES[outcome]
+    calls = []
+
+    def relay(message, *a, **k):
+        calls.append(bool(message.attachments))
+        if how == '552' and message.attachments:
+            raise smtplib.SMTPDataError(552, b'too large')
+        if how == 'rejected':
+            raise smtplib.SMTPRecipientsRefused({access.email: (550, b'no')})
+        if how == 'unknown':
+            raise OSError('connection dropped after DATA')
+        return 1
+    with served(dw)[0], patch('dealroom_sign.counterparty_mail.get_tenant_brand') as brand, patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=Mock()), \
+            patch('dealroom_sign.counterparty_mail.StableMessage.send', autospec=True, side_effect=relay):
+        brand.return_value = SimpleNamespace(logo_bytes=None, chrome='#111', name='Fleet')
+        send_effect(effect.pk)
+    effect.refresh_from_db()
+    assert (effect.state, effect.delivery) == (state, delivery), calls
+    assert calls == ([True, False] if how == '552' else [True])
+    assert [p['state'] for p in copy_status(work)['parties'] if p['effect_id'] == str(effect.pk)] == [shown]
+
+
+def enqueue_copy(access):
+    from dealroom_sign.counterparty_mail import enqueue
+    return enqueue(access, 'fully_signed', 'send-test')
+
+
+class RefusingSmtp(FakeSmtp):
+    def __init__(self, how, **kwargs):
+        super().__init__(**kwargs)
+        self.how = how
+
+    def send_messages(self, messages):
+        import smtplib
+        if self.how == 'rejected':
+            raise smtplib.SMTPRecipientsRefused({'becki@example.test': (550, b'no')})
+        if self.how == 'unknown':
+            raise OSError('connection dropped after DATA')
+        return super().send_messages(messages)
+
+
+@pytest.mark.parametrize('outcome', list(OUTCOMES))
+def test_delegate_send_stores_how_the_copy_went_before_it_is_sent(dw, tsa, outcome):
+    signed_op(dw)
+    work = publish(dw, sealed=sealed_set(tsa))
+    access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+    DelegationEffect.objects.filter(kind='delegate_copy').delete()
+    effect = delegation_mail.enqueue('delegate_copy', 'becki@example.test', f'{work.pk}:{outcome}:copy', {
+        'title': 'Mutual NDA', 'principal': 'Dan', 'delegate': 'Becki', 'board': 'fixture', 'workflow': str(work.pk), 'access': str(access.pk)})
+    how, state, delivery, shown = OUTCOMES[outcome]
+    smtp = RefusingSmtp(how, size='50000000', refuse=how == '552')
+    with served(dw)[0], patch('dealroom_sign.delegation_mail.get_connection', return_value=smtp):
+        delegation_mail.send(effect.pk)
+    effect.refresh_from_db()
+    assert (effect.state, effect.payload['delivery']) == (state, delivery)
+    assert [p['state'] for p in copy_status(work)['parties'] if p['role'] == 'delegate'] == [shown]
 
 
 # ================================================================ settings, dependency and structure

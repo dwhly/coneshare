@@ -138,6 +138,7 @@ def test_nit4_empty_native_token_denied(access, name, value):
         authorize_rpc(request, access, envelope(access.workflow))
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_nit6_final_footer_refers_to_link(access):
     message = compose(completed(access), files=[])
     for body in [message.body, message.alternatives[0][0]]:
@@ -161,6 +162,7 @@ def test_nit12_release_mismatch_is_held_once(access):
     native.verify_release.assert_called_once()
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_major3_multiple_signers_have_neutral_rows_and_no_addresses(access):
     effect = completed(access)
     access.workflow.recipients = [
@@ -209,6 +211,7 @@ def test_nit5_retry_requires_explicit_board_binding(access):
     assert can_retry_email(request, row) is False
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_major3_address_valued_display_labels_stay_private(access):
     effect = completed(access)
     access.sender['name'] = 'sender@example.test'

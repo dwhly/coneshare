@@ -180,6 +180,7 @@ def test_nit6_each_failed_delivery_attempt_has_history(access):
     assert len(set(events.values_list('source_id', flat=True))) == 2
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_m3_private_final_mail_and_nit5_distinct_copy(access):
     effect = completed(access)
     access.sender = {**access.sender, 'name': 'Requester'}
@@ -199,6 +200,7 @@ def test_m3_private_final_mail_and_nit5_distinct_copy(access):
         assert 'fully signed' in text
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_minor2_final_date_is_stable_completion_time(access):
     effect = completed(access)
     access.workflow.completed_at = datetime(2026, 11, 14, 23, 42, tzinfo=dt_timezone.utc)
@@ -258,6 +260,7 @@ def test_minor11_code_history_survives_rotation(access):
 
 @pytest.mark.parametrize('response', [smtplib.SMTPSenderRefused(552, b'SIZE exceeded', 'sender@fleet.test'),
     smtplib.SMTPDataError(552, b'SIZE exceeded')])
+@pytest.mark.usefixtures('neutral_evidence')
 def test_minor1_relay_size_rejection_recomposes_pair_once(access, response):
     effect = completed(access)
     with patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=envelope(access.workflow, 'COMPLETED')), \
@@ -268,6 +271,7 @@ def test_minor1_relay_size_rejection_recomposes_pair_once(access, response):
     assert effect.state == 'succeeded' and send.call_count == 2
 
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_minor1_cap_uses_actual_smtp_crlf_bytes(access, settings):
     effect = completed(access)
     files = [('signed.pdf', b'%PDF-'+b'x'*3000), ('cert.pdf', b'%PDF-b')]
@@ -278,6 +282,7 @@ def test_minor1_cap_uses_actual_smtp_crlf_bytes(access, settings):
 
 
 @pytest.mark.parametrize('incoming', [False, True])
+@pytest.mark.usefixtures('neutral_evidence')
 def test_minor10_requester_gets_separate_copy_without_other_capability(access, incoming):
     from dealroom_sign import counterparty_mail
     work = access.workflow

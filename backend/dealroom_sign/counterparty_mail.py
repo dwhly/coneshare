@@ -22,6 +22,7 @@ from .counterparty import (access_state, alternate_code, capability, display_tim
     revision, sender_snapshot, set_lookups)
 from .models import CounterpartyEffect, ObservedSignEvent, SignerAccess
 from .presentation import clean_title, display_name
+from . import timestamps
 from .storage import manifest, source_bytes
 from .tenant_brand import get_tenant_brand
 
@@ -100,6 +101,8 @@ def final_evidence(workflow):
     if 'sealed_pdf' not in rows:
         raise SignError('copy_not_ready')
     sealed, certificate = _evidence_entry(rows['sealed_pdf']), _evidence_entry(rows['delegation_certificate']) if 'delegation_certificate' in rows else None
+    if timestamps.enabled() and not (sealed['tsa_time'] and (certificate is None or certificate['tsa_time'])):
+        raise SignError('copy_not_ready')       # filed before timestamping was required (or without it): never mailed as if it met the rule
     return {'sealed_pdf': sealed, 'delegation_certificate': certificate,
             'timestamped': bool(sealed['tsa_time'] or (certificate and certificate['tsa_time']))}
 

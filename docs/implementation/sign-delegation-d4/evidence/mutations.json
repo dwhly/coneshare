@@ -1,0 +1,234 @@
+[
+ {
+  "mutation": "M1 stamped bytes need not start with the generated certificate",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_a_swapped_certificate_is_refused"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M2 document-timestamp trust (pinned chain) not required",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_untrusted_and_no_eku_tokens_hold_publication[rogue]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M3 timestamping EKU not required",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_send_requires_the_timestamping_eku_itself_not_only_pyhanko"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M4 seal coverage of the entire file not required",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_seal_requires_valid_tsa_token[appended]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M5 seal timestamp trust not required",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_seal_requires_valid_tsa_token[rogue]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M6 a TSA failure publishes untimestamped instead of holding",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_connection_refused_holds_publication",
+   "test_tsa_down_holds_publication_and_nothing_is_mailed[down]",
+   "test_tsa_down_holds_publication_and_nothing_is_mailed[garbage]",
+   "test_tsa_down_holds_publication_and_nothing_is_mailed[wrong_imprint]",
+   "test_tsa_timeout_holds_publication"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M7 Sign seal timestamp not verified",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_non_delegated_completion_also_verifies_the_seal_when_a_tsa_is_set",
+   "test_seal_requires_valid_tsa_token[appended]",
+   "test_seal_requires_valid_tsa_token[none]",
+   "test_seal_requires_valid_tsa_token[pin]",
+   "test_seal_requires_valid_tsa_token[rogue]",
+   "test_seal_requires_valid_tsa_token[tampered]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M8 voided_at recheck in the publication transaction removed",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_void_commits_while_tsa_call_stalled"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M9 provisioned() ignores the timestamp setup (Q9)",
+  "file": "dealroom_sign/sign_for.py",
+  "killed": true,
+  "failed": [
+   "test_delegation_not_delegable_without_tsa_outside_preview"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M10 TSA call made inside the publication transaction",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_tsa_calls_run_outside_every_db_lock_and_transaction"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M11 a delegated completion publishes untimestamped when the TSA is off and not in preview",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_a_delegated_completion_with_the_tsa_removed_holds"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M12 seal identity pin ignored",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_seal_requires_valid_tsa_token[pin]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M13 missing roots no longer a misconfiguration (empty trust list)",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_tsa_without_roots_holds_and_never_trusts_first_use"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M14 the delegate composer drops the evidence lines",
+  "file": "dealroom_sign/delegation_mail.py",
+  "killed": true,
+  "failed": [
+   "test_every_completion_email_carries_final_hash_tsa_time_and_serial[False]",
+   "test_every_completion_email_carries_final_hash_tsa_time_and_serial[True]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M15 the counterparty composer drops the evidence lines",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_every_completion_email_carries_final_hash_tsa_time_and_serial[False]",
+   "test_every_completion_email_carries_final_hash_tsa_time_and_serial[True]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M16 final_evidence does not need the manifest",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_final_evidence_reads_only_the_manifest"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M17 link-only acceptance counted as attached",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_copy_status_per_party_and_counts"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M18 an uncertain acceptance counted as accepted",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_copy_status_per_party_and_counts"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M19 the composer never records link_only",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_send_effects_record_how_the_copy_went"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M20 copies exposed to non-human viewers",
+  "file": "dealroom_sign/views.py",
+  "killed": true,
+  "failed": [
+   "test_request_detail_exposes_copies_for_humans_only"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M21 the TSA token time/serial not filed in the manifest",
+  "file": "dealroom_sign/storage.py",
+  "killed": true,
+  "failed": [
+   "test_a_valid_seal_with_the_pinned_identity_is_filed_with_its_time_and_serial",
+   "test_delegated_publication_requires_verified_certificate_timestamp"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M22 preview switch publishes silently (no signer.timestamp_off fact)",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "test_preview_switch_publishes_untimestamped_and_says_so"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ }
+]

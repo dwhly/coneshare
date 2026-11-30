@@ -139,6 +139,7 @@ def test_fixed_logo_route_hash_and_cache(logo, monkeypatch):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures('neutral_evidence')
 def test_email_cid_band_and_plain_text(access, logo, monkeypatch, settings):
     effect = enqueue(access, 'invitation', 'tenant')
     original = compose(effect).body

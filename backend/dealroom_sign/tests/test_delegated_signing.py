@@ -867,6 +867,7 @@ def test_signature_styles_use_the_same_reserved_wording_check():
 
 # ================================================================ mail
 
+@pytest.mark.usefixtures('neutral_evidence')
 def test_delegate_invite_and_copy_mime_have_no_slot_url_or_code(dw, mailoutbox):
     dw.settings.BOARD_SIGN_BOARDS['fixture']['public_url'] = 'https://board.example.test'
     grant_to_becki(dw)

@@ -119,8 +119,10 @@ def verify_seal(pdf):
     context, last = _context(), signatures[-1]
     try:
         status = validate_pdf_signature(last, ts_validation_context=context)
-        token = next((a['values'][0]['content'] for a in last.signer_info['unsigned_attrs'] if a['type'].native == 'signature_time_stamp_token'), None)
-        serial = _serial(token) if token is not None else None
+        tokens = [v['content'] for a in last.signer_info['unsigned_attrs'] if a['type'].native == 'signature_time_stamp_token' for v in a['values']]
+        if len(tokens) > 1:           # the validator may accept any one of several: the time and serial recorded must be of the one token there is
+            raise bad
+        serial = _serial(tokens[0]) if tokens else None
     except Exception:
         raise bad from None
     if status.timestamp_validity is None or serial is None:

@@ -133,7 +133,7 @@ class FakeTsa:
                 elif mode == 'no_eku':
                     out = owner.no_eku_reply(body)
                 elif mode == 'wrong_imprint':
-                    out = owner.good.reply(query_for(b'some other bytes'))
+                    out = owner.wrong_imprint_reply(body)
                 else:
                     out = owner.good.reply(body)
                 self.send_response(200)
@@ -146,6 +146,20 @@ class FakeTsa:
         self.url = 'http://127.0.0.1:%d/tsa' % self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
+
+    def wrong_imprint_reply(self, body):
+        """A token from the real TSA (valid, trusted, EKU) over other bytes, keeping the request's nonce so the client accepts it."""
+        import asyncio
+        import hashlib
+
+        from asn1crypto import keys, pem, tsp, x509 as ax
+        from pyhanko.sign.timestamps import DummyTimeStamper
+        request = tsp.TimeStampReq.load(body)
+        other = tsp.TimeStampReq({'version': 1, 'cert_req': True, 'nonce': request['nonce'], 'message_imprint': {
+            'hash_algorithm': {'algorithm': 'sha256'}, 'hashed_message': hashlib.sha256(b'some other bytes').digest()}})
+        leaf = ax.Certificate.load(pem.unarmor((self.good.dir / 'tsa.pem').read_bytes())[2])
+        key = keys.PrivateKeyInfo.load(pem.unarmor((self.good.dir / 'tsa.key').read_bytes())[2])
+        return asyncio.run(DummyTimeStamper(tsa_cert=leaf, tsa_key=key).async_request_tsa_response(other)).dump()
 
     def no_eku_reply(self, body):
         import asyncio
