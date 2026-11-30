@@ -281,6 +281,8 @@
    "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[accepted]",
    "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[rejected]",
    "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_rejected]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_unknown]",
    "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[unknown]"
   ],
   "restored_clean": true,
@@ -291,7 +293,9 @@
   "file": "dealroom_sign/counterparty_mail.py",
   "killed": true,
   "failed": [
-   "test_counterparty_send_stores_how_the_copy_went[too_large_552]"
+   "test_counterparty_send_stores_how_the_copy_went[too_large_552]",
+   "test_counterparty_send_stores_how_the_copy_went[too_large_then_rejected]",
+   "test_counterparty_send_stores_how_the_copy_went[too_large_then_unknown]"
   ],
   "restored_clean": true,
   "returncode": 1
@@ -301,7 +305,9 @@
   "file": "dealroom_sign/delegation_mail.py",
   "killed": true,
   "failed": [
-   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]"
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_rejected]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_unknown]"
   ],
   "restored_clean": true,
   "returncode": 1
@@ -322,6 +328,30 @@
   "killed": true,
   "failed": [
    "FAILED dealroom_sign/tests/test_delegation_d4_pg.py::test_void_commits_on_a_second_connection_while_the_tsa_call_is_in_flight"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M32 delegate: the 552 re-compose stores its mode only after the second send",
+  "file": "dealroom_sign/delegation_mail.py",
+  "killed": true,
+  "failed": [
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_rejected]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_then_unknown]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M33 counterparty: the 552 re-compose stores its mode only after the second send",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_counterparty_send_stores_how_the_copy_went[too_large_552]",
+   "test_counterparty_send_stores_how_the_copy_went[too_large_then_rejected]",
+   "test_counterparty_send_stores_how_the_copy_went[too_large_then_unknown]"
   ],
   "restored_clean": true,
   "returncode": 1
