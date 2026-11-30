@@ -879,8 +879,12 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
 # ------------------------------------------------------------------ worker
 
 def _set(op, **changes):
-    """One atomic state write; always bumps the request-wide revision."""
+    """One atomic state write; always bumps the request-wide revision. The dispatcher (no Workflow lock held) never waits
+    for an op row a web writer holds (Void records `resolution.call` on every active op): the cycle yields, and the
+    journal's read-back recovers whatever was not recorded."""
     with transaction.atomic():
+        if not holding_lock():
+            list(DelegatedSigning.objects.select_for_update(nowait=True).filter(pk=op.pk).values_list('pk', flat=True))
         DelegatedSigning.objects.filter(pk=op.pk).update(**changes)
         row = SignatureRequest.objects.filter(workflow_id=op.access.workflow_id).first()
         if row:
@@ -1087,12 +1091,23 @@ def _spent(op):
 def _touch(op):
     """Fair scheduling: an op that was just looked at goes to the back of the queue (no revision bump)."""
     now = timezone.now()
-    DelegatedSigning.objects.filter(pk=op.pk).update(last_attempt_at=now)
+    with transaction.atomic():
+        if DelegatedSigning.objects.select_for_update(skip_locked=True).filter(pk=op.pk).exists():
+            DelegatedSigning.objects.filter(pk=op.pk).update(last_attempt_at=now)
     op.last_attempt_at = now
 
 
 def advance(op, gateway=None):
     """Advance one op by as many confirmed steps as possible. Safe to call again after any crash."""
+    try:
+        return _advance(op, gateway)
+    except OperationalError as exc:
+        if getattr(exc.__cause__, 'sqlstate', None) != '55P03':      # lock_not_available: a web writer holds the op row; yield
+            raise
+        return op
+
+
+def _advance(op, gateway=None):
     op = DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').get(pk=op.pk)
     gateway = gateway or gateway_for(op)
     if op.state == 'needs_review':
@@ -1335,6 +1350,7 @@ def _after_complete(op, gateway):
 def _signed(op, row):
     """Record a native completion (`row`: its bound audit row). Decided and written under the Void lock: a Void commits
     entirely before (then this is the evidence exit) or entirely after (then the signing was complete before it)."""
+    row = row if isinstance(row, dict) else {'id': row}
     def commit(voided):
         if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
             return _append_after_resolution(op, row)

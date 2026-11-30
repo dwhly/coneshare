@@ -1,0 +1,1283 @@
+FFFFFFFFFFFFFFFFFFFFFFFFF.FFFFFFFFFFFFFFFFFFF........................... [ 30%]
+................................................................F......F [ 61%]
+.......FFF.............F...........FFFF.......FF...F.................... [ 92%]
+..................                                                       [100%]
+=================================== FAILURES ===================================
+______________ test_publication_never_reads_sign_certificate_text ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0c00-462d-a022-846768b922aa)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8da87a40>)
+
+    def test_publication_never_reads_sign_certificate_text(dw):
+        signed_op(dw)
+        with patch('pypdf._page.PageObject.extract_text', side_effect=AssertionError('Sign certificate text was read')):
+>           work = publish(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:58: in publish
+    workflows.reconcile(work, client, envelope)
+dealroom_sign/workflows.py:254: in reconcile
+    return _reconcile_locked(locked, client, envelope)
+dealroom_sign/workflows.py:306: in _reconcile_locked
+    sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+dealroom_sign/sign_for.py:1695: in check_certificate
+    if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+dealroom_sign/sign_for.py:1681: in _certificate_pages_ok
+    texts = [_flat(p.extract_text()) for p in pages]
+/usr/lib/python3.12/unittest/mock.py:1134: in __call__
+    return self._mock_call(*args, **kwargs)
+/usr/lib/python3.12/unittest/mock.py:1138: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <MagicMock name='extract_text' id='137213695768960'>, args = ()
+kwargs = {}, effect = AssertionError('Sign certificate text was read')
+
+    def _execute_mock_call(self, /, *args, **kwargs):
+        # separate from _increment_mock_call so that awaited functions are
+        # executed separately from their call, also AsyncMock overrides this method
+    
+        effect = self.side_effect
+        if effect is not None:
+            if _is_exception(effect):
+>               raise effect
+E               AssertionError: Sign certificate text was read
+
+/usr/lib/python3.12/unittest/mock.py:1193: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NR855VDEEMZHHTHJWRFRK7
+________________ test_delegation_certificate_from_journal_only _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-6a59-41f5-8904-b485a1215cf0)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b878320>)
+
+    def test_delegation_certificate_from_journal_only(dw):
+>       op, before = op_data(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:89: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:72: in op_data
+    return op, cert.build_data(op.access.workflow, {'sealed_pdf': [('item', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+a = (<Workflow: Workflow object (05d1d5aa-9d0a-4319-a344-c2370c6f5c1e)>, {'audit': 'cccccccccccccccccccccccccccccccccccccc...bbbbbbbbbbbbbbbbbbbbbb', 'sealed_pdf': [('item', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')]})
+k = {}
+
+    def _missing(*a, **k):
+>       raise NotImplementedError('the base has no Dealroom delegation certificate')
+E       NotImplementedError: the base has no Dealroom delegation certificate
+
+dealroom_sign/delegation_certificate.py:6: NotImplementedError
+_______________ test_delegation_certificate_deterministic_bytes ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8c5e-4795-8334-a06cc3fb41a9)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b929f40>)
+
+    def test_delegation_certificate_deterministic_bytes(dw):
+>       _, data = op_data(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:102: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:72: in op_data
+    return op, cert.build_data(op.access.workflow, {'sealed_pdf': [('item', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+a = (<Workflow: Workflow object (25b8ee36-6837-4c44-bf63-a55eac4a68d9)>, {'audit': 'cccccccccccccccccccccccccccccccccccccc...bbbbbbbbbbbbbbbbbbbbbb', 'sealed_pdf': [('item', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')]})
+k = {}
+
+    def _missing(*a, **k):
+>       raise NotImplementedError('the base has no Dealroom delegation certificate')
+E       NotImplementedError: the base has no Dealroom delegation certificate
+
+dealroom_sign/delegation_certificate.py:6: NotImplementedError
+______________ test_display_name_lookalike_stays_in_its_own_cell _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8457-435f-8f07-3d7ec613ce8f)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b800e30>)
+
+    def test_display_name_lookalike_stays_in_its_own_cell(dw):
+>       _, data = op_data(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:72: in op_data
+    return op, cert.build_data(op.access.workflow, {'sealed_pdf': [('item', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+a = (<Workflow: Workflow object (6347935e-df6c-4bbc-a543-3631b15dfcb4)>, {'audit': 'cccccccccccccccccccccccccccccccccccccc...bbbbbbbbbbbbbbbbbbbbbb', 'sealed_pdf': [('item', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')]})
+k = {}
+
+    def _missing(*a, **k):
+>       raise NotImplementedError('the base has no Dealroom delegation certificate')
+E       NotImplementedError: the base has no Dealroom delegation certificate
+
+dealroom_sign/delegation_certificate.py:6: NotImplementedError
+____________ test_long_values_wrap_untruncated_and_json_is_lossless ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-036e-4fd7-b61b-6c0ae7bd009d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b892b40>)
+
+    def test_long_values_wrap_untruncated_and_json_is_lossless(dw):
+>       op, _ = op_data(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:72: in op_data
+    return op, cert.build_data(op.access.workflow, {'sealed_pdf': [('item', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+a = (<Workflow: Workflow object (43d25ab9-9291-4d60-a3b0-99c7a428ecc4)>, {'audit': 'cccccccccccccccccccccccccccccccccccccc...bbbbbbbbbbbbbbbbbbbbbb', 'sealed_pdf': [('item', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')]})
+k = {}
+
+    def _missing(*a, **k):
+>       raise NotImplementedError('the base has no Dealroom delegation certificate')
+E       NotImplementedError: the base has no Dealroom delegation certificate
+
+dealroom_sign/delegation_certificate.py:6: NotImplementedError
+__________________ test_certificate_failure_holds_publication __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-30ee-4439-8780-0a10c19bc6de)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b890500>)
+
+    def test_certificate_failure_holds_publication(dw):
+        signed_op(dw)
+        with patch('dealroom_sign.delegation_certificate.render', side_effect=RuntimeError('boom')), pytest.raises(SignError) as held:
+            publish(dw)
+>       assert held.value.code == 'delegation_certificate_failed'
+E       AssertionError: assert 'delegation_c...cate_mismatch' == 'delegation_c...ficate_failed'
+E         
+E         - delegation_certificate_failed
+E         ?                        ^ ^^^^
+E         + delegation_certificate_mismatch
+E         ?                        ^^^^ ^^^
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:147: AssertionError
+_________ test_every_party_copy_attaches_certificate_hash_matches_mime _________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-15ce-44ff-bc8b-eb9de97bc165)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b7b78f0>)
+
+    def test_every_party_copy_attaches_certificate_hash_matches_mime(dw):
+        signed_op(dw)
+>       work = publish(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:58: in publish
+    workflows.reconcile(work, client, envelope)
+dealroom_sign/workflows.py:254: in reconcile
+    return _reconcile_locked(locked, client, envelope)
+dealroom_sign/workflows.py:306: in _reconcile_locked
+    sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (185073c3-cf1a-4cb4-84b8-f8b0d3cd65ab)>
+certificate_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ent -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\ncertificate"
+sealed_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ment -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\nsealed_pdf"
+
+    def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
+        """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
+        import io
+        from pypdf import PdfReader
+        ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
+        if not ops:
+            return
+        standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
+        if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+>           raise SignError('delegation_certificate_mismatch')
+E           dealroom_sign.client.SignError: delegation_certificate_mismatch
+
+dealroom_sign/sign_for.py:1696: SignError
+______________ test_manifest_drives_board_room_and_every_composer ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2142-4f52-9698-17d48e587523)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4fbdd0>)
+
+    def test_manifest_drives_board_room_and_every_composer(dw):
+        signed_op(dw)
+>       work = publish(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:58: in publish
+    workflows.reconcile(work, client, envelope)
+dealroom_sign/workflows.py:254: in reconcile
+    return _reconcile_locked(locked, client, envelope)
+dealroom_sign/workflows.py:306: in _reconcile_locked
+    sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (6b12a543-8b09-4e6c-a4c1-2fd0a715621d)>
+certificate_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ent -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\ncertificate"
+sealed_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ment -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\nsealed_pdf"
+
+    def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
+        """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
+        import io
+        from pypdf import PdfReader
+        ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
+        if not ops:
+            return
+        standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
+        if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+>           raise SignError('delegation_certificate_mismatch')
+E           dealroom_sign.client.SignError: delegation_certificate_mismatch
+
+dealroom_sign/sign_for.py:1696: SignError
+_______________ test_over_cap_copy_is_link_only_with_every_hash ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d58b-4d13-847e-c1620b4bee2e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b8912e0>)
+settings = <pytest_django.fixtures.SettingsWrapper object at 0x7ccb8b5277a0>
+
+    def test_over_cap_copy_is_link_only_with_every_hash(dw, settings):
+        signed_op(dw)
+>       work = publish(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:58: in publish
+    workflows.reconcile(work, client, envelope)
+dealroom_sign/workflows.py:254: in reconcile
+    return _reconcile_locked(locked, client, envelope)
+dealroom_sign/workflows.py:306: in _reconcile_locked
+    sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (87fa98a2-9f92-43bc-bc62-3ed264de0dda)>
+certificate_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ent -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\ncertificate"
+sealed_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ment -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\nsealed_pdf"
+
+    def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
+        """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
+        import io
+        from pypdf import PdfReader
+        ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
+        if not ops:
+            return
+        standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
+        if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+>           raise SignError('delegation_certificate_mismatch')
+E           dealroom_sign.client.SignError: delegation_certificate_mismatch
+
+dealroom_sign/sign_for.py:1696: SignError
+______________ test_recipient_room_serves_delegation_certificate _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-656d-4167-87ad-e2c4a653bd97)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4c6000>)
+
+    def test_recipient_room_serves_delegation_certificate(dw):
+        signed_op(dw)
+>       work = publish(dw)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:216: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegated_signing_amend1.py:58: in publish
+    workflows.reconcile(work, client, envelope)
+dealroom_sign/workflows.py:254: in reconcile
+    return _reconcile_locked(locked, client, envelope)
+dealroom_sign/workflows.py:306: in _reconcile_locked
+    sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+workflow = <Workflow: Workflow object (74f5edfe-9264-4e45-8882-f4a5a6078b31)>
+certificate_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ent -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\ncertificate"
+sealed_pdf = b"%PDF-1.3\n%\x93\x8c\x8b\x9e ReportLab Generated PDF document http://www.reportlab.com\n1 0 obj\n<<\n/F1 2 0 R\n>>\ne...ment -- digest (http://www.reportlab.com)\n\n/Info 5 0 R\n/Root 4 0 R\n/Size 8\n>>\nstartxref\n1038\n%%EOF\nsealed_pdf"
+
+    def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
+        """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
+        import io
+        from pypdf import PdfReader
+        ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
+        if not ops:
+            return
+        standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
+        if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+>           raise SignError('delegation_certificate_mismatch')
+E           dealroom_sign.client.SignError: delegation_certificate_mismatch
+
+dealroom_sign/sign_for.py:1696: SignError
+____________ test_delegation_disabled_on_untested_sign_image_digest ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-09dd-4652-b19a-5c0ac7d6971a)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b507ce0>)
+
+    def test_delegation_disabled_on_untested_sign_image_digest(dw):
+        grant_to_becki(dw)
+        assert panel(dw).data['blocked'] is None
+        dw.settings.SIGN_IMAGE_DIGEST = 'sha256:' + 'b' * 64                      # the running Sign image differs from the tested one
+>       assert panel(dw).data['blocked']['code'] == 'not_delegable'
+E       TypeError: 'NoneType' object is not subscriptable
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:229: TypeError
+_____________________ test_needs_review_survives_any_clock _____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0e98-4c98-a1e1-a9b47a3aaaec)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4f91c0>)
+
+    def test_needs_review_survives_any_clock(dw):
+        op = voided_review(dw)
+>       assert op.state == 'needs_review' and op.resolution['cause'] == 'finish_in_flight' and op.resolution['call'] == 'complete:dispatched'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:262: AssertionError
+_ test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[404] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-af40-4ae6-84bf-91b668eaf765)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b87a8d0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4fb530>
+how = '404'
+
+    @pytest.mark.parametrize('how', ['404', 'cancelled', 'completed_unsigned', 'missing_recipient', 'rejected'])
+    def test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient(dw, monkeypatch, how):
+        voided_review(dw)
+        if how == '404':
+            monkeypatch.setattr(dw.fake, 'read', Mock(side_effect=SignError('sign_http_404')))
+        elif how == 'missing_recipient':
+            real = dw.fake.envelope
+            monkeypatch.setattr(dw.fake, 'envelope', lambda: {**real(), 'recipients': [r for r in real()['recipients'] if r['id'] != 100]})
+        else:
+            dw.fake.status = {'cancelled': 'CANCELLED', 'completed_unsigned': 'COMPLETED', 'rejected': 'REJECTED'}[how]
+        for _ in range(3):
+            op = read_once(dw)
+>           assert op.state == 'needs_review' and not op.completion_audit_id
+E           AssertionError: assert ('terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:281: AssertionError
+_ test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[cancelled] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2db7-4c8a-ab3d-c2333ce0d248)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b527410>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4fbec0>
+how = 'cancelled'
+
+    @pytest.mark.parametrize('how', ['404', 'cancelled', 'completed_unsigned', 'missing_recipient', 'rejected'])
+    def test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient(dw, monkeypatch, how):
+        voided_review(dw)
+        if how == '404':
+            monkeypatch.setattr(dw.fake, 'read', Mock(side_effect=SignError('sign_http_404')))
+        elif how == 'missing_recipient':
+            real = dw.fake.envelope
+            monkeypatch.setattr(dw.fake, 'envelope', lambda: {**real(), 'recipients': [r for r in real()['recipients'] if r['id'] != 100]})
+        else:
+            dw.fake.status = {'cancelled': 'CANCELLED', 'completed_unsigned': 'COMPLETED', 'rejected': 'REJECTED'}[how]
+        for _ in range(3):
+            op = read_once(dw)
+>           assert op.state == 'needs_review' and not op.completion_audit_id
+E           AssertionError: assert ('terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:281: AssertionError
+_ test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[completed_unsigned] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-b953-4b89-9a12-391163c27308)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4c9c10>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4fa270>
+how = 'completed_unsigned'
+
+    @pytest.mark.parametrize('how', ['404', 'cancelled', 'completed_unsigned', 'missing_recipient', 'rejected'])
+    def test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient(dw, monkeypatch, how):
+        voided_review(dw)
+        if how == '404':
+            monkeypatch.setattr(dw.fake, 'read', Mock(side_effect=SignError('sign_http_404')))
+        elif how == 'missing_recipient':
+            real = dw.fake.envelope
+            monkeypatch.setattr(dw.fake, 'envelope', lambda: {**real(), 'recipients': [r for r in real()['recipients'] if r['id'] != 100]})
+        else:
+            dw.fake.status = {'cancelled': 'CANCELLED', 'completed_unsigned': 'COMPLETED', 'rejected': 'REJECTED'}[how]
+        for _ in range(3):
+            op = read_once(dw)
+>           assert op.state == 'needs_review' and not op.completion_audit_id
+E           AssertionError: assert ('terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:281: AssertionError
+_ test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[missing_recipient] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-cf01-4848-bd79-6740a5ac3bbe)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b505460>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4c8da0>
+how = 'missing_recipient'
+
+    @pytest.mark.parametrize('how', ['404', 'cancelled', 'completed_unsigned', 'missing_recipient', 'rejected'])
+    def test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient(dw, monkeypatch, how):
+        voided_review(dw)
+        if how == '404':
+            monkeypatch.setattr(dw.fake, 'read', Mock(side_effect=SignError('sign_http_404')))
+        elif how == 'missing_recipient':
+            real = dw.fake.envelope
+            monkeypatch.setattr(dw.fake, 'envelope', lambda: {**real(), 'recipients': [r for r in real()['recipients'] if r['id'] != 100]})
+        else:
+            dw.fake.status = {'cancelled': 'CANCELLED', 'completed_unsigned': 'COMPLETED', 'rejected': 'REJECTED'}[how]
+        for _ in range(3):
+            op = read_once(dw)
+>           assert op.state == 'needs_review' and not op.completion_audit_id
+E           AssertionError: assert ('terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:281: AssertionError
+_ test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[rejected] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2b8c-4f71-9039-ebb9f7c2c572)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b506180>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b515730>
+how = 'rejected'
+
+    @pytest.mark.parametrize('how', ['404', 'cancelled', 'completed_unsigned', 'missing_recipient', 'rejected'])
+    def test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient(dw, monkeypatch, how):
+        voided_review(dw)
+        if how == '404':
+            monkeypatch.setattr(dw.fake, 'read', Mock(side_effect=SignError('sign_http_404')))
+        elif how == 'missing_recipient':
+            real = dw.fake.envelope
+            monkeypatch.setattr(dw.fake, 'envelope', lambda: {**real(), 'recipients': [r for r in real()['recipients'] if r['id'] != 100]})
+        else:
+            dw.fake.status = {'cancelled': 'CANCELLED', 'completed_unsigned': 'COMPLETED', 'rejected': 'REJECTED'}[how]
+        for _ in range(3):
+            op = read_once(dw)
+>           assert op.state == 'needs_review' and not op.completion_audit_id
+E           AssertionError: assert ('terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:281: AssertionError
+_______________ test_signed_without_bound_row_stays_needs_review _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-1caa-45f7-9154-c9f3d54752d2)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4fdfd0>)
+
+    def test_signed_without_bound_row_stays_needs_review(dw):
+        voided_review(dw)
+        dw.fake.recipient_status = 'SIGNED'                       # SIGNED, but no DOCUMENT_RECIPIENT_COMPLETED row
+        for _ in range(5):
+>           assert read_once(dw).state == 'needs_review'
+E           AssertionError: assert 'terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:289: AssertionError
+__________ test_bound_completion_row_moves_to_completed_after_void[1] __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-41ef-46a1-93a7-9e7f603663f7)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b517080>)
+reads = 1
+
+    @pytest.mark.parametrize('reads', [1, 50])
+    def test_bound_completion_row_moves_to_completed_after_void(dw, reads):
+        voided_review(dw)
+        for _ in range(reads - 1):
+            assert read_once(dw).state == 'needs_review'
+        dw.fake._finish()
+        op = read_once(dw)
+>       assert op.state == 'terminal' and op.error == 'completed_after_void' and op.completion_audit_id and op.completion_audit_at.endswith('+00:00')
+E       AssertionError: assert ('terminal' == 'terminal'
+E         
+E           terminal and 'voided_in_flight' == 'completed_after_void'
+E         
+E         - completed_after_void
+E         + voided_in_flight)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:299: AssertionError
+_________ test_bound_completion_row_moves_to_completed_after_void[50] __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e8cf-4d7c-842b-cc13f46b4593)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4fa3c0>)
+reads = 50
+
+    @pytest.mark.parametrize('reads', [1, 50])
+    def test_bound_completion_row_moves_to_completed_after_void(dw, reads):
+        voided_review(dw)
+        for _ in range(reads - 1):
+>           assert read_once(dw).state == 'needs_review'
+E           AssertionError: assert 'terminal' == 'needs_review'
+E             
+E             - needs_review
+E             + terminal
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:296: AssertionError
+_ test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[marks:dispatched] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-48d9-42fb-825a-1e75c817be5b)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b537e60>)
+call = 'marks:dispatched'
+
+    @pytest.mark.parametrize('call', ['marks:dispatched', 'field:f-title:dispatched', 'complete:dispatched', 'compensating', None])
+    def test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review(dw, call):
+        grant_to_becki(dw)
+        sign(dw)
+        plan = {**DelegatedSigning.objects.get().plan, 'comp_dispatched': ['uninsert', 'f-title', 'TEXT'] if call == 'compensating' else None}
+        DelegatedSigning.objects.update(state='fenced', step=call if call and call != 'compensating' else 'fields', plan=plan)
+        work = dw.slots[DAN].workflow
+>       assert sign_for.void_workflow(work) == (True, '')
+E       AssertionError: assert (True, 'in_flight') == (True, '')
+E         
+E         At index 1 diff: 'in_flight' != ''
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:312: AssertionError
+_ test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[field:f-title:dispatched] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-73b0-4a7b-a382-934292748e9a)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b58ea50>)
+call = 'field:f-title:dispatched'
+
+    @pytest.mark.parametrize('call', ['marks:dispatched', 'field:f-title:dispatched', 'complete:dispatched', 'compensating', None])
+    def test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review(dw, call):
+        grant_to_becki(dw)
+        sign(dw)
+        plan = {**DelegatedSigning.objects.get().plan, 'comp_dispatched': ['uninsert', 'f-title', 'TEXT'] if call == 'compensating' else None}
+        DelegatedSigning.objects.update(state='fenced', step=call if call and call != 'compensating' else 'fields', plan=plan)
+        work = dw.slots[DAN].workflow
+>       assert sign_for.void_workflow(work) == (True, '')
+E       AssertionError: assert (True, 'in_flight') == (True, '')
+E         
+E         At index 1 diff: 'in_flight' != ''
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:312: AssertionError
+_ test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[complete:dispatched] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e10a-4370-b13f-9385cbf2a84e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4aab40>)
+call = 'complete:dispatched'
+
+    @pytest.mark.parametrize('call', ['marks:dispatched', 'field:f-title:dispatched', 'complete:dispatched', 'compensating', None])
+    def test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review(dw, call):
+        grant_to_becki(dw)
+        sign(dw)
+        plan = {**DelegatedSigning.objects.get().plan, 'comp_dispatched': ['uninsert', 'f-title', 'TEXT'] if call == 'compensating' else None}
+        DelegatedSigning.objects.update(state='fenced', step=call if call and call != 'compensating' else 'fields', plan=plan)
+        work = dw.slots[DAN].workflow
+>       assert sign_for.void_workflow(work) == (True, '')
+E       AssertionError: assert (True, 'in_flight') == (True, '')
+E         
+E         At index 1 diff: 'in_flight' != ''
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:312: AssertionError
+_ test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[compensating] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-6be0-4a2e-b647-bb1a54456a01)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b5407a0>)
+call = 'compensating'
+
+    @pytest.mark.parametrize('call', ['marks:dispatched', 'field:f-title:dispatched', 'complete:dispatched', 'compensating', None])
+    def test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review(dw, call):
+        grant_to_becki(dw)
+        sign(dw)
+        plan = {**DelegatedSigning.objects.get().plan, 'comp_dispatched': ['uninsert', 'f-title', 'TEXT'] if call == 'compensating' else None}
+        DelegatedSigning.objects.update(state='fenced', step=call if call and call != 'compensating' else 'fields', plan=plan)
+        work = dw.slots[DAN].workflow
+>       assert sign_for.void_workflow(work) == (True, '')
+E       AssertionError: assert (True, 'in_flight') == (True, '')
+E         
+E         At index 1 diff: 'in_flight' != ''
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:312: AssertionError
+_ test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[None] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-46a1-4941-aa8f-57cfff14a5ec)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4a96d0>)
+call = None
+
+    @pytest.mark.parametrize('call', ['marks:dispatched', 'field:f-title:dispatched', 'complete:dispatched', 'compensating', None])
+    def test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review(dw, call):
+        grant_to_becki(dw)
+        sign(dw)
+        plan = {**DelegatedSigning.objects.get().plan, 'comp_dispatched': ['uninsert', 'f-title', 'TEXT'] if call == 'compensating' else None}
+        DelegatedSigning.objects.update(state='fenced', step=call if call and call != 'compensating' else 'fields', plan=plan)
+        work = dw.slots[DAN].workflow
+        assert sign_for.void_workflow(work) == (True, '')
+>       stored = DelegatedSigning.objects.get().resolution
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:313: AttributeError
+_____________ test_finish_journaled_before_void_may_still_be_sent ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fa9c-4839-993e-dee892c38154)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4c5a90>)
+
+    def test_finish_journaled_before_void_may_still_be_sent(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        real, outcome = dw.fake.complete, []
+    
+        def void_then_land(document_id):
+            outcome.append(sign_for.void_workflow(dw.slots[DAN].workflow))        # Void commits while the journaled Finish is on the wire
+            real(document_id)
+        dw.fake.complete = void_then_land
+        op = run(dw)
+>       assert outcome == [(True, '')] and len(dw.fake.writes_of('complete')) == 1
+E       AssertionError: assert ([(True, 'in_flight')] == [(True, '')]
+E         
+E         At index 0 diff: (True, 'in_flight') != (True, '')
+E         Use -v to get more diff)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:346: AssertionError
+______________ test_void_retry_is_writefree_read_fixed_membership ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0dbb-481c-9539-af545543deb5)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4aadb0>)
+
+    def test_void_retry_is_writefree_read_fixed_membership(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        first = post(VOID.format(dw.req.pk), {}, login=DAN).data
+>       ids = [i['op_id'] for i in first['review']]
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:356: KeyError
+___________________ test_every_viewer_sees_every_review_item ___________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-eaba-4996-b678-fac992a3740a)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b6825a0>)
+
+    def test_every_viewer_sees_every_review_item(dw):
+        voided_review(dw)
+        seen = {}
+        for login in (DAN, MGR, BECKI, IVY):
+            note = get(f'{PREFIX}/requests/{dw.req.pk}', login=login).data['delegation']
+>           assert [i['state'] for i in note['review']] == ['needs_review'] and note['review'][0]['principal'] == 'Dan', login
+E           KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:383: KeyError
+_ test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[rejected_no_void] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-327e-44fa-8c5b-03b87a720fbd)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b58f620>)
+how = 'rejected_no_void'
+
+    @pytest.mark.parametrize('how', ['rejected_no_void', 'cancel_completed', 'cancel_rejected', 'cancel_404'])
+    def test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal(dw, how):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        if how == 'rejected_no_void':
+            dw.fake.status = 'REJECTED'
+            op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+            assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
+        else:
+            post(VOID.format(dw.req.pk), {}, login=DAN)
+            dw.fake.status = {'cancel_completed': 'COMPLETED', 'cancel_rejected': 'REJECTED', 'cancel_404': 'CANCELLED'}[how]
+            sign_for.cancel_voided(lambda work: None if how == 'cancel_404' else dw.fake.envelope())
+            op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['cause'] == 'finish_in_flight' and op.resolution['call'] == 'complete:dispatched'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:405: AssertionError
+_ test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_completed] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-1d21-423f-9139-34e14f45d8c1)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b517c50>)
+how = 'cancel_completed'
+
+    @pytest.mark.parametrize('how', ['rejected_no_void', 'cancel_completed', 'cancel_rejected', 'cancel_404'])
+    def test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal(dw, how):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        if how == 'rejected_no_void':
+            dw.fake.status = 'REJECTED'
+            op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+            assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
+        else:
+            post(VOID.format(dw.req.pk), {}, login=DAN)
+            dw.fake.status = {'cancel_completed': 'COMPLETED', 'cancel_rejected': 'REJECTED', 'cancel_404': 'CANCELLED'}[how]
+            sign_for.cancel_voided(lambda work: None if how == 'cancel_404' else dw.fake.envelope())
+            op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['cause'] == 'finish_in_flight' and op.resolution['call'] == 'complete:dispatched'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:405: AssertionError
+_ test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_rejected] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-923e-4c30-b3b6-5bb017a1a4f3)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b5175f0>)
+how = 'cancel_rejected'
+
+    @pytest.mark.parametrize('how', ['rejected_no_void', 'cancel_completed', 'cancel_rejected', 'cancel_404'])
+    def test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal(dw, how):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        if how == 'rejected_no_void':
+            dw.fake.status = 'REJECTED'
+            op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+            assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
+        else:
+            post(VOID.format(dw.req.pk), {}, login=DAN)
+            dw.fake.status = {'cancel_completed': 'COMPLETED', 'cancel_rejected': 'REJECTED', 'cancel_404': 'CANCELLED'}[how]
+            sign_for.cancel_voided(lambda work: None if how == 'cancel_404' else dw.fake.envelope())
+            op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['cause'] == 'finish_in_flight' and op.resolution['call'] == 'complete:dispatched'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:405: AssertionError
+_ test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_404] _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-bdb7-471b-80a7-69c6025b9614)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4637a0>)
+how = 'cancel_404'
+
+    @pytest.mark.parametrize('how', ['rejected_no_void', 'cancel_completed', 'cancel_rejected', 'cancel_404'])
+    def test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal(dw, how):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        if how == 'rejected_no_void':
+            dw.fake.status = 'REJECTED'
+            op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+            assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
+        else:
+            post(VOID.format(dw.req.pk), {}, login=DAN)
+            dw.fake.status = {'cancel_completed': 'COMPLETED', 'cancel_rejected': 'REJECTED', 'cancel_404': 'CANCELLED'}[how]
+            sign_for.cancel_voided(lambda work: None if how == 'cancel_404' else dw.fake.envelope())
+            op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['cause'] == 'finish_in_flight' and op.resolution['call'] == 'complete:dispatched'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:405: AssertionError
+______ test_resolve_needs_correlated_closure_evidence_not_local_cancelled ______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-53a1-44cf-81b6-8b04c9d00adf)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4cb050>)
+
+    def test_resolve_needs_correlated_closure_evidence_not_local_cancelled(dw):
+        op = voided_review(dw, closure=False)
+>       assert models.Workflow.objects.get(pk=dw.req.workflow_id).state == 'cancelled' and not op.resolution.get('closed')
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:411: AttributeError
+_____________ test_rejection_without_void_reaches_human_resolution _____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-7c50-4877-ac76-0a9263957e02)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4c8590>)
+
+    def test_rejection_without_void_reaches_human_resolution(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        dw.fake.status = 'REJECTED'
+        op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+>       assert op.state == 'needs_review' and op.resolution['closed']['status'] == 'REJECTED'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:429: AssertionError
+_________ test_initial_cancel_404_then_correlated_read_records_closure _________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4c85-4a42-b9aa-6d303699b6f4)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b58d3a0>)
+
+    def test_initial_cancel_404_then_correlated_read_records_closure(dw):
+        op = voided_review(dw, closure=False)
+>       assert op.resolution['last_read']['seq'] == 0 and not op.resolution.get('closed')
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:435: AttributeError
+____ test_stale_review_refused_when_poll_lands_between_display_and_resolve _____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-c92c-4a0c-8675-abe26ff0e99b)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4f8050>)
+
+    def test_stale_review_refused_when_poll_lands_between_display_and_resolve(dw):
+        voided_review(dw)
+>       shown = get(f'{PREFIX}/requests/{dw.req.pk}', login=DAN).data['delegation']['review'][0]['last_read']['seq']
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:443: KeyError
+_____ test_resolve_delegate_veto_first_then_principal_creator_manager_only _____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fddf-4623-a4e2-c38bc5a8a00e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b463bf0>)
+
+    def test_resolve_delegate_veto_first_then_principal_creator_manager_only(dw):
+        op = voided_review(dw)
+        row = models.SignatureRequest.objects.get(pk=dw.req.pk)
+        dw.b['becki'].role = 'manager'                              # the delegate is also a manager: still never
+        dw.b['becki'].save()
+        dw.req.collaborator_ids = [str(dw.users['ivy'].pk)]
+        dw.req.save()
+>       assert resolve(dw, op, login=BECKI).status_code == 403
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:460: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fddf-4623-a4e2-c38bc5a8a00e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b463bf0>)
+op = <DelegatedSigning: DelegatedSigning object (5e1286dc-6840-4a4e-9a14-f6c1622ee6d8)>
+login = 'becki@example.test'
+reason = 'Checked with Dan: the Finish never landed.', seq = None, context = {}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+____________________ test_agent_and_service_cannot_resolve _____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d097-4ef2-82cc-148bdd458ace)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4993a0>)
+
+    def test_agent_and_service_cannot_resolve(dw):
+        op = voided_review(dw)
+        for via in ('service:fixture-agent', 'dev', 'cloudflare_access', ''):
+>           assert resolve(dw, op, via=via).status_code == 403, via
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:474: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d097-4ef2-82cc-148bdd458ace)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4993a0>)
+op = <DelegatedSigning: DelegatedSigning object (0307865e-6f13-451d-bc9e-298f2bddac4e)>
+login = 'dan@example.test'
+reason = 'Checked with Dan: the Finish never landed.', seq = None
+context = {'via': 'service:fixture-agent'}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+_________________ test_resolve_refused_before_cancel_confirmed _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a2cf-471c-abac-92a97bb8b010)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b460290>)
+
+    def test_resolve_refused_before_cancel_confirmed(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        post(VOID.format(dw.req.pk), {}, login=DAN)
+        r = resolve(dw, DelegatedSigning.objects.get(), seq=0)
+>       assert r.status_code == 409 and r.data['code'] == 'not_resolvable' and DelegatedSigning.objects.get().state == 'fenced'
+E       assert (404 == 409)
+E        +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:494: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 08:13:33,684 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/requests/43a5d0e4-83c9-4e68-85c4-e789d3301f4e/delegations/e2da67fa-0263-48b0-97f7-6db871b5d547/resolve
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/requests/43a5d0e4-83c9-4e68-85c4-e789d3301f4e/delegations/e2da67fa-0263-48b0-97f7-6db871b5d547/resolve
+_______________ test_resolve_is_idempotent_and_never_overwritten _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fe35-4906-bd1b-1c2ccd5994ea)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b3ff0e0>)
+
+    def test_resolve_is_idempotent_and_never_overwritten(dw):
+        op = voided_review(dw)
+>       first = resolve(dw, op)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:499: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fe35-4906-bd1b-1c2ccd5994ea)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b3ff0e0>)
+op = <DelegatedSigning: DelegatedSigning object (b298050b-599e-4b59-81f3-ed6813968958)>
+login = 'dan@example.test'
+reason = 'Checked with Dan: the Finish never landed.', seq = None, context = {}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+__________ test_resolve_reason_is_10_to_500_characters_after_cleaning __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-06db-4b50-b5ad-467ca7fdd84d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4248f0>)
+
+    def test_resolve_reason_is_10_to_500_characters_after_cleaning(dw):
+        op = voided_review(dw)
+        for reason in ('too short', 'x' * 501, 'a\u0001b\u0007c      '):
+>           assert resolve(dw, op, reason=reason).status_code == 422, reason
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:512: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-06db-4b50-b5ad-467ca7fdd84d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b4248f0>)
+op = <DelegatedSigning: DelegatedSigning object (d9b617de-16c4-4b4e-bc55-fdf41d3df03d)>
+login = 'dan@example.test', reason = 'too short', seq = None, context = {}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+____________ test_evidence_in_hand_when_resolution_wins_is_appended ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-9aa9-4c53-8598-421476f1fa7c)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b3c9f10>)
+
+    def test_evidence_in_hand_when_resolution_wins_is_appended(dw):
+        op = voided_review(dw)
+        op = DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+        gateway = Mock()
+        dw.fake._finish()
+    
+        def read_then_lose_the_race():
+            assert resolve(dw, op).status_code == 200                # the human resolves while the dispatcher holds a bound row
+            return dw.fake.envelope()
+        gateway.read.side_effect, gateway.audit.side_effect = read_then_lose_the_race, lambda: list(dw.fake.audit_rows)
+>       sign_for._review(op, gateway)
+E       AttributeError: module 'dealroom_sign.sign_for' has no attribute '_review'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:528: AttributeError
+____________ test_webhook_evidence_path_runs_for_cancelled_workflow ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0bcb-47ca-9dc2-5bc3b004b9d3)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b5fe5a0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4feba0>
+
+    def test_webhook_evidence_path_runs_for_cancelled_workflow(dw, monkeypatch):
+        op = voided_review(dw)
+>       assert resolve(dw, op).status_code == 200
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:539: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0bcb-47ca-9dc2-5bc3b004b9d3)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b5fe5a0>)
+op = <DelegatedSigning: DelegatedSigning object (eecd118e-40b2-4a41-811a-f4423ee83112)>
+login = 'dan@example.test'
+reason = 'Checked with Dan: the Finish never landed.', seq = None, context = {}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+_________ test_late_completion_after_resolution_appended_not_rewritten _________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2e92-4b7a-b665-b695cf966ab9)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b640080>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b4ff1a0>
+
+    def test_late_completion_after_resolution_appended_not_rewritten(dw, monkeypatch):
+        op = voided_review(dw)
+>       assert resolve(dw, op).status_code == 200
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:552: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2e92-4b7a-b665-b695cf966ab9)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b640080>)
+op = <DelegatedSigning: DelegatedSigning object (d94a63c1-2af9-4b31-93bc-bda99b165189)>
+login = 'dan@example.test'
+reason = 'Checked with Dan: the Finish never landed.', seq = None, context = {}
+
+    def resolve(dw, op, login=DAN, reason=REASON, seq=None, **context):
+>       seq = DelegatedSigning.objects.get(pk=op.pk).resolution['last_read']['seq'] if seq is None else seq
+E       AttributeError: 'DelegatedSigning' object has no attribute 'resolution'
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:256: AttributeError
+___ test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5d13-456e-8c0f-b9eca0133e55)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b061ee0>)
+
+    def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
+        assert post(path, {}, login=IVY).status_code == 403                          # unrelated board user
+        assert post(path, {}, login=BECKI, via='service:fixture-agent').status_code == 403
+        assert post(path, {'x': 1}, login=DAN).status_code == 403
+        dw.b['ivy'].role = 'writer'; dw.b['ivy'].save()
+        assert post(path, {}, login=IVY).status_code == 403                          # an unrelated WRITER cannot cancel it either
+        assert models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at is None
+        r = post(path, {}, login=DAN)
+        assert r.status_code == 200 and r.data['voided'] is True
+>       assert [i['call'] for i in r.data['review']] == ['complete:dispatched']       # the lost Finish may still land: a review item
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing.py:1143: KeyError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 08:13:42,487 [WARNING] django.request:253 log_response() - Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+2026-11-30 08:13:42,492 [WARNING] django.request:253 log_response() - Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+2026-11-30 08:13:42,503 [WARNING] django.request:253 log_response() - Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+2026-11-30 08:13:42,515 [WARNING] django.request:253 log_response() - Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+WARNING  django.request:log.py:253 Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+WARNING  django.request:log.py:253 Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+WARNING  django.request:log.py:253 Forbidden: /api/v1/dealroom-sign/requests/97ab845a-626a-403e-ac1f-d5ce0cc5936f/delegation/void
+_ test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_rows _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-3133-4f68-bbfa-eb0c1b5e9fbb)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b063380>)
+
+    def test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_rows(dw):
+        source = (PACKAGE / 'sign_for.py').read_text()
+        assert "select_related('workflow').select_for_update(of=('self',))" in source
+        body = source[source.index('def decide('):source.index('# ------------------------------------------------------------------ worker')]
+>       assert body.index('signature_page_sizes(access, snapshot)') < body.index('with _decision_tx(access)')
+E       ValueError: substring not found
+
+dealroom_sign/tests/test_delegated_signing.py:1242: ValueError
+______ test_voided_operation_reports_voided_not_a_claim_about_signatures _______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-98ae-4adc-a39b-274dae2e4885)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b6c3b30>)
+
+    def test_voided_operation_reports_voided_not_a_claim_about_signatures(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        sign_for.void_workflow(dw.slots[DAN].workflow)
+        sign_for.cancel_voided(lambda work: None)
+        shown = panel(dw).data['operation']                                      # the lost Finish is an unresolved write
+>       assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'needs_review'}
+E       AssertionError: assert {'op_id': 'd6...te': 'failed'} == {'op_id': 'd6...te': 'failed'}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'reason': 'voided_in_flight'} != {'reason': 'needs_review'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing.py:1368: AssertionError
+______ test_committed_void_stops_forward_dispatch_but_not_other_requests _______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-43e6-4ce5-b012-27cdce35ddcb)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b090200>)
+
+    def test_committed_void_stops_forward_dispatch_but_not_other_requests(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['create_marks'] = 'lose'
+        first = run(dw)
+        assert first.state == 'fenced' and first.error == 'create_unconfirmed'
+        other, slots2 = second_request_op(dw)
+        sign_for.void_workflow(dw.slots[DAN].workflow)
+        dw.fake.create_marks(sign_for._mark_specs(first))                        # the lost create turns out to have committed
+        for index, mark in enumerate(m for m in dw.fake.fields if m['id'].startswith('m')):
+            mark['fieldMeta']['label'] = first.plan['marks'][index]['label']
+        boom = lambda work: (_ for _ in ()).throw(SignError('sign_transport_error', uncertain=True))
+        writes = len(dw.fake.writes)
+        factory = lambda op: other if op.access_id == slots2[DAN].pk else dw.fake
+        for _ in range(8):
+            sign_for.cancel_voided(boom)
+            sign_for.run_once(factory)
+        states = {op.access_id: op.state for op in DelegatedSigning.objects.all()}
+        assert states[slots2[DAN].pk] == 'signed'                                 # the unrelated request still completes
+        assert states[dw.slots[DAN].pk] == 'fenced' and len(dw.fake.writes) == writes   # nothing new was written after Void
+        assert not dw.fake.writes_of('complete') and not dw.fake.writes_of('sign_field')
+>       assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided'}   # shown at once
+E       AssertionError: assert {'op_id': '06...te': 'failed'} == {'op_id': '06...te': 'failed'}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'reason': 'voided_in_flight'} != {'reason': 'voided'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing.py:1411: AssertionError
+______ test_cancellation_seen_after_a_lost_response_keeps_the_void_reason ______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5599-4d0d-b379-7bd29488c328)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b6c3080>)
+
+    def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        op = run(dw)
+        sign_for.void_workflow(dw.slots[DAN].workflow)
+        dw.fake.status = 'CANCELLED'                                              # the cancel went through, its response was lost
+        reviewed = sign_for.advance(op, dw.fake)                                  # the lost Finish was unresolved at the Void
+>       assert reviewed.state == 'needs_review' and reviewed.resolution['cause'] == 'finish_in_flight'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing.py:1422: AssertionError
+______________ test_clean_void_of_a_fenced_op_still_reports_clean ______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-1485-4b0a-b300-6f43e5651e0e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b063110>)
+
+    def test_clean_void_of_a_fenced_op_still_reports_clean(dw):
+        """The control: a fence with no dispatched-but-unresolved call (the boundary fenced on the deadline before
+        sending anything) is a clean Void."""
+        grant_to_becki(dw)
+        sign(dw)
+        DelegatedSigning.objects.update(state='fenced', step='fields', error='deadline_exceeded', fenced_at=timezone.now())
+        r = post(f'{PREFIX}/requests/{dw.req.pk}/delegation/void', {}, login=DAN)
+>       assert r.status_code == 200 and r.data['voided'] is True and [i['call'] for i in r.data['review']] == [None]
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r6.py:248: KeyError
+__ test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean[fenced] ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-54ab-491a-9150-a85cef78f3e2)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b780dd0>)
+state = 'fenced'
+
+    @pytest.mark.parametrize('state', ['fenced', 'paused'])
+    def test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean(dw, state):
+        """r6 #24: the Finish response was lost, the op fenced (or paused); the Finish may still land later."""
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        DelegatedSigning.objects.update(state=state)
+        assert DelegatedSigning.objects.get().step == 'complete:dispatched'
+        r = post(VOID.format(dw.req.pk), {}, login=DAN)
+>       assert r.status_code == 200 and [i['call'] for i in r.data['review']] == ['complete:dispatched']   # listed, never "clean"
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r7.py:183: KeyError
+__ test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean[paused] ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f339-4b79-a862-d900ef2ff9b0)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b729f10>)
+state = 'paused'
+
+    @pytest.mark.parametrize('state', ['fenced', 'paused'])
+    def test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean(dw, state):
+        """r6 #24: the Finish response was lost, the op fenced (or paused); the Finish may still land later."""
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+        DelegatedSigning.objects.update(state=state)
+        assert DelegatedSigning.objects.get().step == 'complete:dispatched'
+        r = post(VOID.format(dw.req.pk), {}, login=DAN)
+>       assert r.status_code == 200 and [i['call'] for i in r.data['review']] == ['complete:dispatched']   # listed, never "clean"
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r7.py:183: KeyError
+___ test_a_finish_that_lands_after_a_committed_void_is_not_a_normal_signing ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5c9b-482e-95e3-c383dea2c141)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b790a70>)
+
+    def test_a_finish_that_lands_after_a_committed_void_is_not_a_normal_signing(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        real, outcome = dw.fake.complete, []
+    
+        def void_then_land(document_id):
+            outcome.append(sign_for.void_workflow(dw.slots[DAN].workflow))   # Void commits while Finish is on the wire
+            real(document_id)
+        dw.fake.complete = void_then_land
+        op = run(dw)
+>       assert outcome == [(True, '')]
+E       AssertionError: assert [(True, 'in_flight')] == [(True, '')]
+E         
+E         At index 0 diff: (True, 'in_flight') != (True, '')
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegated_signing_r7.py:200: AssertionError
+___ test_request_page_keeps_the_in_flight_void_after_the_dispatcher_cancels ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-19d2-46a2-a0a2-3c7e79b25064)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b6c28d0>)
+
+    def test_request_page_keeps_the_in_flight_void_after_the_dispatcher_cancels(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+>       assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 1
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r7.py:218: KeyError
+____ test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-68bc-4e65-b2e1-69a27decfd65)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b324b90>)
+
+    def test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+>       assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 1
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r8.py:137: KeyError
+_______ test_the_request_page_shows_the_pending_void_the_caller_may_see ________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-3a61-452e-b792-b0dbda4f7cad)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b7a13d0>)
+
+    def test_the_request_page_shows_the_pending_void_the_caller_may_see(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        older = run(dw)
+        assert give(delegate=BECKI, login='mgr@example.test').status_code == 201
+        mgr_grant = models.SigningGrant.objects.filter(principal=dw.b['mgr']).get()
+        outside = dw.slots['outside@example.test']
+        newer = DelegatedSigning.objects.create(access=outside, grant=mgr_grant, delegate=dw.b['becki'], access_generation=outside.generation,
+                                                state='fenced', step='complete:dispatched', plan={'principal': 'Mgr', 'delegate': 'Becki'},
+                                                idempotency_key='other', fenced_at=timezone.now(), dispatched_at=timezone.now())
+>       assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 2
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r8.py:186: KeyError
+_________________ test_a_not_found_read_back_stays_unresolved __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d91d-4a1b-ac69-6b497b0f50ec)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b3357c0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ccb8b0911c0>
+
+    def test_a_not_found_read_back_stays_unresolved(dw, monkeypatch):
+        """The owner switched credentials after the cancel: the read now returns 404 although the envelope exists and
+        the Finish committed on it. Nothing is settled; the next read with access records the completion."""
+>       lost_finish_voided_and_cancelled(dw)
+
+dealroom_sign/tests/test_delegated_signing_r10.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d91d-4a1b-ac69-6b497b0f50ec)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7ccb8b3357c0>)
+
+    def lost_finish_voided_and_cancelled(dw):
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        assert run(dw).state == 'fenced'
+>       assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 1
+E       KeyError: 'review'
+
+dealroom_sign/tests/test_delegated_signing_r10.py:20: KeyError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_publication_never_reads_sign_certificate_text
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_delegation_certificate_from_journal_only
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_delegation_certificate_deterministic_bytes
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_display_name_lookalike_stays_in_its_own_cell
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_long_values_wrap_untruncated_and_json_is_lossless
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_certificate_failure_holds_publication
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_every_party_copy_attaches_certificate_hash_matches_mime
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_manifest_drives_board_room_and_every_composer
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_over_cap_copy_is_link_only_with_every_hash
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_recipient_room_serves_delegation_certificate
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_delegation_disabled_on_untested_sign_image_digest
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_any_clock
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[404]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[cancelled]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[completed_unsigned]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[missing_recipient]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_needs_review_survives_404_cancelled_completed_unsigned_missing_recipient[rejected]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_signed_without_bound_row_stays_needs_review
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_bound_completion_row_moves_to_completed_after_void[1]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_bound_completion_row_moves_to_completed_after_void[50]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[marks:dispatched]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[field:f-title:dispatched]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[complete:dispatched]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[compensating]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_records_calls_once_and_cancel_moves_only_dispatched_finish_to_needs_review[None]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_finish_journaled_before_void_may_still_be_sent
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_void_retry_is_writefree_read_fixed_membership
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_every_viewer_sees_every_review_item
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[rejected_no_void]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_completed]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_rejected]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_closed_envelope_with_finish_in_flight_goes_to_needs_review_not_terminal[cancel_404]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_resolve_needs_correlated_closure_evidence_not_local_cancelled
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_rejection_without_void_reaches_human_resolution
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_initial_cancel_404_then_correlated_read_records_closure
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_stale_review_refused_when_poll_lands_between_display_and_resolve
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_resolve_delegate_veto_first_then_principal_creator_manager_only
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_agent_and_service_cannot_resolve
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_resolve_refused_before_cancel_confirmed
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_resolve_is_idempotent_and_never_overwritten
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_resolve_reason_is_10_to_500_characters_after_cleaning
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_in_hand_when_resolution_wins_is_appended
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_webhook_evidence_path_runs_for_cancelled_workflow
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_late_completion_after_resolution_appended_not_rewritten
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_rows
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_voided_operation_reports_voided_not_a_claim_about_signatures
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_committed_void_stops_forward_dispatch_but_not_other_requests
+FAILED dealroom_sign/tests/test_delegated_signing.py::test_cancellation_seen_after_a_lost_response_keeps_the_void_reason
+FAILED dealroom_sign/tests/test_delegated_signing_r6.py::test_clean_void_of_a_fenced_op_still_reports_clean
+FAILED dealroom_sign/tests/test_delegated_signing_r7.py::test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean[fenced]
+FAILED dealroom_sign/tests/test_delegated_signing_r7.py::test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean[paused]
+FAILED dealroom_sign/tests/test_delegated_signing_r7.py::test_a_finish_that_lands_after_a_committed_void_is_not_a_normal_signing
+FAILED dealroom_sign/tests/test_delegated_signing_r7.py::test_request_page_keeps_the_in_flight_void_after_the_dispatcher_cancels
+FAILED dealroom_sign/tests/test_delegated_signing_r8.py::test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel
+FAILED dealroom_sign/tests/test_delegated_signing_r8.py::test_the_request_page_shows_the_pending_void_the_caller_may_see
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_a_not_found_read_back_stays_unresolved
+57 failed, 177 passed in 48.60s

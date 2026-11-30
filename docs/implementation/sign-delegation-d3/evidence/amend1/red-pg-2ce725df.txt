@@ -1,0 +1,551 @@
+FFFF.FFFFFFFFFFFFFFF                                                     [100%]
+=================================== FAILURES ===================================
+_________ test_decision_and_void_serialize_on_workflow_lock[decision] __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8b3e-41a3-8e66-7cf3bd5d2fc7)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd005099ac0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bd004ea6120>
+first = 'decision'
+
+    @pytest.mark.parametrize('first', ['decision', 'void'])
+    def test_decision_and_void_serialize_on_workflow_lock(dw, monkeypatch, first):
+        """A decision parked before commit makes Void wait and then capture it; a Void parked before commit makes the
+        decision wait (Workflow is its first lock) and then refuse. Never an uncaptured active op."""
+        grant_to_becki(dw)
+        work, results = dw.slots[DAN].workflow, {}
+        if first == 'decision':
+            park = park_bump(monkeypatch, 'decide', lambda frame: frame.f_code.co_name == 'decide')
+            decider = in_thread('decide', results, lambda: sign(dw).status_code)
+            assert park.reached.wait(20), results
+            voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
+            voider.join(1.5)
+>           assert voider.is_alive(), 'Void committed while a decision held the Workflow lock'
+E           AssertionError: Void committed while a decision held the Workflow lock
+E           assert False
+E            +  where False = <bound method Thread.is_alive of <Thread(void, stopped daemon 136133322888896)>>()
+E            +    where <bound method Thread.is_alive of <Thread(void, stopped daemon 136133322888896)>> = <Thread(void, stopped daemon 136133322888896)>.is_alive
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:242: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRAEMJ1XQFVX6TJFC53MJ2
+--------------------------- Captured stdout teardown ---------------------------
+2026-11-30 08:15:02,732 [ERROR] django.request:253 log_response() - Internal Server Error: /api/v1/dealroom-sign/requests/01d8a7fc-d611-461d-95c6-47a5b8e70fe6/signers/c3f80927-fa7d-4590-a2c0-124e09ca4e3e/sign-for
+Traceback (most recent call last):
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom/hooks.py", line 102, in dispatch
+    response = original_dispatch(self, request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/views.py", line 599, in handle_exception
+    response = super().handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/views.py", line 706, in post
+    op, _ = sign_for.decide(row, access, binding, values=data['values'], disclosure_hash=data['disclosure_hash'],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/sign_for.py", line 826, in decide
+    bump(row.pk)
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/tests/test_delegated_signing_pg.py", line 36, in bump
+    assert park.go.wait(20)
+AssertionError: assert False
+ +  where False = <bound method Event.wait of <threading.Event at 0x7bd002db33b0: unset>>(20)
+ +    where <bound method Event.wait of <threading.Event at 0x7bd002db33b0: unset>> = <threading.Event at 0x7bd002db33b0: unset>.wait
+ +      where <threading.Event at 0x7bd002db33b0: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7bd002db2210>.go
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRB4P0APD369218NNGF040
+---------------------------- Captured log teardown -----------------------------
+ERROR    django.request:log.py:253 Internal Server Error: /api/v1/dealroom-sign/requests/01d8a7fc-d611-461d-95c6-47a5b8e70fe6/signers/c3f80927-fa7d-4590-a2c0-124e09ca4e3e/sign-for
+Traceback (most recent call last):
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom/hooks.py", line 102, in dispatch
+    response = original_dispatch(self, request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/views.py", line 599, in handle_exception
+    response = super().handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/views.py", line 706, in post
+    op, _ = sign_for.decide(row, access, binding, values=data['values'], disclosure_hash=data['disclosure_hash'],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/sign_for.py", line 826, in decide
+    bump(row.pk)
+  File "/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/tests/test_delegated_signing_pg.py", line 36, in bump
+    assert park.go.wait(20)
+AssertionError: assert False
+ +  where False = <bound method Event.wait of <threading.Event at 0x7bd002db33b0: unset>>(20)
+ +    where <bound method Event.wait of <threading.Event at 0x7bd002db33b0: unset>> = <threading.Event at 0x7bd002db33b0: unset>.wait
+ +      where <threading.Event at 0x7bd002db33b0: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7bd002db2210>.go
+___________ test_decision_and_void_serialize_on_workflow_lock[void] ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a00f-42d7-ad49-869282327984)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd001d2e540>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bd002dd7c50>
+first = 'void'
+
+    @pytest.mark.parametrize('first', ['decision', 'void'])
+    def test_decision_and_void_serialize_on_workflow_lock(dw, monkeypatch, first):
+        """A decision parked before commit makes Void wait and then capture it; a Void parked before commit makes the
+        decision wait (Workflow is its first lock) and then refuse. Never an uncaptured active op."""
+        grant_to_becki(dw)
+        work, results = dw.slots[DAN].workflow, {}
+        if first == 'decision':
+            park = park_bump(monkeypatch, 'decide', lambda frame: frame.f_code.co_name == 'decide')
+            decider = in_thread('decide', results, lambda: sign(dw).status_code)
+            assert park.reached.wait(20), results
+            voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
+            voider.join(1.5)
+            assert voider.is_alive(), 'Void committed while a decision held the Workflow lock'
+            park.go.set()
+            settle(decider, voider)
+            assert results['decide'] == 202 and results['void'] == (True, '')
+            assert DelegatedSigning.objects.get().resolution['call'] is None            # in the captured set
+        else:
+            park = park_bump(monkeypatch, 'void', lambda frame: frame.f_code.co_name == 'void_workflow')
+            voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
+            assert park.reached.wait(20), results
+            decider = in_thread('decide', results, lambda: sign(dw).status_code)
+            decider.join(1.0)
+>           assert decider.is_alive(), 'the decision did not wait for the Workflow lock'
+E           AssertionError: the decision did not wait for the Workflow lock
+E           assert False
+E            +  where False = <bound method Thread.is_alive of <Thread(decide, stopped daemon 136133322888896)>>()
+E            +    where <bound method Thread.is_alive of <Thread(decide, stopped daemon 136133322888896)>> = <Thread(decide, stopped daemon 136133322888896)>.is_alive
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:253: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRBSH0KMV4V1FPVYPYKCV7
+_______________ test_cancel_and_resolve_do_not_deadlock[resolve] _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d4cc-46b0-b37a-5094f3c5bb1d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd001d70890>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bd001d42720>
+parked = 'resolve'
+
+    @pytest.mark.parametrize('parked', ['resolve', 'cancel'])
+    def test_cancel_and_resolve_do_not_deadlock(dw, monkeypatch, parked):
+        """A rejected request whose slot A is in review, slot B's lost Finish allowed the Void: the cancel and A's Resolve
+        interleave at the revision bump, the last lock either takes. One order (Workflow, op, revision): no cycle."""
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        dw.fake.status = 'REJECTED'
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+        op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['closed']['status'] == 'REJECTED'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:270: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRBV2W3NQWBWWZV007N9E3
+_______________ test_cancel_and_resolve_do_not_deadlock[cancel] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-7db9-4930-b0b1-7ab9acd73cda)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd001d6c6b0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bd001d3b350>
+parked = 'cancel'
+
+    @pytest.mark.parametrize('parked', ['resolve', 'cancel'])
+    def test_cancel_and_resolve_do_not_deadlock(dw, monkeypatch, parked):
+        """A rejected request whose slot A is in review, slot B's lost Finish allowed the Void: the cancel and A's Resolve
+        interleave at the revision bump, the last lock either takes. One order (Workflow, op, revision): no cycle."""
+        grant_to_becki(dw)
+        sign(dw)
+        dw.fake.fail['complete'] = 'lose'
+        run(dw)
+        dw.fake.status = 'REJECTED'
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+        op = DelegatedSigning.objects.get()
+>       assert op.state == 'needs_review' and op.resolution['closed']['status'] == 'REJECTED'
+E       AssertionError: assert ('terminal' == 'needs_review'
+E         
+E         - needs_review
+E         + terminal)
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:270: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRBWG1CK721X89446NQEQ6
+___________________ test_evidence_and_resolve_race_one_wins ____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-3233-4042-a979-0317824456ab)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd001d7cce0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bd001d7e300>
+
+    def test_evidence_and_resolve_race_one_wins(dw, monkeypatch):
+        """Evidence and Resolve contend for the same op: whichever commits first stands; the loser changes nothing it must not."""
+        op = voided_review(dw)
+        dw.fake._finish()
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+        gateway = Mock()
+        gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+        results = {}
+        park = park_bump(monkeypatch, 'evidence', lambda frame: frame.f_code.co_name == '_set')
+        evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
+>       assert park.reached.wait(20), results
+E       AssertionError: {'evidence': AttributeError("module 'dealroom_sign.sign_for' has no attribute '_review'")}
+E       assert False
+E        +  where False = <bound method Event.wait of <threading.Event at 0x7bd001d80da0: unset>>(20)
+E        +    where <bound method Event.wait of <threading.Event at 0x7bd001d80da0: unset>> = <threading.Event at 0x7bd001d80da0: unset>.wait
+E        +      where <threading.Event at 0x7bd001d80da0: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7bd001d823f0>.reached
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:329: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRCM4EVCCZNBH2QCPA7724
+_____ test_certificate_filed_in_publication_transaction_and_vetoed_by_void _____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-630c-4f79-a4c2-9370371803a1)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bd001d419a0>)
+
+    def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
+        signed_op(dw)
+        work, seen = dw.slots[DAN].workflow, {}
+        from dealroom_sign.delegation_certificate import render as real
+    
+        def void_during_generation(data):
+            thread = in_thread('void', seen, lambda: sign_for.void_workflow(work))
+            thread.join(10)
+            seen['finished_during_render'] = not thread.is_alive()                # no lock is held while the certificate is generated
+            return real(data)
+        with patch('dealroom_sign.delegation_certificate.render', side_effect=void_during_generation), pytest.raises(SignError) as vetoed:
+            publish(dw)
+>       assert seen['finished_during_render'] and seen['void'] == (True, '') and vetoed.value.code == 'completed_after_void'
+E       KeyError: 'finished_during_render'
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:351: KeyError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NRCNRASHRY1MXWVGCSEQHQ
+____ test_fresh_0005_creates_amended_schema_and_index_includes_needs_review ____
+
+templates = namespace(base='d3pf_base_cdf5a85e', applied='d3pf_9ed23afd8e', made=['d3pf_base_cdf5a85e', 'd3pf_9ed23afd8e'])
+
+    @pg
+    def test_fresh_0005_creates_amended_schema_and_index_includes_needs_review(templates):
+        live, recorded = catalog(templates.applied)
+>       assert recorded == 1 and live['marker'] == pre.MARKER
+E       AssertionError: assert (1 == 1 and None == 'd3_schema_revision=amend-1')
+E        +  where 'd3_schema_revision=amend-1' = pre.MARKER
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:103: AssertionError
+_____________ test_snapshot_regenerated_from_0005_equals_committed _____________
+
+templates = namespace(base='d3pf_base_cdf5a85e', applied='d3pf_9ed23afd8e', made=['d3pf_base_cdf5a85e', 'd3pf_9ed23afd8e'])
+
+    @pg
+    def test_snapshot_regenerated_from_0005_equals_committed(templates):
+        """The committed `d3_schema_amend1.json` cannot drift from the migration: 0005 applied to an empty database gives it exactly."""
+>       assert catalog(templates.applied)[0] == json.loads(pre.SNAPSHOT.read_text())
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/nonexistent/d3_schema_amend1.json'), mode = 'r'
+buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+E       FileNotFoundError: [Errno 2] No such file or directory: '/nonexistent/d3_schema_amend1.json'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+_____________ test_preflight_fresh_install_passes_and_applies_0005 _____________
+
+scratch = <function scratch.<locals>.make at 0x7bd001d16d40>
+
+    @pg
+    def test_preflight_fresh_install_passes_and_applies_0005(scratch):
+        db = scratch('base')
+        done = manage(db, shell=KIT)
+>       assert done.returncode == 0 and 'fresh install' in done.stdout and 'dealroom_sign.0005_delegated_signing' in done.stdout, done.stderr[-500:]
+E       AssertionError: v/lib/python3.12/site-packages/django/core/management/__init__.py", line 275, in fetch_command
+E             klass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 49, in load_command_class
+E             return module.Command()
+E                    ^^^^^^^^^^^^^^
+E         AttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'
+E         
+E       assert (1 == 0)
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:121: AssertionError
+_ test_preflight_rejects_empty_or_nonempty_remnants_without_record[constraint_name] _
+
+scratch = <function scratch.<locals>.make at 0x7bd001d453a0>
+remnant = 'constraint_name'
+
+    @pg
+    @pytest.mark.parametrize('remnant', sorted(REMNANTS))
+    def test_preflight_rejects_empty_or_nonempty_remnants_without_record(scratch, remnant):
+        db = scratch('base')
+        sql(db, *REMNANTS[remnant])
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode != 0 and 'D3 remnants' in done.stderr and 'Applying' not in done.stdout, (done.stdout, done.stderr[-400:])
+E       AssertionError: ('', 'lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/...^^^^
+E         AttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'
+E         ')
+E       assert (1 != 0 and 'D3 remnants' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:141: AssertionError
+_ test_preflight_rejects_empty_or_nonempty_remnants_without_record[empty_table] _
+
+scratch = <function scratch.<locals>.make at 0x7bd001d454e0>
+remnant = 'empty_table'
+
+    @pg
+    @pytest.mark.parametrize('remnant', sorted(REMNANTS))
+    def test_preflight_rejects_empty_or_nonempty_remnants_without_record(scratch, remnant):
+        db = scratch('base')
+        sql(db, *REMNANTS[remnant])
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode != 0 and 'D3 remnants' in done.stderr and 'Applying' not in done.stdout, (done.stdout, done.stderr[-400:])
+E       AssertionError: ('', 'lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/...^^^^
+E         AttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'
+E         ')
+E       assert (1 != 0 and 'D3 remnants' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:141: AssertionError
+_ test_preflight_rejects_empty_or_nonempty_remnants_without_record[index_name] _
+
+scratch = <function scratch.<locals>.make at 0x7bd001d44cc0>
+remnant = 'index_name'
+
+    @pg
+    @pytest.mark.parametrize('remnant', sorted(REMNANTS))
+    def test_preflight_rejects_empty_or_nonempty_remnants_without_record(scratch, remnant):
+        db = scratch('base')
+        sql(db, *REMNANTS[remnant])
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode != 0 and 'D3 remnants' in done.stderr and 'Applying' not in done.stdout, (done.stdout, done.stderr[-400:])
+E       AssertionError: ('', 'lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/...^^^^
+E         AttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'
+E         ')
+E       assert (1 != 0 and 'D3 remnants' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:141: AssertionError
+_ test_preflight_rejects_empty_or_nonempty_remnants_without_record[nonempty_table] _
+
+scratch = <function scratch.<locals>.make at 0x7bd001d45120>
+remnant = 'nonempty_table'
+
+    @pg
+    @pytest.mark.parametrize('remnant', sorted(REMNANTS))
+    def test_preflight_rejects_empty_or_nonempty_remnants_without_record(scratch, remnant):
+        db = scratch('base')
+        sql(db, *REMNANTS[remnant])
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode != 0 and 'D3 remnants' in done.stderr and 'Applying' not in done.stdout, (done.stdout, done.stderr[-400:])
+E       AssertionError: ('', 'lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/...^^^^
+E         AttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'
+E         ')
+E       assert (1 != 0 and 'D3 remnants' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:141: AssertionError
+_ test_preflight_rejects_empty_or_nonempty_remnants_without_record[shared_column] _
+
+scratch = <function scratch.<locals>.make at 0x7bd001d46660>
+remnant = 'shared_column'
+
+    @pg
+    @pytest.mark.parametrize('remnant', sorted(REMNANTS))
+    def test_preflight_rejects_empty_or_nonempty_remnants_without_record(scratch, remnant):
+        db = scratch('base')
+        sql(db, *REMNANTS[remnant])
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode != 0 and 'D3 remnants' in done.stderr and 'Applying' not in done.stdout, (done.stdout, done.stderr[-400:])
+E       AssertionError: ('', 'lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/...^^^^
+E         AttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'
+E         ')
+E       assert (1 != 0 and 'D3 remnants' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:141: AssertionError
+________ test_preflight_rejects_old_0005_record_even_with_empty_tables _________
+
+scratch = <function scratch.<locals>.make at 0x7bd001d44b80>
+
+    @pg
+    def test_preflight_rejects_old_0005_record_even_with_empty_tables(scratch):
+        db = scratch('base')
+        legacy = (PACKAGE / 'tests/fixtures/legacy_0005_delegated_signing.py.txt').as_posix()
+        code = ("import importlib.util\nfrom django.db import connection\nfrom django.db.migrations.loader import MigrationLoader\n"
+                "from django.db.migrations.recorder import MigrationRecorder\n"
+                f"spec = importlib.util.spec_from_file_location('legacy0005', {legacy!r}, submodule_search_locations=None)\n"
+                "from importlib.machinery import SourceFileLoader\nmod = SourceFileLoader('legacy0005', " + repr(legacy) + ").load_module()\n"
+                "state = MigrationLoader(connection).project_state(('dealroom_sign', '0004_signing_grants'))\n"
+                "with connection.schema_editor() as editor:\n    mod.Migration('0005_delegated_signing', 'dealroom_sign').apply(state, editor)\n"
+                "MigrationRecorder(connection).record_applied('dealroom_sign', '0005_delegated_signing')\n")
+>       assert manage(db, 'shell', '-c', code).returncode == 0
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/root/work/sign-product/send-venv/bin/python', 'manage.py', 'shell', '-c', "import importlib.u...: \'/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/tests/fixtures/legacy_0005_delegated_signing.py.txt\'\n').returncode
+E        +    where CompletedProcess(args=['/root/work/sign-product/send-venv/bin/python', 'manage.py', 'shell', '-c', "import importlib.u...: \'/root/.hermes/cache/scratch/d3/base/backend/dealroom_sign/tests/fixtures/legacy_0005_delegated_signing.py.txt\'\n') = manage('d3pf_d6a8d9c67c', 'shell', '-c', "import importlib.util\nfrom django.db import connection\nfrom django.db.migrations.loader import MigrationLoader\nfro...sign').apply(state, editor)\nMigrationRecorder(connection).record_applied('dealroom_sign', '0005_delegated_signing')\n")
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:156: AssertionError
+____ test_preflight_rejects_record_without_schema_and_schema_without_record ____
+
+scratch = <function scratch.<locals>.make at 0x7bd001d45440>
+
+    @pg
+    def test_preflight_rejects_record_without_schema_and_schema_without_record(scratch):
+        record = scratch('base')                                           # a 0005 record, no schema
+        sql(record, "INSERT INTO django_migrations (app, name, applied) VALUES ('dealroom_sign', '0005_delegated_signing', now())")
+        done = manage(record, shell=KIT)
+>       assert done.returncode != 0 and 'not the amended one' in done.stderr and 'Applying' not in done.stdout
+E       assert (1 != 0 and 'not the amended one' in "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n")
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+E        +  and   "Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\nTraceback (most recent...^^^^^^^^^\nAttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'\n" = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').stderr
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:173: AssertionError
+________________ test_interrupted_0005_leaves_no_partial_schema ________________
+
+scratch = <function scratch.<locals>.make at 0x7bd001d44ea0>
+
+    @pg
+    def test_interrupted_0005_leaves_no_partial_schema(scratch):
+        db = scratch('base')
+        code = ("import importlib\nfrom django.core.management import call_command\n"
+                "mod = importlib.import_module('dealroom_sign.migrations.0005_delegated_signing')\n"
+                "def boom(apps, editor):\n    raise RuntimeError('interrupted')\n"
+                "mod.Migration.operations[-1].code = boom\n"
+                "try:\n    call_command('migrate', 'dealroom_sign', '0005_delegated_signing', verbosity=0)\nexcept RuntimeError as exc:\n    print('INTERRUPTED', exc)\n")
+        done = manage(db, 'shell', '-c', code)
+>       assert 'INTERRUPTED interrupted' in done.stdout, done.stderr[-500:]
+E       AssertionError: Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.
+E         
+E       assert 'INTERRUPTED interrupted' in '78 objects imported automatically (use -v 2 for details).\n\nDefault root folder is set, id: 01M8NRCV1E81S9K8BKERK7ZD1A\n'
+E        +  where '78 objects imported automatically (use -v 2 for details).\n\nDefault root folder is set, id: 01M8NRCV1E81S9K8BKERK7ZD1A\n' = CompletedProcess(args=['/root/work/sign-product/send-venv/bin/python', 'manage.py', 'shell', '-c', "import importlib\n...KERK7ZD1A\n', stderr='Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.\n').stdout
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:189: AssertionError
+____________ test_repeat_deploy_of_amended_schema_with_rows_passes _____________
+
+scratch = <function scratch.<locals>.make at 0x7bd001d45a80>
+
+    @pg
+    def test_repeat_deploy_of_amended_schema_with_rows_passes(scratch):
+        db = scratch('applied')
+        sql(db, "INSERT INTO dealroom_sign_delegationeffect (id, kind, target_email, source_id, state, message_id, payload, last_error, updated_at) "
+                "VALUES (gen_random_uuid(), 'slot_open', 'a@example.test', 's1', 'pending', '', '{}', '', now())")
+        before = catalog(db)
+        done = manage(db, shell=KIT)
+>       assert done.returncode == 0 and 'amended schema verified' in done.stdout and 'No migrations to apply' in done.stdout, done.stderr[-400:]
+E       AssertionError: lass = load_command_class(app_name, subcommand)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/__init__.py", line 49, in load_command_class
+E             return module.Command()
+E                    ^^^^^^^^^^^^^^
+E         AttributeError: module 'dealroom_sign.management.commands.d3_schema_preflight' has no attribute 'Command'
+E         
+E       assert (1 == 0)
+E        +  where 1 = CompletedProcess(args=['sh', '-c', '/root/work/sign-product/send-venv/bin/python manage.py d3_schema_preflight && /roo...^^^^\nAttributeError: module \'dealroom_sign.management.commands.d3_schema_preflight\' has no attribute \'Command\'\n').returncode
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:202: AssertionError
+____________ test_preflight_rejects_narrowed_active_index_predicate ____________
+
+scratch = <function scratch.<locals>.make at 0x7bd001d46520>
+
+    @pg
+    def test_preflight_rejects_narrowed_active_index_predicate(scratch):
+        db = scratch('applied')
+        sql(db, 'DROP INDEX sign_delegated_one_active',
+            "CREATE UNIQUE INDEX sign_delegated_one_active ON dealroom_sign_delegatedsigning (access_id) WHERE state = 'needs_review'")
+        before = catalog(db)
+>       assert before[1] == 1 and before[0]['marker'] == pre.MARKER        # the record and the marker are both intact
+E       AssertionError: assert (1 == 1 and None == 'd3_schema_revision=amend-1')
+E        +  where 'd3_schema_revision=amend-1' = pre.MARKER
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:215: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_decision_and_void_serialize_on_workflow_lock[decision]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_decision_and_void_serialize_on_workflow_lock[void]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_cancel_and_resolve_do_not_deadlock[resolve]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_cancel_and_resolve_do_not_deadlock[cancel]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_evidence_and_resolve_race_one_wins
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_certificate_filed_in_publication_transaction_and_vetoed_by_void
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_fresh_0005_creates_amended_schema_and_index_includes_needs_review
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_snapshot_regenerated_from_0005_equals_committed
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_fresh_install_passes_and_applies_0005
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_empty_or_nonempty_remnants_without_record[constraint_name]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_empty_or_nonempty_remnants_without_record[empty_table]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_empty_or_nonempty_remnants_without_record[index_name]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_empty_or_nonempty_remnants_without_record[nonempty_table]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_empty_or_nonempty_remnants_without_record[shared_column]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_old_0005_record_even_with_empty_tables
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_record_without_schema_and_schema_without_record
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_interrupted_0005_leaves_no_partial_schema
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_repeat_deploy_of_amended_schema_with_rows_passes
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_preflight_rejects_narrowed_active_index_predicate
+19 failed, 1 passed in 118.77s (0:01:58)

@@ -1,0 +1,124 @@
+........................................................................ [ 27%]
+........................................................................ [ 55%]
+........................................................................ [ 83%]
+..................F.FF....................                               [100%]
+=================================== FAILURES ===================================
+__________ test_a_void_mid_commit_stops_the_boundary_before_any_write __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a804-4b1b-bea7-97c45551b2a8)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x707a2d2bb4d0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x707a2c0acda0>
+
+    def test_a_void_mid_commit_stops_the_boundary_before_any_write(dw, monkeypatch):
+        """Void first: it holds the Workflow row lock with `voided_at` written, not yet committed. The dispatcher's
+        boundary must not send (it cannot see the uncommitted Void, so it must not proceed without the lock)."""
+        grant_to_becki(dw)
+        sign(dw)
+        op, work, results = DelegatedSigning.objects.get(), dw.slots[DAN].workflow, {}
+        park = park_bump(monkeypatch, 'void', lambda frame: frame.f_code.co_name == 'void_workflow')
+        voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
+        assert park.reached.wait(20), results
+        dispatcher = in_thread('dispatcher', results, lambda: sign_for.advance(op, dw.fake))
+        dispatcher.join(10)
+        blocked = dispatcher.is_alive()
+        writes_while_void_open = list(dw.fake.writes)
+        park.go.set()
+        voider.join(30)
+        dispatcher.join(30)
+        assert not isinstance(results.get('dispatcher'), BaseException), results
+        assert writes_while_void_open == [], writes_while_void_open
+>       assert not blocked                                  # it yields the cycle instead of waiting on the lock
+E       assert not True
+
+dealroom_sign/tests/test_delegated_signing_pg.py:82: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NSEC7Z1ZY1EQ2N9XCEY2H5
+_____________ test_void_waits_while_a_completion_is_being_recorded _____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e470-4d95-8ad2-fa17f94f6fb5)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x707a2c1503b0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x707a2c106180>
+
+    def test_void_waits_while_a_completion_is_being_recorded(dw, monkeypatch):
+        """r7 #31: the completion outcome (state, fact, notice) and Void serialise on the Workflow row: Void cannot
+        commit between `_signed`'s Void check and its write."""
+        grant_to_becki(dw)
+        sign(dw)
+        DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+        op_id, work, results = DelegatedSigning.objects.get().pk, dw.slots[DAN].workflow, {}
+        park = park_bump(monkeypatch, 'dispatcher', lambda frame: (frame.f_locals.get('changes') or {}).get('state') == 'signed')
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
+        dispatcher = in_thread('dispatcher', results, lambda: sign_for._signed(load(), 'audit-1'))
+>       assert park.reached.wait(20), results
+E       AssertionError: {'dispatcher': TypeError("string indices must be integers, not 'str'")}
+E       assert False
+E        +  where False = <bound method Event.wait of <threading.Event at 0x707a2770e720: unset>>(20)
+E        +    where <bound method Event.wait of <threading.Event at 0x707a2770e720: unset>> = <threading.Event at 0x707a2770e720: unset>.wait
+E        +      where <threading.Event at 0x707a2770e720: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x707a2770c380>.reached
+
+dealroom_sign/tests/test_delegated_signing_pg.py:127: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NSF3MK7HVWYEA3R5XC4RP6
+___ test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-58e9-4927-9f2f-6a9abe8339fe)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x707a27763830>)
+
+    def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw):
+        """r8 #42: while another connection holds the Workflow row, recording a completion returns at once, leaves the
+        dispatch marker, and writes no outcome, fact or notice; once the row is free the retry records it."""
+        from dealroom_sign.models import DelegationEffect
+        from dealroom_sign import models
+        grant_to_becki(dw)
+        sign(dw)
+        DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+        op_id, work, results, park = DelegatedSigning.objects.get().pk, dw.slots[DAN].workflow, {}, Park()
+    
+        def hold_row():
+            with transaction.atomic():
+                models.Workflow.objects.select_for_update().get(pk=work.pk)
+                park.reached.set()
+                assert park.go.wait(20)
+        holder = in_thread('holder', results, hold_row)
+        assert park.reached.wait(20), results
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
+        started = time.monotonic()
+        sign_for._signed(load(), 'audit-1')
+        assert time.monotonic() - started < 2
+        stored = DelegatedSigning.objects.get()
+        assert stored.state == 'completing' and stored.step == 'complete:dispatched' and not stored.completion_audit_id
+        assert not ObservedSignEvent.objects.filter(kind='signer.delegated_completed').exists()
+        assert not DelegationEffect.objects.filter(kind='delegated_signed').exists()
+        park.go.set()
+        holder.join(30)
+>       sign_for._signed(load(), 'audit-1')
+
+dealroom_sign/tests/test_delegated_signing_pg.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/sign_for.py:1350: in _signed
+    _under_void_lock(op, commit)
+dealroom_sign/sign_for.py:1002: in _under_void_lock
+    commit(locked.voided_at is not None)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+voided = False
+
+    def commit(voided):
+        if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
+            return _append_after_resolution(op, row)
+        if op.state not in DelegatedSigning.ACTIVE:
+            return
+        if voided or _voided_now(op):
+            return _completed_after_void(op, row)
+>       _set(op, state='signed', completion_audit_id=str(row['id']), completion_audit_at=_audit_at(row),
+             completed_at=timezone.now(), error='')
+E       TypeError: string indices must be integers, not 'str'
+
+dealroom_sign/sign_for.py:1345: TypeError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NSF556XVKFGV96Q7JVGJX4
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_a_void_mid_commit_stops_the_boundary_before_any_write
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_void_waits_while_a_completion_is_being_recorded
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing
+3 failed, 255 passed in 208.99s (0:03:28)
