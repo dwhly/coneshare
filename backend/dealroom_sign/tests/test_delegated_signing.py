@@ -1645,3 +1645,18 @@ def test_void_committed_between_staged_fields_stops_the_next_field_and_finish(dw
     dw.fake.sign_field = void_after_first
     op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
     assert len(dw.fake.writes_of('sign_field')) == 1 and not dw.fake.writes_of('complete') and op.state != 'signed'
+
+
+def test_certificate_row_matches_the_whole_email_not_a_substring(dw):
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    sha = sign_for.hash_line(work.source_sha256)
+    width, ex = 612.0, 40.0
+    other = f'not{DAN}'
+    work.recipients = [*work.recipients, {'email': other, 'name': 'Not Dan'}]
+    under_the_lookalike = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Not Dan {other}'), (ex, 346, line), (ex, 280, sha)]
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf_pages([((width, 400), under_the_lookalike)]))
+    right = [(ex, 380, 'Certificate of Completion'), (ex, 366, f'Not Dan {other}'), (ex, 340, f'Dan {DAN}'), (ex, 326, line), (ex, 280, sha)]
+    sign_for.check_certificate(work, pdf_pages([((width, 400), right)]))

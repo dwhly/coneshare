@@ -1216,12 +1216,13 @@ def _row_text(page, op):
     items = _text_items(page)
     email = (op.access.email or '').lower()
     others = {(r.get('email') or '').lower() for r in op.access.workflow.recipients} - {email, ''}
+    whole = lambda address, text: bool(address) and re.search(r'(?<![\w.+-])' + re.escape(address) + r'(?![\w-]|\.\w)', text.lower()) is not None
     result = []
-    for ex, ey in [(x, y) for text, x, y in items if email and email in text.lower() and not text.startswith('Signed by')]:
+    for ex, ey in [(x, y) for text, x, y in items if whole(email, text) and not text.startswith('Signed by')]:
         # another recipient's row starts at an item naming their email (an attribution line that merely mentions an
         # email is not a row boundary)
         below = [y for text, x, y in items if abs(x - ex) <= 6 and y < ey and not text.startswith('Signed by')
-                 and any(o in text.lower() for o in others)]
+                 and any(whole(o, text) for o in others)]
         floor = max(below) if below else float('-inf')
         # ONE column: the renderer's first column is COLUMN_ONE_PERCENT of the table content, which spans the page
         # between symmetric margins, so its right edge is ex + 30% of (page width - 2*ex)

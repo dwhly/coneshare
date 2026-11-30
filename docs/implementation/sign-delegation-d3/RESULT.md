@@ -132,3 +132,10 @@ Board full-suite evidence: the stock-environment run shows the five known baseli
 | 20 | request page said "Finishing" after a committed Void | the voided state renders first, no Void button; harness exercises the pending-cancellation response |
 
 Mutation (r4 guards): removing the database re-check, the column bound, or the per-call clipping each fails its named test.
+
+**r5 (final round; cap reached): CHANGES-REQUIRED. 19, 20 fixed; 3, 13a, 13b remain SHOULD-ADDRESS (accepted by the reviewer); 17, 18 and 21 open at the review.**
+
+- 21 (substring email match) is fixed after the review, with `test_certificate_row_matches_the_whole_email_not_a_substring`. It was NOT re-reviewed.
+- **17 open (reviewer: blocking).** The per-call timeout is an httpx phase timeout, not a wall-clock deadline: a call can overrun the 35 s budget by up to one phase timeout and a Finish body can be sent just after the deadline. Fix needs a cancellable wall-clock deadline across connect/upload/response on both transports, with expiry journaled as ambiguous.
+- **18 open (reviewer: blocking).** `_stop()` re-reads Void at each boundary, but Void can still commit in the window between that check and the native send (the journal write and the HTTP send are separate steps). Closing it needs a shared interlock between Void's commit and the dispatcher boundary (for example a short-held row lock taken by both, with the native send ordered after a committed "dispatch claimed" marker that Void respects). Needs the PostgreSQL interleaving harness to prove.
+- The two blockers are residual windows of one native call after a committed Void or the deadline. They do not weaken the grant check, the human-only gates, the position-aware certificate gate, or the post-seal publication gate; but under the EDD's contract ("no write after a committed Void or past the deadline") they are open, so this slice is NOT approved.
