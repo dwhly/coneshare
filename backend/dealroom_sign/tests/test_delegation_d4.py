@@ -551,36 +551,45 @@ OUTCOMES = {                      # how the relay answered -> (effect state, del
     'too_large_552': ('552', 'succeeded', 'link_only', 'relay_accepted_link_only'),
     'rejected': ('rejected', 'failed', 'attached', 'failed'),
     'unknown': ('unknown', 'delivery_uncertain', 'attached', 'uncertain'),
+    'too_large_then_rejected': ('552_rejected', 'failed', 'link_only', 'failed'),
+    'too_large_then_unknown': ('552_unknown', 'delivery_uncertain', 'link_only', 'uncertain'),
 }
+
+
+def relay_answer(how, has_attachments, refuse):
+    """What the relay does with one submission: raises, or returns 1 (accepted)."""
+    import smtplib
+    how = how or ''
+    if how.startswith('552') and has_attachments:
+        raise smtplib.SMTPDataError(552, b'too large')
+    if how in ('rejected', '552_rejected'):
+        raise smtplib.SMTPRecipientsRefused({'x@example.test': (550, b'no')})
+    if how in ('unknown', '552_unknown'):
+        raise OSError('connection dropped after DATA')
+    return 1
 
 
 @pytest.mark.parametrize('outcome', list(OUTCOMES))
 def test_counterparty_send_stores_how_the_copy_went(dw, tsa, outcome):
-    import smtplib
     signed_op(dw)
     work = publish(dw, sealed=sealed_set(tsa))
     access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
     CounterpartyEffect.objects.all().delete()
     effect = enqueue_copy(access)
     how, state, delivery, shown = OUTCOMES[outcome]
-    calls = []
+    submissions = []
 
     def relay(message, *a, **k):
-        calls.append(bool(message.attachments))
-        if how == '552' and message.attachments:
-            raise smtplib.SMTPDataError(552, b'too large')
-        if how == 'rejected':
-            raise smtplib.SMTPRecipientsRefused({access.email: (550, b'no')})
-        if how == 'unknown':
-            raise OSError('connection dropped after DATA')
-        return 1
+        # at the moment of THIS submission the stored mode must already be the one being sent (before, not after)
+        submissions.append((CounterpartyEffect.objects.get(pk=effect.pk).delivery, 'attached' if message.attachments else 'link_only'))
+        return relay_answer(how, bool(message.attachments), False)
     with served(dw)[0], patch('dealroom_sign.counterparty_mail.get_tenant_brand') as brand, patch('dealroom_sign.recipient_proxy.reconcile_native', return_value=Mock()), \
             patch('dealroom_sign.counterparty_mail.StableMessage.send', autospec=True, side_effect=relay):
         brand.return_value = SimpleNamespace(logo_bytes=None, chrome='#111', name='Fleet')
         send_effect(effect.pk)
     effect.refresh_from_db()
-    assert (effect.state, effect.delivery) == (state, delivery), calls
-    assert calls == ([True, False] if how == '552' else [True])
+    assert (effect.state, effect.delivery) == (state, delivery), submissions
+    assert len(submissions) == (2 if (how or '').startswith('552') else 1) and all(stored == sent for stored, sent in submissions), submissions
     assert [p['state'] for p in copy_status(work)['parties'] if p['effect_id'] == str(effect.pk)] == [shown]
 
 
@@ -589,18 +598,18 @@ def enqueue_copy(access):
     return enqueue(access, 'fully_signed', 'send-test')
 
 
-class RefusingSmtp(FakeSmtp):
-    def __init__(self, how, **kwargs):
+class RelaySmtp(FakeSmtp):
+    """A relay connection that answers per `relay_answer` and records, at each submission, the delivery mode already stored."""
+    def __init__(self, how, effect, **kwargs):
         super().__init__(**kwargs)
-        self.how = how
+        self.how, self.effect, self.submissions = how, effect, []
 
     def send_messages(self, messages):
-        import smtplib
-        if self.how == 'rejected':
-            raise smtplib.SMTPRecipientsRefused({'becki@example.test': (550, b'no')})
-        if self.how == 'unknown':
-            raise OSError('connection dropped after DATA')
-        return super().send_messages(messages)
+        for message in messages:
+            self.submissions.append((DelegationEffect.objects.get(pk=self.effect.pk).payload.get('delivery'), 'attached' if message.attachments else 'link_only'))
+            relay_answer(self.how, bool(message.attachments), False)
+            self.sent.append(message)
+        return len(messages)
 
 
 @pytest.mark.parametrize('outcome', list(OUTCOMES))
@@ -612,11 +621,12 @@ def test_delegate_send_stores_how_the_copy_went_before_it_is_sent(dw, tsa, outco
     effect = delegation_mail.enqueue('delegate_copy', 'becki@example.test', f'{work.pk}:{outcome}:copy', {
         'title': 'Mutual NDA', 'principal': 'Dan', 'delegate': 'Becki', 'board': 'fixture', 'workflow': str(work.pk), 'access': str(access.pk)})
     how, state, delivery, shown = OUTCOMES[outcome]
-    smtp = RefusingSmtp(how, size='50000000', refuse=how == '552')
+    smtp = RelaySmtp(how or '', effect, size='50000000')
     with served(dw)[0], patch('dealroom_sign.delegation_mail.get_connection', return_value=smtp):
         delegation_mail.send(effect.pk)
     effect.refresh_from_db()
-    assert (effect.state, effect.payload['delivery']) == (state, delivery)
+    assert (effect.state, effect.payload['delivery']) == (state, delivery), smtp.submissions
+    assert len(smtp.submissions) == (2 if how and how.startswith('552') else 1) and all(stored == sent for stored, sent in smtp.submissions), smtp.submissions
     assert [p['state'] for p in copy_status(work)['parties'] if p['role'] == 'delegate'] == [shown]
 
 
