@@ -6,6 +6,7 @@ Each scenario parks one side INSIDE its transaction (after its check and write, 
 request-revision bump that both sides perform last, then lets the other side run."""
 import sys
 import threading
+import time
 
 import pytest
 from django.db import connection, transaction
@@ -165,3 +166,34 @@ def test_void_waits_while_a_completion_is_being_recorded(dw, monkeypatch):
     assert not any(isinstance(v, BaseException) for v in results.values()), results
     assert void_waited, 'Void committed inside the completion record'
     assert DelegatedSigning.objects.get().state == 'signed' and results['void'] == (True, '')
+
+
+def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw):
+    """r8 #42: while another connection holds the Workflow row, recording a completion returns at once, leaves the
+    dispatch marker, and writes no outcome, fact or notice; once the row is free the retry records it."""
+    from dealroom_sign.models import DelegationEffect
+    from dealroom_sign import models
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+    op_id, work, results, park = DelegatedSigning.objects.get().pk, dw.slots[DAN].workflow, {}, Park()
+
+    def hold_row():
+        with transaction.atomic():
+            models.Workflow.objects.select_for_update().get(pk=work.pk)
+            park.reached.set()
+            assert park.go.wait(20)
+    holder = in_thread('holder', results, hold_row)
+    assert park.reached.wait(20), results
+    load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
+    started = time.monotonic()
+    sign_for._signed(load(), 'audit-1')
+    assert time.monotonic() - started < 2
+    stored = DelegatedSigning.objects.get()
+    assert stored.state == 'completing' and stored.step == 'complete:dispatched' and not stored.completion_audit_id
+    assert not ObservedSignEvent.objects.filter(kind='signer.delegated_completed').exists()
+    assert not DelegationEffect.objects.filter(kind='delegated_signed').exists()
+    park.go.set()
+    holder.join(30)
+    sign_for._signed(load(), 'audit-1')
+    assert DelegatedSigning.objects.get().state == 'signed'

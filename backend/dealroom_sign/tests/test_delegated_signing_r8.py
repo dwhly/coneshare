@@ -143,6 +143,7 @@ def test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel(dw):
     sign_for.cancel_voided(lambda work: None)               # the next cycle cancels first
     stored = DelegatedSigning.objects.get()
     assert stored.state == 'terminal' and stored.error == 'voided_in_flight'
+    DelegatedSigning.objects.update(last_attempt_at=None)                  # due for read-back (not backing off)
     for _ in range(3):
         sign_for.run_once(lambda op: dw.fake)
     stored = DelegatedSigning.objects.get()

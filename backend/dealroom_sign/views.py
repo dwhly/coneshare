@@ -719,6 +719,11 @@ class DelegationVoidView(DelegationView):
         row = scoped_request(request, request_id)
         ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
             access__workflow=row.workflow, state__in=('fenced', 'paused')))
+        if not ops and row.workflow.voided_at is not None:
+            # a retry after the dispatcher's cancel (the first response was lost): authorise against the operations
+            # the durable Void-in-flight facts name, and answer the same pending result
+            ops = [op for op in models.DelegatedSigning.objects.select_related('grant', 'access__workflow').filter(
+                access__workflow=row.workflow) if sign_for._void_in_flight(op)]
         if request.data or not sign_for.may_void(request.user, binding, row, ops):
             raise PermissionDenied('forbidden')
         if not ops:

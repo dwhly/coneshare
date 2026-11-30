@@ -41,6 +41,8 @@ FENCE_ATTENTION = timedelta(minutes=15)       # a fenced op this old is Needs at
 MAX_NAME = 60
 MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
+RECONCILE_BACKOFF = timedelta(seconds=60)     # read-back of a write in flight at a Void: at most once a minute
+RECONCILE_WINDOW = timedelta(minutes=15)      # ... and for this long after the cancel when nothing turns up
 COLUMN_ONE_PERCENT = 30      # render-certificate.ts: columnWidthPercentages = [30, 30, 40]
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
@@ -376,8 +378,10 @@ def _guard_writes(client, end, late):
     ever missing, the call is refused before anything is sent (fail closed)."""
     transports = [client._transport, *client._mounts.values()]
     for transport in transports:
-        if transport is None or not isinstance(transport, httpx.AsyncHTTPTransport):
+        if transport is None:                           # a None mount falls back to the (guarded) default transport
             continue
+        if not isinstance(transport, httpx.AsyncHTTPTransport):
+            raise SignError('sign_transport_unguarded')
         pool = getattr(transport, '_pool', None)
         if pool is None or not hasattr(pool, '_network_backend'):
             raise SignError('sign_transport_unguarded')
@@ -1087,7 +1091,9 @@ def _forward(op, gateway, envelope, voided, now):
     if _expired(op) and op.state in ('staging', 'completing'):
         return _spent(op)                             # the op's total budget is spent: positive evidence or Void only
     if op.state == 'decided':
-        _set(op, state='staging', step='marks', dispatched_at=now)
+        _set(op, state='staging', step='marks', dispatched_at=timezone.now())
+        if hasattr(gateway, 'set_deadline'):          # the cutoff is re-derived from the value just journaled
+            gateway.set_deadline(_deadline(op))
     return _stage(op, gateway, envelope)
 
 
@@ -1302,8 +1308,12 @@ def _reconcile(op, gateway):
         if done:
             _completed_after_void(op, done)
             return op
-    if envelope.get('status') in ('CANCELLED', 'REJECTED', 'COMPLETED'):
-        _set(op, step='reconciled')                     # the envelope is closed: no further write can land
+    # A closed envelope does not prove a dispatched Finish cannot still commit (Sign checks PENDING before its
+    # completion transaction), so an unsigned recipient keeps being read back, at RECONCILE_BACKOFF, for
+    # RECONCILE_WINDOW after the cancel; only then is it settled as `reconciled` with nothing found.
+    closed = envelope.get('status') in ('CANCELLED', 'REJECTED', 'COMPLETED')
+    if closed and op.completed_at and timezone.now() - op.completed_at > RECONCILE_WINDOW:
+        _set(op, step='reconciled')
     return op
 
 
@@ -1374,7 +1384,8 @@ def _compensate(op, gateway, reason):
 def next_op():
     """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others."""
     from django.db.models import Q
-    return DelegatedSigning.objects.filter(Q(state__in=('decided', 'staging', 'completing', 'fenced')) | Q(state='terminal', step='reconcile')) \
+    due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=timezone.now() - RECONCILE_BACKOFF)
+    return DelegatedSigning.objects.filter(Q(state__in=('decided', 'staging', 'completing', 'fenced')) | (Q(state='terminal', step='reconcile') & due)) \
         .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk').first()
 
 
@@ -1609,8 +1620,10 @@ def _line_in_row(page, op, ops=()):
     runs = _first_column_runs(page)
     squash = lambda text: re.sub(r'\s+', '', text).lower()
     wanted = squash(certificate_line(op))
-    lines = [index for index, text in enumerate(runs) if wanted in squash(text)]
-    masked = {index for index, text in enumerate(runs) for other in {op, *ops} if squash(certificate_line(other)) in squash(text)}
+    # an attribution run is exactly one line (the renderer draws it as its own text); text that merely contains a
+    # line (another recipient's display name, say) is not one, and keeps its addresses as row starts
+    lines = [index for index, text in enumerate(runs) if squash(text) == wanted]
+    masked = {index for index, text in enumerate(runs) for other in {op, *ops} if squash(text) == squash(certificate_line(other))}
     email = (op.access.email or '').strip().lower()
     addresses = {(r.get('email') or '').strip().lower() for r in op.access.workflow.recipients} | {email}
     anchors = _anchors(runs, sorted(a for a in addresses if a), masked)

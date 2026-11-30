@@ -1212,7 +1212,8 @@ def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw)
     work.refresh_from_db()
     assert work.state == 'cancelled' and cancelled == [work]
     assert DelegatedSigning.objects.get().state == 'terminal'
-    assert post(path, {}, login='mgr@example.test').status_code == 409          # nothing left to void
+    again = post(path, {}, login='mgr@example.test')                          # a retry: the same pending result (r8 #40)
+    assert again.status_code == 200 and again.data == {'voided': True, 'reconciliation': 'pending'}
 
 
 def test_void_refused_without_a_fence_and_after_publication(dw):
