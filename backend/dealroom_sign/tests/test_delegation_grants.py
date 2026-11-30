@@ -721,7 +721,7 @@ def test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins(
     seq = sequence(lambda: post(GRANTS + f"/{one_off['id']}/renew", {}))
     check(seq, 'renew one-off'); assert [m for m, _, _ in seq][0] == 'BoardStaffBinding'
     seq = sequence(lambda: post(GRANTS + f"/{standing['id']}/revoke"))
-    check(seq, 'revoke standing'); assert seq and all(m == 'SigningGrant' for m, _, _ in seq)
+    check(seq, 'revoke standing'); assert [m for m, _, _ in seq] == ['BoardStaffBinding', 'SigningGrant']
     seq = sequence(lambda: give(delegate='mgr@example.test'))
     check(seq, 'create'); assert [m for m, _, _ in seq] == ['BoardStaffBinding']
     path = tmp_path / 'm.json'
@@ -731,6 +731,8 @@ def test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins(
     seq = sequence(lambda: call_command('import_board_sign', manifest=str(path), apply=True))
     check(seq, 'import', relock=True); first = seq[0]
     assert first[0] == 'BoardStaffBinding' and 'board_id' in first[2] and 'ORDER BY' in first[2], first      # whole board, up front
+    second = seq[1]
+    assert second[0] == 'SigningGrant' and 'board_id' in second[2] and 'ORDER BY' in second[2], second       # then its live grants, one ordered pass
 
 
 def test_stale_authentication_or_slot_ownership_cannot_create_a_grant(world):
@@ -806,7 +808,8 @@ def test_revoking_locks_the_whole_renewal_chain_in_pk_order(world):
     with patch.object(QuerySet, 'select_for_update', spy):
         r = post(GRANTS + f"/{first['id']}/revoke")
     assert r.status_code == 200 and r.data['id'] == third['id'] and r.data['status'] == 'revoked'
-    assert [m for m, _, _ in log] == ['SigningGrant'] and log[0][1] == ('self',) and 'ORDER BY' in log[0][2]
+    assert [m for m, _, _ in log] == ['BoardStaffBinding', 'SigningGrant'], log          # bindings first, then the chain once
+    assert log[1][1] == ('self',) and 'ORDER BY' in log[1][2] and 'ORDER BY' in log[0][2]
     assert all(models.SigningGrant.objects.get(pk=x['id']).revoked_at for x in (first, second, third))
 
 
@@ -822,3 +825,74 @@ def test_settle_processes_grants_in_pk_order_whatever_the_list_order(world):
     with patch.object(delegation, '_void', lambda g, *a, **k: (seen.append(g.pk), original(g, *a, **k))[1]):
         delegation.settle(rows)
     assert seen == sorted(seen) and len(seen) == 3
+
+
+def test_delegate_changed_between_lookup_and_lock_cannot_be_granted(world):
+    """The delegate is looked up before the lock; a rename/remap in between must not let the grant snapshot the new identity."""
+    import dealroom_sign.delegation as delegation
+    from dealroom_sign.bindings import update_binding
+    original, done = delegation._lock, []
+
+    def racing(*pks):
+        if not done:
+            done.append(1)
+            update_binding('fixture', 'becki@example.test', login='ivy.moved@example.test')    # rename after the lookup
+        return original(*pks)
+
+    with patch.object(delegation, '_lock', racing):
+        r = give(delegate='becki@example.test')
+    assert r.status_code == 422 and r.data['reason'] == 'delegate_not_on_board'
+    assert models.SigningGrant.objects.count() == 0
+    done.clear()
+
+    def remapping(*pks):
+        if not done:
+            done.append(1)
+            update_binding('fixture', 'ivy@example.test', send_user=world.users['zed'])        # remap after the lookup
+        return original(*pks)
+
+    with patch.object(delegation, '_lock', remapping):
+        r = give(delegate='ivy@example.test')
+    assert r.status_code == 422 and r.data['reason'] == 'delegate_disabled'
+    assert models.SigningGrant.objects.count() == 0
+
+
+def test_listing_settles_given_and_received_in_one_global_pk_order(world):
+    import dealroom_sign.delegation as delegation
+    others = ('becki', 'ivy', 'mgr')
+    for other in others:
+        assert give(login='dan@example.test', delegate=f'{other}@example.test').status_code == 201      # dan gives
+        assert give(login=f'{other}@example.test', delegate='dan@example.test').status_code == 201      # dan receives
+    for other in others:                                  # everyone else leaves: all six grants fall in one read
+        world.users[other].is_active = False
+        world.users[other].save()
+    order, original = [], delegation._void
+    with patch.object(delegation, '_void', lambda g, *a, **k: (order.append(g.pk), original(g, *a, **k))[1]):
+        r = get(GRANTS, login='dan@example.test')
+    assert r.status_code == 200 and len(order) == 6 and order == sorted(order), order          # given + received, one pass
+    assert {g['status'] for g in r.data['given'] + r.data['received']} == {'revoked'}
+    order.clear()                                         # and a second read, or the audit view, writes nothing more
+    with patch.object(delegation, '_void', lambda g, *a, **k: (order.append(g.pk), original(g, *a, **k))[1]):
+        assert get(GRANTS, login='dan@example.test').status_code == 200
+        assert get(AUDIT, login='dan@example.test').status_code == 200
+    assert order == []
+
+
+def test_revoke_sees_a_renewal_that_commits_while_it_waits_for_the_binding_locks(world):
+    import dealroom_sign.delegation as delegation
+    first = give().data
+    original, done = delegation._lock, []
+
+    def racing(*pks):
+        if not done:
+            done.append(1)
+            with transaction.atomic():
+                delegation.renew_grant(world.b['dan'], first['id'], via='tailscale')            # a renewal slips in first
+        return original(*pks)
+
+    with patch.object(delegation, '_lock', racing):
+        r = post(GRANTS + f"/{first['id']}/revoke")
+    assert r.status_code == 200
+    rows = list(models.SigningGrant.objects.all())
+    assert len(rows) == 2 and all(g.revoked_at for g in rows)                                    # the new authority is gone too
+    assert r.data['id'] == str(next(g.pk for g in rows if g.supersedes_id))

@@ -615,9 +615,7 @@ class DelegationGrantListView(DelegationView):
             raise ValidationError('Unsupported input property.')
         binding = self.binding(request)
         given, received = delegation.own_grants(binding)
-        now = timezone.now()
-        return Response({'given': [delegation.serialize(g, now) for g in given],
-                         'received': [delegation.serialize(g, now) for g in received]})
+        return Response({'given': given, 'received': received})
 
     @extend_schema(request=GrantCreateSerializer, responses={201: OpenApiTypes.OBJECT, 200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT})
     def post(self, request):

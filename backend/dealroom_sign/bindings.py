@@ -42,6 +42,12 @@ def lock_board_bindings(board_id):
     return list(BoardStaffBinding.objects.filter(board_id=board_id).order_by('pk').select_for_update())
 
 
+def lock_board_grants(board_id):
+    """After lock_board_bindings: lock every live grant of the board in one ordered statement, so the per-binding
+    voids that follow run on rows already held and cannot interleave with another transaction's pk-ordered pass."""
+    return list(SigningGrant.objects.filter(board_id=board_id, revoked_at__isnull=True).order_by('pk').select_for_update())
+
+
 def update_binding(board_id, login, /, **changes):
     changes = dict(changes)
     if 'send_user' in changes:
