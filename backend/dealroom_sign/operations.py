@@ -13,9 +13,9 @@ OPERATION = 'dealroom_sign_SignatureExportView_endpoint_post'
 def install():
     registry.STAFF.update({'SigningEnvelopeViewSet', 'SignCredentialView', 'SigningNdaPolicyView', 'SigningSourceView', 'SigningWhoViewedView', 'SigningNdaResetView'})
     registry.STAFF.update({'SignatureRequestListView', 'SignatureOverviewView', 'SignatureRequestDetailView', 'SignaturePageListView', 'SignaturePageView', 'SignatureExportView', 'SignatureSignerRevokeView', 'SignatureEmailRetryView'})
-    registry.STAFF.update({'DelegationSignForView', 'DelegationGrantListView', 'DelegationGrantRevokeView', 'DelegationGrantRenewView', 'DelegationAuditView'})
+    registry.STAFF.update({'DelegationVoidView', 'DelegationSignForView', 'DelegationGrantListView', 'DelegationGrantRevokeView', 'DelegationGrantRenewView', 'DelegationAuditView'})
     # Grants are the principal's own act from a verified human board session: no agent tool may call any of them.
-    registry.HUMAN_ONLY.update({('DelegationSignForView', 'get'), ('DelegationSignForView', 'post'), ('DelegationGrantListView', 'get'), ('DelegationGrantListView', 'post'),
+    registry.HUMAN_ONLY.update({('DelegationVoidView', 'post'), ('DelegationSignForView', 'get'), ('DelegationSignForView', 'post'), ('DelegationGrantListView', 'get'), ('DelegationGrantListView', 'post'),
         ('DelegationGrantRevokeView', 'post'), ('DelegationGrantRenewView', 'post'), ('DelegationAuditView', 'get')})
     registry.HUMAN_ONLY.update({('SignaturePageListView', 'get'), ('SignaturePageView', 'get')})
     registry.PUBLIC.update({'RecipientNdaView', 'RecipientNdaEnterView'})

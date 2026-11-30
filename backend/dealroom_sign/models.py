@@ -320,6 +320,7 @@ class DelegatedSigning(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     dispatched_at = models.DateTimeField(null=True, blank=True)
     fenced_at = models.DateTimeField(null=True, blank=True)
+    last_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     completion_audit_id = models.CharField(max_length=100, blank=True)
     error = models.CharField(max_length=200, blank=True)

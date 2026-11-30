@@ -1969,6 +1969,16 @@
     "tier": "read_write",
     "widens_access": "evaluate_change"
   },
+  "dealroom_sign_DelegationVoidView_endpoint_post": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "POST",
+    "operation_id": "dealroom_sign_DelegationVoidView_endpoint_post",
+    "path": "/api/v1/dealroom-sign/requests/{request_id}/delegation/void",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_write",
+    "widens_access": "evaluate_change"
+  },
   "dealroom_sign_RecipientNdaEnterView_endpoint_post": {
     "boundary": "public",
     "human_only": false,

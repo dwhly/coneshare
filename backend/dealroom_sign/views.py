@@ -27,7 +27,7 @@ from sharelinks.models import Viewer
 
 from . import storage as product_storage
 from .board_auth import BoardProxyAuthentication
-from . import delegation, delegation_mail, sign_for
+from . import delegation, delegation_mail, models, sign_for
 from .client import SignError
 from .counterparty_mail import retry_email
 from .evidence import fields_for_snapshot, projection as evidence_projection
@@ -544,6 +544,7 @@ class SignaturePageView(SignatureProductView):
         row = scoped_request(request, request_id)
         if not request.query_params.get('snapshot_id'):
             raise SnapshotChanged()
+        marker = delegation_marker(row, request.query_params.get('kind', 'original'))
         artifact, pending = page_artifact(request, row)
         if pending is not None:
             return pending
@@ -559,10 +560,11 @@ class SignaturePageView(SignatureProductView):
                     x, y = img.width*field['positionX']/100, img.height*field['positionY']/100
                     crop = img.crop((x,y,x+img.width*field['width']/100,y+img.height*field['height']/100))
                     out = io.BytesIO(); crop.convert('RGB').save(out, format='JPEG'); crop.close(); content = out.getvalue()
+            recheck_delegation(row, marker)              # after the stored page was read, before anything is served
             record('signature.page_viewed', organization=row.workflow.room.organization, actor=request.user,
                 room_id=row.workflow.room_id, target_id=row.pk,
                 data={'snapshot_id':artifact.snapshot_id,'page':page,'field_id':field_id,'sha256':digest(content),'board_id':row.board_id})
-        except NotFound:
+        except (NotFound, SnapshotChanged):
             raise
         except Exception:
             raise Unavailable() from None
@@ -704,3 +706,21 @@ class DelegationSignForView(DelegationView):
             pages_viewed=data['pages_viewed'], client=data['client'], idempotency_key=data['idempotency_key'],
             via=request.board_context['via'], snapshot=snapshot)
         return Response({'state': 'signing', 'op_id': str(op.pk)}, status=202)
+
+
+class DelegationVoidView(DelegationView):
+    """The only human action on a fenced or paused delegated signature (EDD §6.3): Void the request.
+    The cancel itself is performed by the dispatcher after `voided_at` has committed."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT})
+    def post(self, request, request_id):
+        binding = delegation.require_human_board(request)
+        row = scoped_request(request, request_id)
+        if request.data or binding.role not in {'writer', 'manager'}:
+            raise PermissionDenied('forbidden')
+        if not models.DelegatedSigning.objects.filter(access__workflow=row.workflow, state__in=('fenced', 'paused')).exists():
+            raise sign_for.SignForError('not_voidable', 'not_voidable')
+        voided, reason = sign_for.void_workflow(row.workflow)
+        if not voided:
+            raise sign_for.SignForError(reason, reason)
+        return Response({'voided': True})

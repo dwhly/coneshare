@@ -83,12 +83,13 @@ def _norm(text):
     return re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', text or '')).casefold()
 
 
+_IMAGE_URL = re.compile(r'data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]{1,2000000}')
 _RESERVED = re.compile(r'signed\s*for\b.*\bby\b.*\(\s*authori[sz]ed\s*\)', re.S)
 
 
 def reserved_wording(text):
     """True for text that mimics the delegation mark or carries its label (EDD §7.1, r4 #34, r5 #38)."""
-    if not isinstance(text, str) or text.startswith('data:image/'):
+    if not isinstance(text, str) or _IMAGE_URL.fullmatch(text):
         return False
     flat = _norm(text)
     return 'fleet-delegation' in flat or bool(_RESERVED.search(flat))
@@ -216,7 +217,7 @@ def text_fits(text, width_pct, page_width_pt):
     return stringWidth(text, 'Helvetica', 8) <= page_width_pt * width_pct / 100 - 4
 
 
-def mark_geometry(sig, others, text, workflow):
+def mark_geometry(sig, others, text, sizes):
     """EDD §7.1: under the signature, never overlapping a field, fitting at 8 pt. -> box or None."""
     x = float(sig['positionX'])
     w = min(max(float(sig['width']), 28.0), 98.0 - x)
@@ -229,7 +230,7 @@ def mark_geometry(sig, others, text, workflow):
         if other.get('page') == sig['page'] and _overlap(box, [float(other['positionX']), float(other['positionY']),
                                                               float(other['width']), float(other['height'])]):
             return None
-    width_pt, height_pt = page_size(workflow, sig['page'])
+    width_pt, height_pt = sizes[sig['page']]
     if h * height_pt / 100 < 9.6 or not text_fits(text, w, width_pt):
         return None
     return box
@@ -237,11 +238,18 @@ def mark_geometry(sig, others, text, workflow):
 
 # ------------------------------------------------------------------ plan
 
+def signature_page_sizes(access, envelope):
+    """{page: (w pt, h pt)} for the principal's signature pages. Reads the source PDF, so it must run before any lock."""
+    assert not holding_lock(), 'page sizes read while a database lock is held'
+    pages = {f['page'] for f in principal_fields(envelope, access) if f['type'] == 'SIGNATURE'}
+    return {page: page_size(access.workflow, page) for page in pages}
+
+
 def _scope_label(grant):
     return delegation.SCOPE_LABELS.get(grant.scope_kind, grant.scope_kind)
 
 
-def build_plan(*, op_id, access, row, envelope, principal, delegate, grant, values, via, preview=False):
+def build_plan(*, op_id, access, row, envelope, principal, delegate, grant, values, via, sizes, preview=False):
     """Everything the worker will write, fixed before the decision. Raises SignForError on a block."""
     principal_name, delegate_name = display_name(principal), display_name(delegate)
     fields = principal_fields(envelope, access)
@@ -282,7 +290,7 @@ def build_plan(*, op_id, access, row, envelope, principal, delegate, grant, valu
         if f['type'] != 'SIGNATURE':
             continue
         box = mark_geometry(f, others + [{'page': m['page'], 'positionX': m['box'][0], 'positionY': m['box'][1],
-                                           'width': m['box'][2], 'height': m['box'][3]} for m in marks], text, access.workflow)
+                                           'width': m['box'][2], 'height': m['box'][3]} for m in marks], text, sizes)
         if box is None:
             raise SignForError('mark_no_room', f"Ask the sender to leave a line under {principal_name}'s signature")
         attestation = {'v': 1, 'delegation': op_id, 'envelope': access.workflow.envelope_id,
@@ -341,7 +349,7 @@ class NativeGateway:
 
     def delete_field(self, field_id):
         with self._client() as client:
-            client.request('POST', 'envelope/field/delete', json={'fieldId': field_id})
+            client.request('POST', 'envelope/field/delete', json={'fieldId': int(field_id)})
 
     def _trpc(self, name, payload):
         import httpx
@@ -366,12 +374,10 @@ class NativeGateway:
         return response.json()
 
     def sign_field(self, field_id, field_type, value):
-        kind = field_type.lower()
-        body = {'type': kind, 'value': value}
-        if kind == 'signature':
-            body['isBase64'] = False
-        self._trpc('envelope.field.sign', {'token': self.access.native_token, 'fieldId': field_id,
-                                           'fieldValue': body})
+        """`envelope.field.sign` (packages/trpc .../sign-envelope-field.types.ts): numeric fieldId, upper-case
+        FieldType; SIGNATURE/TEXT/NAME/EMAIL/INITIALS take a string (or null to uninsert), DATE a boolean."""
+        self._trpc('envelope.field.sign', {'token': self.access.native_token, 'fieldId': int(field_id),
+                                           'fieldValue': {'type': field_type.upper(), 'value': value}})
 
     def uninsert(self, field_id, field_type):
         self.sign_field(field_id, field_type, False if field_type == 'DATE' else None)
@@ -439,7 +445,7 @@ class DelegationBusy(SignError):
 
 # ------------------------------------------------------------------ panel (GET) and decision (POST)
 
-def op_view(op):
+def op_view(op, can_void=False):
     if op is None:
         return None
     mapping = {'decided': 'signing', 'staging': 'signing', 'completing': 'signing', 'signed': 'signed',
@@ -447,8 +453,9 @@ def op_view(op):
     out = {'state': mapping[op.state], 'op_id': str(op.pk)}
     if op.state in ('failed', 'terminal'):
         out['reason'] = op.error or ('request_ended' if op.state == 'terminal' else 'failed')
-    if op.state == 'fenced' and op.fenced_at and timezone.now() - op.fenced_at >= FENCE_ATTENTION:
-        out['needs_attention'] = True
+    stalled = op.state == 'fenced' and op.fenced_at and timezone.now() - op.fenced_at >= FENCE_ATTENTION
+    if stalled or op.state == 'paused':
+        out.update(needs_attention=True, paused=op.state == 'paused', can_void=can_void)
     return out
 
 
@@ -469,6 +476,8 @@ def panel(request, row, access, delegate):
     """GET sign-for. A caller with no grant learns only that."""
     now = timezone.now()
     latest = DelegatedSigning.objects.filter(access=access, delegate=delegate).order_by('-created_at').first()
+    stub = {'name': latest.plan.get('principal'), 'login': None} if latest else None
+    can_void = delegate.role in {'writer', 'manager'}
     envelope = fetch_snapshot(access)
     principal, code, reason = delegable(access, row, envelope)
     grant = matching_grant(principal, delegate, access, now) if principal else None
@@ -476,12 +485,13 @@ def panel(request, row, access, delegate):
         # The slot is not delegable at all: say why to anyone holding a grant on this board, else nothing.
         holder = SigningGrant.objects.filter(delegate=delegate, board_id=row.board_id, revoked_at__isnull=True,
                                              expires_at__gt=now).exists()
-        return {'principal': None, 'grant': None, 'fields': [], 'mark_text': '', 'disclosure': None,
-                'blocked': {'code': code, 'reason': reason if holder else 'no_grant'} if holder else {'code': 'no_grant', 'reason': 'no_grant'},
-                **({'operation': op_view(latest)} if latest else {})}
+        return {'principal': stub, 'grant': None, 'fields': [], 'mark_text': '', 'disclosure': None,
+                'blocked': None if latest else ({'code': code, 'reason': reason} if holder else {'code': 'no_grant', 'reason': 'no_grant'}),
+                **({'operation': op_view(latest, can_void)} if latest else {})}
     if grant is None:
-        return {'principal': None, 'grant': None, 'fields': [], 'mark_text': '', 'disclosure': None,
-                'blocked': {'code': 'no_grant', 'reason': 'no_grant'}, **({'operation': op_view(latest)} if latest else {})}
+        return {'principal': stub, 'grant': None, 'fields': [], 'mark_text': '', 'disclosure': None,
+                'blocked': None if latest else {'code': 'no_grant', 'reason': 'no_grant'},
+                **({'operation': op_view(latest, can_void)} if latest else {})}
     pname = display_name(principal)
     blocked = None
     if latest is not None and latest.state in DelegatedSigning.ACTIVE:
@@ -499,7 +509,8 @@ def panel(request, row, access, delegate):
         else:
             try:
                 build_plan(op_id='preview', access=access, row=row, envelope=envelope, principal=principal,
-                           delegate=delegate, grant=grant, values={}, via='tailscale', preview=True)
+                           delegate=delegate, grant=grant, values={}, via='tailscale', preview=True,
+                           sizes=signature_page_sizes(access, envelope))
             except SignForError as exc:
                 if exc.code == 'mark_no_room':
                     blocked = {'code': exc.code, 'reason': exc.reason}
@@ -518,7 +529,7 @@ def panel(request, row, access, delegate):
                       'granted_at': grant.created_at},
             'fields': fields, 'mark_text': mark_text(pname, display_name(delegate)),
             'disclosure': disclosure(pname, grant.public_id), 'blocked': blocked,
-            **({'operation': op_view(latest)} if latest else {})}
+            **({'operation': op_view(latest, can_void)} if latest else {})}
 
 
 def record_review_view(access, delegate):
@@ -540,7 +551,7 @@ def _denial(principal, delegate, now):
 
 def _lock_all(access_id, principal_id, delegate_id):
     """EDD lock order: SignerAccess, both bindings (pk order), both Send users, then the grant."""
-    access = SignerAccess.objects.select_for_update().select_related('workflow').get(pk=access_id)
+    access = SignerAccess.objects.select_related('workflow').select_for_update(of=('self',)).get(pk=access_id)
     bindings = {b.pk: b for b in BoardStaffBinding.objects.select_related('send_user')
                 .filter(pk__in=[principal_id, delegate_id]).order_by('pk').select_for_update(of=('self',))}
     from core.models import User
@@ -557,6 +568,7 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
     if matching_grant(principal0, delegate_binding, access, now0) is None:
         raise _denial(principal0, delegate_binding, now0)
     snapshot_generation = access.generation
+    sizes = signature_page_sizes(access, snapshot)           # storage read: before the transaction
     op_id = str(uuid.uuid4())
     with transaction.atomic(), locks_held():
         locked_access, bindings = _lock_all(access.pk, principal0.pk, delegate_binding.pk)
@@ -588,7 +600,7 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
         if disclosure_hash != disclosure(pname, grant.public_id)['hash']:
             raise SignForError('invalid_sign_for', 'disclosure_changed', 422)
         plan = build_plan(op_id=op_id, access=locked_access, row=row, envelope=snapshot, principal=principal,
-                          delegate=delegate, grant=grant, values=values, via=via)
+                          delegate=delegate, grant=grant, values=values, via=via, sizes=sizes)
         decision = {'allowed': True, 'decided_at': now.isoformat(), 'grant_id': str(grant.pk), 'grant_public_id': grant.public_id,
                     'grant_revoked_at_seen': grant.revoked_at.isoformat() if grant.revoked_at else None,
                     'principal_epoch': principal.authority_epoch, 'delegate_epoch': delegate.authority_epoch,
@@ -655,16 +667,21 @@ def _inserted(envelope, field_id):
     return f if f and f.get('inserted') else None
 
 
-def _insert_audit(audit, field_id, value, since):
-    """Positive evidence that exactly the planned value was inserted after the dispatch."""
+def _insert_audit(audit, field, value, since, recipient_id):
+    """Positive evidence that exactly the planned value went into this field after the dispatch, bound to the
+    recipient: a native `DOCUMENT_FIELD_INSERTED` row has `data.fieldId` = the field's secondaryId and
+    `data.field.data` = the inserted value (the typed signature included; the envelope read omits it)."""
     from .evidence import instant
+    secondary = (field or {}).get('secondaryId')
+    if not secondary:
+        return False
     for row in audit:
         if row.get('type') != 'DOCUMENT_FIELD_INSERTED':
             continue
         data = row.get('data') or {}
-        field = data.get('field') or {}
         at = instant(row.get('createdAt'))
-        if str(field.get('fieldId', field.get('id'))) == str(field_id) and field.get('data') == value and (since is None or at is None or at >= since):
+        if (str(data.get('fieldId')) == str(secondary) and (data.get('field') or {}).get('data') == value
+                and str(data.get('recipientId')) == str(recipient_id) and (since is None or (at is not None and at >= since))):
             return True
     return False
 
@@ -672,9 +689,9 @@ def _insert_audit(audit, field_id, value, since):
 def _completed_audit(audit, recipient_id, since):
     from .evidence import instant
     for row in audit:
-        if row.get('type') == 'DOCUMENT_RECIPIENT_COMPLETED' and str((row.get('data') or {}).get('recipientId', row.get('recipientId', ''))) in {str(recipient_id), ''}:
+        if row.get('type') == 'DOCUMENT_RECIPIENT_COMPLETED' and str((row.get('data') or {}).get('recipientId')) == str(recipient_id):
             at = instant(row.get('createdAt'))
-            if since is None or at is None or at >= since:
+            if since is None or (at is not None and at >= since):
                 return row.get('id')
     return None
 
@@ -690,12 +707,20 @@ def _mark_specs(op):
     return specs
 
 
+def _touch(op):
+    """Fair scheduling: an op that was just looked at goes to the back of the queue (no revision bump)."""
+    now = timezone.now()
+    DelegatedSigning.objects.filter(pk=op.pk).update(last_attempt_at=now)
+    op.last_attempt_at = now
+
+
 def advance(op, gateway=None):
     """Advance one op by as many confirmed steps as possible. Safe to call again after any crash."""
     op = DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').get(pk=op.pk)
     gateway = gateway or gateway_for(op)
     if op.state in ('signed', 'failed', 'terminal'):
         return op
+    _touch(op)
     now = timezone.now()
     try:
         envelope = gateway.read()
@@ -706,19 +731,18 @@ def advance(op, gateway=None):
         _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
         return op
     recipient = _recipient(envelope, op.access) or {}
-    audit = None
     if recipient.get('signingStatus') == 'SIGNED':
-        audit = gateway.audit()
-        done = _completed_audit(audit, op.access.native_recipient_id, op.dispatched_at)
+        done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
         if done and op.dispatched_at:
             return _signed(op, done)
-    if op.state == 'paused':
-        return op
     if op.access.signing_expires_at <= now:
         if op.state == 'decided':                       # nothing was written yet: a clean failure
             return _fail(op, 'slot_expired')
-        _set(op, state='paused', error='slot_expired')  # staged writes can no longer be undone natively
-        _fact(op, 'signer.delegation_fenced', {'reason': 'slot_expired'})
+        if op.state != 'paused':
+            _set(op, state='paused', error='slot_expired')  # staged writes can no longer be undone natively
+            _fact(op, 'signer.delegation_fenced', {'reason': 'slot_expired'})
+        return op
+    if op.state == 'paused':
         return op
     if op.state == 'fenced':
         return _recover_fenced(op, gateway, envelope)
@@ -730,8 +754,15 @@ def advance(op, gateway=None):
 
 
 def _recover_fenced(op, gateway, envelope):
-    """A fenced op moves only on positive evidence (a completed recipient with its audit row, handled in
-    `advance`) or a rejected/cancelled request. It never re-sends a write; the human exit is Void."""
+    """A fenced op moves only on positive evidence. Completion is handled in `advance` (a completed recipient with
+    its audit row). A creation or an insertion that turns out to have committed after all resumes from there;
+    nothing is ever re-sent. The human exit is Void."""
+    if op.error == 'create_unconfirmed' and len(_marks_in(envelope, op)) == len(op.plan['marks']):
+        _set(op, state='staging', error='', step='marks:dispatched')
+        return _readback_marks(op, gateway)
+    if op.error == 'write_unconfirmed' and op.step.startswith('field:') and _field_confirmed(op, gateway, envelope):
+        _set(op, state='staging', error='')
+        return _confirm_field(op, gateway)
     return op
 
 
@@ -751,6 +782,11 @@ def _planned_values(op, marks):
 
 
 def _stage(op, gateway, envelope):
+    # a completion that was dispatched (or whose outcome is unknown) is only ever read back
+    if op.step in ('complete:dispatched',):
+        return _after_complete(op, gateway)
+    if op.step == 'compensating':
+        return _compensate(op, gateway, op.error or 'compensation')
     # --- step 1: create marks (never re-sent after an ambiguous dispatch) ---
     if op.step == 'marks':
         _set(op, step='marks:dispatched')
@@ -804,29 +840,43 @@ def _readback_marks(op, gateway):
     return _fence(op, 'create_unconfirmed')
 
 
-def _confirm_field(op, gateway):
+def _field_confirmed(op, gateway, envelope=None):
     fid = op.step.split(':')[1]
-    envelope = gateway.read()
+    envelope = envelope or gateway.read()
     marks = _marks_in(envelope, op)
     planned = dict(_planned_values(op, marks)).get(fid)
-    audit = gateway.audit()
-    if planned and _inserted(envelope, fid) and _insert_audit(audit, fid, planned['value'], op.dispatched_at):
-        _mark_done(op, fid)
-        return _stage(op, gateway, envelope)
+    field = _inserted(envelope, fid)
+    return bool(planned and field and _insert_audit(gateway.audit(), field, planned['value'], op.dispatched_at,
+                                                    op.access.native_recipient_id))
+
+
+def _confirm_field(op, gateway):
+    if _field_confirmed(op, gateway):
+        _mark_done(op, op.step.split(':')[1])
+        return _stage(op, gateway, gateway.read())
     return _fence(op, 'write_unconfirmed')
 
 
 def _verified(op, envelope, gateway):
+    """Exactly the planned fields are inserted, every readable value equals the plan, and every value (the typed
+    signature included) is confirmed by its bound insert audit row. A late principal write fails this."""
     marks = _marks_in(envelope, op)
     planned = _planned_values(op, marks)
     expected = {fid for fid, _ in planned}
-    inserted = {str(f['id']) for f in principal_fields(envelope, op.access) if f.get('inserted')} | \
-        {str(f['id']) for f in marks if f.get('inserted')}
-    date_fields = {str(f['id']) for f in principal_fields(envelope, op.access) if f['type'] == 'DATE'}
+    fields = {str(f['id']): f for f in envelope.get('fields', [])}
+    principal = {str(f['id']): f for f in principal_fields(envelope, op.access)}
+    inserted = {fid for fid, f in principal.items() if f.get('inserted')} | {str(f['id']) for f in marks if f.get('inserted')}
+    date_fields = {fid for fid, f in principal.items() if f['type'] == 'DATE'}
     if len(marks) != len(op.plan['marks']) or (inserted - date_fields) != expected:
         return False
-    for f in marks:
-        if f.get('customText') != op.plan['mark_text']:
+    audit = gateway.audit()
+    for fid, want in planned:
+        field = fields.get(fid)
+        if field is None or not field.get('inserted'):
+            return False
+        if want['type'] != 'SIGNATURE' and field.get('customText') != want['value']:
+            return False
+        if not _insert_audit(audit, field, want['value'], op.dispatched_at, op.access.native_recipient_id):
             return False
     return True
 
@@ -835,25 +885,26 @@ def _complete(op, gateway):
     _set(op, state='completing', step='complete')
     secondary = (gateway.read().get('secondaryId') or '')
     document_id = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
+    _set(op, step='complete:dispatched')                # journaled before the call: a restart only reads back
     try:
         gateway.complete(document_id)
     except SignError as exc:
         if exc.code == 'already_signed':
             return _after_complete(op, gateway)
         if exc.uncertain:
-            return _after_complete(op, gateway, ambiguous=True)
+            return _after_complete(op, gateway)
         return _compensate(op, gateway, exc.code)
     return _after_complete(op, gateway)
 
 
-def _after_complete(op, gateway, ambiguous=False):
+def _after_complete(op, gateway):
     envelope = gateway.read()
     recipient = _recipient(envelope, op.access) or {}
     done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at) \
         if recipient.get('signingStatus') == 'SIGNED' else None
     if done:
         return _signed(op, done)
-    return _fence(op, "completion_unconfirmed")
+    return _fence(op, 'completion_unconfirmed')
 
 
 def _signed(op, audit_id):
@@ -865,7 +916,10 @@ def _signed(op, audit_id):
 
 
 def _compensate(op, gateway, reason):
-    """Definite refusal: clear Finish-inserted DATE fields, uninsert planned fields, delete marks, re-read."""
+    """Definite refusal: clear Finish-inserted DATE fields, uninsert planned fields, delete marks, re-read.
+    Journaled as step `compensating` (the reason is kept in `error`); a restart re-reads first and only undoes
+    what is still there, so it is safe to run again."""
+    _set(op, step='compensating', error=reason[:200])
     try:
         envelope = gateway.read()
         for f in principal_fields(envelope, op.access):
@@ -886,11 +940,15 @@ def _compensate(op, gateway, reason):
 
 
 def next_op():
-    return DelegatedSigning.objects.filter(state__in=('decided', 'staging', 'completing', 'fenced')).order_by('created_at', 'pk').first()
+    """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others."""
+    return DelegatedSigning.objects.filter(state__in=('decided', 'staging', 'completing', 'fenced')) \
+        .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk').first()
 
 
 def run_once(gateway_factory=None):
     """The dispatcher body: one op, one cycle. The command loops over this."""
+    if cancel_voided() is not None:
+        return None
     op = next_op()
     if op is None:
         return None
@@ -900,19 +958,40 @@ def run_once(gateway_factory=None):
 
 # ------------------------------------------------------------------ void and publication gate
 
-def void_workflow(workflow, client=None):
-    """Void: commit `voided_at` under the Workflow lock first, then cancel. Returns (voided, reason)."""
+def void_workflow(workflow):
+    """Void: commit `voided_at` under the Workflow lock; the native cancel is the dispatcher's job (`cancel_voided`),
+    after this has committed. Returns (voided, reason). A request already published cannot be voided."""
     with transaction.atomic():
         locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
         if locked.state == 'done':
             return False, 'already_signed'
-        Workflow.objects.filter(pk=locked.pk).update(voided_at=timezone.now())
+        if locked.voided_at is None:
+            Workflow.objects.filter(pk=locked.pk).update(voided_at=timezone.now())
         row = SignatureRequest.objects.filter(workflow=locked).first()
         if row:
             bump(row.pk)
-    if client is not None:
-        client.cancel(workflow.envelope_id, workflow.external_id)
     return True, ''
+
+
+def cancel_voided(cancel=None):
+    """Dispatcher step: natively cancel one voided workflow and end its delegation ops. Idempotent."""
+    work = Workflow.objects.select_related('owner').filter(voided_at__isnull=False).exclude(state__in=('cancelled', 'done')).first()
+    if work is None:
+        return None
+    if cancel is None:
+        with Documenso(SignCredential.objects.get(owner=work.owner, enabled=True)) as client:
+            client.cancel(work.envelope_id, work.external_id)
+    else:
+        cancel(work)
+    with transaction.atomic():
+        Workflow.objects.filter(pk=work.pk).update(state='cancelled')
+        row = SignatureRequest.objects.filter(workflow=work).first()
+        if row:
+            SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
+            bump(row.pk)
+        DelegatedSigning.objects.filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE).update(
+            state='terminal', error='voided', completed_at=timezone.now())
+    return work
 
 
 def validate_marks(workflow, envelope):
@@ -952,23 +1031,67 @@ def gate(workflow, envelope, audit_rows=()):
                 raise SignError('delegation_mark_mismatch')
 
 
+def source_page_count(workflow):
+    """Pages of the document as sent; the embedded certificate pages follow them in the sealed PDF."""
+    from pypdf import PdfReader
+    from .storage import source_bytes
+    import io
+    return len(PdfReader(io.BytesIO(source_bytes(workflow.source_version))).pages)
+
+
+def _flat(text):
+    return re.sub(r'\s+', ' ', text or '')
+
+
+def _text_items(page):
+    """[(text, x, y)] in page user space, from the content stream."""
+    items = []
+
+    def visit(text, cm, tm, font_dict, font_size):
+        if text and text.strip():
+            items.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4], tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+    page.extract_text(visitor_text=visit)
+    return items
+
+
+def _mark_at(page, mark):
+    """The mark's text sits inside its journaled box on this page (PDF points, origin bottom-left)."""
+    width, height = float(page.mediabox.width), float(page.mediabox.height)
+    x, y, w, h = mark['box']
+    x0, x1 = width * x / 100 - 4, width * (x + w) / 100 + 4
+    y_low, y_high = height * (1 - (y + h) / 100) - 4, height * (1 - y / 100) + 4
+    wanted = _flat(mark['text'])
+    return any(wanted in _flat(text) and x0 <= px <= x1 and y_low <= py <= y_high for text, px, py in _text_items(page))
+
+
+def _certificate_pages_ok(texts, ops, source_sha256):
+    """Each signed op's exact line sits on a certificate page that also carries that recipient's own row (their
+    email), and the as-sent hash line is on a certificate page."""
+    if not any(hash_line(source_sha256) in text for text in texts):
+        return False
+    return all(any(_flat(certificate_line(op)) in text and (op.access.email or '').lower() in text.lower() for text in texts)
+               for op in ops)
+
+
 def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
-    """Post-seal check on the standalone certificate and the sealed PDF's embedded certificate pages."""
+    """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
     import io
     from pypdf import PdfReader
     ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
     if not ops:
         return
-    for name, pdf in (('certificate', certificate_pdf), ('sealed', sealed_pdf)):
-        if pdf is None:
-            continue
-        text = re.sub(r'\s+', ' ', ' '.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(pdf)).pages))
-        if hash_line(workflow.source_sha256) not in text:
-            raise SignError('delegation_certificate_mismatch')
-        for op in ops:
-            if re.sub(r'\s+', ' ', certificate_line(op)) not in text:
-                raise SignError('delegation_certificate_mismatch')
-            if name == 'sealed' and any(m['text'] not in text for m in op.plan['marks']):
+    standalone = [_flat(p.extract_text()) for p in PdfReader(io.BytesIO(certificate_pdf)).pages]
+    if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
+        raise SignError('delegation_certificate_mismatch')
+    if sealed_pdf is None:
+        return
+    pages = list(PdfReader(io.BytesIO(sealed_pdf)).pages)
+    source_pages = source_page_count(workflow)
+    if len(pages) <= source_pages or not _certificate_pages_ok([_flat(p.extract_text()) for p in pages[source_pages:]], ops, workflow.source_sha256):
+        raise SignError('delegation_certificate_mismatch')
+    for op in ops:
+        for mark in op.plan['marks']:
+            if not 1 <= mark['page'] <= source_pages or not _mark_at(pages[mark['page'] - 1], mark):
                 raise SignError('delegation_certificate_mismatch')
 
 

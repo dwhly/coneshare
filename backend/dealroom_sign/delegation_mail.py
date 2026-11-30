@@ -75,7 +75,7 @@ def enqueue_copies(workflow, completion_id):
             'delegate__send_user', 'access__request'):
         row = op.access.request
         enqueue('delegate_copy', op.delegate.send_user.email or op.delegate.login,
-                f'{row.pk if row else workflow.pk}:{completion_id}:copy:{op.pk}',
+                f'{row.pk if row else workflow.pk}:{completion_id}:copy',
                 {'principal': op.plan.get('principal'), 'title': row.title if row else workflow.title,
                  'board': row.board_id if row else '', 'request': str(row.pk) if row else '',
                  'workflow': str(workflow.pk), 'access': str(op.access_id)})

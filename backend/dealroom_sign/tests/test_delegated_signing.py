@@ -32,6 +32,10 @@ PACKAGE = Path(__file__).resolve().parents[1]
 CERT_SETTING = {'include_signing_certificate': True, 'playwright_pdf': False}
 
 
+class Crash(BaseException):
+    """The worker process dies here (not an Exception, so nothing in the code under test can catch it)."""
+
+
 class FakeNative:
     """The principal's slot in Sign. `fail` maps an operation name to a failure mode:
     lose (not applied, response lost) | commit_lose (applied, response lost) | refuse (definite refusal) |
@@ -53,7 +57,7 @@ class FakeNative:
         self.work.item_ids = ['item']
 
     def field(self, fid, kind, x, y, w, h, *, recipient=100, meta=None):
-        return {'id': fid, 'recipientId': recipient, 'envelopeItemId': 'item', 'type': kind, 'page': 1, 'positionX': x,
+        return {'id': fid, 'secondaryId': 'sec-' + fid, 'recipientId': recipient, 'envelopeItemId': 'item', 'type': kind, 'page': 1, 'positionX': x,
                 'positionY': y, 'width': w, 'height': h, 'inserted': False, 'customText': '', 'fieldMeta': meta or {'type': kind.lower()}}
 
     def envelope(self):
@@ -97,7 +101,7 @@ class FakeNative:
         ids = []
         for spec in specs:
             fid = f'm{len(self.fields)}'
-            self.fields.append(dict(spec, id=fid, inserted=False, customText='', fieldMeta=dict(spec['fieldMeta'])))
+            self.fields.append(dict(spec, id=fid, secondaryId='sec-' + fid, inserted=False, customText='', fieldMeta=dict(spec['fieldMeta'])))
             ids.append(fid)
         if mode == 'commit_lose':
             raise SignError('sign_transport_error', uncertain=True)
@@ -117,8 +121,9 @@ class FakeNative:
         field = self._find(fid)
         field['inserted'] = value not in (None, False)
         field['customText'] = '' if kind == 'SIGNATURE' or not field['inserted'] else str(value)
-        if field['inserted']:
-            self._row('DOCUMENT_FIELD_INSERTED', field={'fieldId': fid, 'data': value})
+        if field['inserted']:      # the native audit row: data.fieldId is the field's secondaryId, data.field = {type, data}
+            self._row('DOCUMENT_FIELD_INSERTED', recipientId=field['recipientId'], fieldId=field['secondaryId'],
+                      field={'type': field['type'], 'data': value})
         if mode == 'commit_lose':
             raise SignError('sign_transport_error', uncertain=True)
 
@@ -145,9 +150,13 @@ class FakeNative:
             raise SignError('sign_http_400')
         if mode == 'lose':
             raise SignError('sign_transport_error', uncertain=True)
+        if mode == 'crash_before':
+            raise Crash()
         self._finish()
         if mode == 'commit_lose':
             raise SignError('sign_transport_error', uncertain=True)
+        if mode == 'crash_after':
+            raise Crash()
 
     def _finish(self):
         self._find('f-date')['inserted'] = True
@@ -167,7 +176,8 @@ def dw(world, monkeypatch):  # noqa: F811
     world.settings.FLEET_PROXY_KEY_FILE = '/nonexistent'
     world.fake = FakeNative(world)
     monkeypatch.setattr(sign_for, 'fetch_snapshot', lambda access: (assert_unlocked(), world.fake.envelope())[1])
-    monkeypatch.setattr(sign_for, 'page_size', lambda workflow, page: (612.0, 792.0))
+    monkeypatch.setattr(sign_for, 'page_size', lambda workflow, page: (assert_unlocked(), (612.0, 792.0))[1])
+    monkeypatch.setattr(sign_for, 'source_page_count', lambda workflow: 2)
     return world
 
 
@@ -426,7 +436,7 @@ def test_mark_fits_at_8pt_or_blocked(dw):
 
 def test_mark_geometry_is_under_the_signature(dw):
     sig = dw.fake.fields[0]
-    box = sign_for.mark_geometry(sig, dw.fake.fields, 'Signed for Dan by Becki (authorized)', dw.slots[DAN].workflow)
+    box = sign_for.mark_geometry(sig, dw.fake.fields, 'Signed for Dan by Becki (authorized)', {1: (612.0, 792.0)})
     assert box == [10.0, 55.3, 30.0, 2.0]
 
 
@@ -578,7 +588,7 @@ def test_single_dispatcher_no_web_and_sweep_race(dw):
 
 def test_partial_and_interim_audit_exports_held_during_op(dw):
     grant_to_becki(dw)
-    assert exports.delegation_marker(dw.req, 'partial') == (0, False) or True
+    assert exports.delegation_marker(dw.req, 'partial') == (0, False)
     sign(dw)
     for kind in ('partial', 'audit'):
         with pytest.raises(exports.SnapshotChanged):
@@ -832,41 +842,78 @@ def test_signature_styles_use_the_same_reserved_wording_check():
 
 # ================================================================ certificate checks
 
-def pdf_with(lines):
+def pdf_pages(pages):
+    """pages: [((width, height), [(x, y, text), ...]), ...]"""
     from reportlab.pdfgen import canvas
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(2400, 400))
-    c.setFont('Helvetica', 9)
-    for i, line in enumerate(lines):
-        c.drawString(10, 380 - 14 * i, line)
+    c = canvas.Canvas(buf)
+    for size, items in pages:
+        c.setPageSize(size)
+        c.setFont('Helvetica', 8)
+        for x, y, text in items:
+            c.drawString(x, y, text)
+        c.showPage()
     c.save()
     return buf.getvalue()
 
 
-def cert_lines(dw, op, sha=None):
-    return ['Certificate of Completion', sign_for.certificate_line(op), sign_for.hash_line(sha or dw.slots[DAN].workflow.source_sha256)]
+WIDE = (2400, 400)
+
+
+def cert_items(dw, op, sha=None, email=DAN):
+    return [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {email}'), (10, 340, sign_for.certificate_line(op)),
+            (10, 320, sign_for.hash_line(sha or dw.slots[DAN].workflow.source_sha256))]
+
+
+def mark_item(op, *, page_h=792.0, page_w=612.0, dx=0.0, dy=0.0):
+    x, y, w, h = op.plan['marks'][0]['box']
+    return (page_w * x / 100 + 2 + dx, page_h * (1 - (y + h / 2) / 100) + dy, op.plan['mark_text'])
+
+
+def sealed_pdf(dw, op, **over):
+    return pdf_pages([((612, 792), [mark_item(op, **over)]), ((612, 792), [(72, 700, 'page two')]),
+                      (WIDE, cert_items(dw, op))])
 
 
 def test_certificate_checked_standalone_and_embedded(dw):
     op = signed_op(dw)
     work = dw.slots[DAN].workflow
-    good = pdf_with(cert_lines(dw, op))
-    sealed = pdf_with(['Fixture agreement', op.plan['mark_text']] + cert_lines(dw, op))
-    sign_for.check_certificate(work, good, sealed)
-    with pytest.raises(SignError) as err:                                  # standalone is fine, embedded lacks the mark
-        sign_for.check_certificate(work, good, pdf_with(cert_lines(dw, op)))
+    good = pdf_pages([(WIDE, cert_items(dw, op))])
+    sign_for.check_certificate(work, good, sealed_pdf(dw, op))
+    sign_for.check_certificate(work, good)                                   # standalone only
+    with pytest.raises(SignError) as err:                                  # embedded certificate pages are missing
+        sign_for.check_certificate(work, good, pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), [(72, 700, 'two')])]))
     assert err.value.code == 'delegation_certificate_mismatch'
     with pytest.raises(SignError):                                          # no delegate line at all
-        sign_for.check_certificate(work, pdf_with(['Certificate of Completion', sign_for.hash_line(work.source_sha256)]), sealed)
+        sign_for.check_certificate(work, pdf_pages([(WIDE, [(10, 380, sign_for.hash_line(work.source_sha256))])]), sealed_pdf(dw, op))
+    with pytest.raises(SignError):                                          # standalone lacks the hash line
+        sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op)[:3])]))
+
+
+def test_post_seal_check_binds_mark_position_and_recipient_row(dw):
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    good = pdf_pages([(WIDE, cert_items(dw, op))])
+    for bad in (sealed_pdf(dw, op, dy=60.0),                                # mark text outside its journaled box
+                sealed_pdf(dw, op, dx=250.0),
+                pdf_pages([((612, 792), [(72, 700, 'no mark')]), ((612, 792), [mark_item(op)]), (WIDE, cert_items(dw, op))]),   # on page 2
+                pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), []),
+                           (WIDE, cert_items(dw, op, email='someone.else@example.test'))])):                                   # wrong recipient row
+        with pytest.raises(SignError) as err:
+            sign_for.check_certificate(work, good, bad)
+        assert err.value.code == 'delegation_certificate_mismatch'
+    # the delegate line printed on a source page does not count as an embedded certificate page
+    on_source = pdf_pages([((612, 792), [mark_item(op)] + [(10, 700 - 14 * i, text) for i, (_, _, text) in enumerate(cert_items(dw, op))]),
+                           ((612, 792), []), (WIDE, [(10, 380, 'Certificate of Completion')])])
     with pytest.raises(SignError):
-        sign_for.check_certificate(work, good, pdf_with(['Fixture agreement', op.plan['mark_text']] + cert_lines(dw, op)[:2]))
+        sign_for.check_certificate(work, good, on_source)
 
 
 def test_document_hash_matches_source(dw):
     op = signed_op(dw)
     work = dw.slots[DAN].workflow
     with pytest.raises(SignError) as err:
-        sign_for.check_certificate(work, pdf_with(cert_lines(dw, op, sha='0' * 64)))
+        sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op, sha='0' * 64))]))
     assert err.value.code == 'delegation_certificate_mismatch'
 
 
@@ -992,3 +1039,259 @@ def test_people_show_who_signed_for_whom_and_self_signing_shows_nothing(dw):
     assert human['signed_by'] == {'name': 'Becki', 'for': 'Dan', 'grant': DelegatedSigning.objects.get().decision['grant_public_id']}
     outsider = next(p for p in get(path, login=BECKI).data['people'] if p['email'] == 'outside@example.test')
     assert 'signed_by' not in outsider
+
+
+# ================================================================ Gate 3 r1 regressions
+
+def test_native_request_shapes_match_signs_schemas(dw):
+    """`envelope.field.sign` takes a numeric fieldId and an upper-case FieldType (sign-envelope-field.types.ts);
+    delete takes a numeric fieldId. The fake bypasses the gateway, so the serialized requests are checked here."""
+    access = dw.slots[DAN]
+    sent = []
+    gateway = sign_for.NativeGateway(access)
+    gateway._trpc = lambda name, payload: sent.append((name, payload))
+    gateway.sign_field('12', 'SIGNATURE', 'Dan')
+    gateway.sign_field('13', 'TEXT', 'Head of Ops')
+    gateway.uninsert('14', 'DATE')
+    gateway.uninsert('15', 'TEXT')
+    gateway.complete(7)
+    assert sent[0] == ('envelope.field.sign', {'token': 'tok', 'fieldId': 12, 'fieldValue': {'type': 'SIGNATURE', 'value': 'Dan'}})
+    assert sent[1][1]['fieldValue'] == {'type': 'TEXT', 'value': 'Head of Ops'} and isinstance(sent[1][1]['fieldId'], int)
+    assert sent[2][1]['fieldValue'] == {'type': 'DATE', 'value': False}
+    assert sent[3][1]['fieldValue'] == {'type': 'TEXT', 'value': None}
+    assert sent[4] == ('recipient.completeDocumentWithToken', {'token': 'tok', 'documentId': 7})
+    posted = []
+
+    class Client:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def request(self, method, path, **kw):
+            posted.append((path, kw['json'])); return type('R', (), {'json': lambda s: {'data': [{'id': 5}]}})()
+    gateway._client = lambda: Client()
+    gateway.delete_field('21')
+    gateway.create_marks([{'type': 'TEXT'}])
+    assert posted[0] == ('envelope/field/delete', {'fieldId': 21}) and posted[1][0] == 'envelope/field/create-many'
+
+
+@pytest.mark.parametrize('mode', ['crash_before', 'crash_after'])
+def test_restart_after_finish_dispatch_reads_back_only(dw, mode):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = mode
+    with pytest.raises(Crash):
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    op = DelegatedSigning.objects.get()
+    assert op.state == 'completing' and op.step == 'complete:dispatched'
+    op = sign_for.advance(op, dw.fake)                                    # the restarted worker
+    assert len(dw.fake.writes_of('complete')) == 1                          # Finish is never sent twice
+    assert op.state == ('signed' if mode == 'crash_after' else 'fenced')
+
+
+def test_restart_during_compensation_finishes_it_without_repeating_native_work(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'date_refuse'
+    original_delete = dw.fake.delete_field
+    def crash_on_first_delete(fid):
+        dw.fake.delete_field = original_delete
+        raise Crash()
+    dw.fake.delete_field = crash_on_first_delete
+    with pytest.raises(Crash):
+        sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    op = DelegatedSigning.objects.get()
+    assert op.step == 'compensating' and op.error == 'sign_http_400'
+    op = sign_for.advance(op, dw.fake)
+    assert op.state == 'failed' and not any(f['inserted'] for f in dw.fake.fields if f['recipientId'] == 100)
+    assert not any(f['fieldMeta'].get('label', '').startswith(sign_for.MARK_LABEL) for f in dw.fake.fields)
+
+
+def test_verification_checks_every_planned_value_not_just_which_fields(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real = dw.fake.sign_field
+    def tampered(fid, kind, value):
+        real(fid, kind, value)
+        if fid == 'f-title':                                                # a late principal write lands before verification
+            dw.fake._find('f-title')['customText'] = 'Chief Wizard'
+    dw.fake.sign_field = tampered
+    op = run(dw)
+    assert op.state == 'fenced' and op.error == 'verify_mismatch' and not dw.fake.writes_of('complete')
+
+
+def test_signature_value_needs_its_bound_audit_row(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real = dw.fake.sign_field
+    def silent(fid, kind, value):
+        real(fid, kind, value)
+        if fid == 'f-sig':                                                  # an insert whose audit row names another recipient
+            dw.fake.audit_rows[-1]['data']['recipientId'] = 101
+    dw.fake.sign_field = silent
+    assert run(dw).state == 'fenced'
+    assert not dw.fake.writes_of('complete')
+
+
+def test_late_visible_creation_resumes_without_resending(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['create_marks'] = 'lose'
+    op = run(dw)
+    assert op.state == 'fenced' and op.error == 'create_unconfirmed'
+    dw.fake.create_marks(sign_for._mark_specs(op))                          # the lost create committed after the recovery read
+    for index, mark in enumerate(m for m in dw.fake.fields if m['id'].startswith('m')):
+        mark['fieldMeta']['label'] = op.plan['marks'][index]['label']
+    op = run(dw, DelegatedSigning.objects.get())
+    assert op.state == 'signed' and len(dw.fake.writes_of('create_marks')) == 2   # 1 lost + 1 test-made; the worker sent only 1
+
+
+def test_late_visible_insertion_resumes_without_resending(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['sign_field:f-sig'] = 'lose'
+    op = run(dw)
+    assert op.state == 'fenced' and op.error == 'write_unconfirmed'
+    sent = len(dw.fake.writes_of('sign_field'))
+    field = dw.fake._find('f-sig'); field['inserted'] = True                  # it had committed after all
+    dw.fake._row('DOCUMENT_FIELD_INSERTED', recipientId=100, fieldId=field['secondaryId'], field={'type': 'SIGNATURE', 'data': 'Dan'})
+    op = run(dw, DelegatedSigning.objects.get())
+    assert op.state == 'signed'
+    assert [w for w in dw.fake.writes_of('sign_field') if w[1] == 'f-sig'] == [('sign_field', 'f-sig', 'Dan')]
+    assert len(dw.fake.writes_of('sign_field')) >= sent
+
+
+def test_one_fenced_operation_does_not_starve_the_dispatcher(dw):
+    from dealroom_sign.tests.test_delegation_grants import make_request
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    fenced = run(dw)
+    assert fenced.state == 'fenced'
+    req2, slots2 = make_request(dw, 'fixture', 'Second NDA', [DAN, 'outside@example.test'])
+    other = FakeNative(dw)
+    other.access, other.work = slots2[DAN], slots2[DAN].workflow
+    other.work.item_ids = ['item']
+    dw.slots_second = slots2
+    original = sign_for.fetch_snapshot
+    sign_for.fetch_snapshot = lambda access: (other if access.pk == slots2[DAN].pk else dw.fake).envelope()
+    try:
+        r = post(f'{PREFIX}/requests/{req2.pk}/signers/{slots2[DAN].pk}/sign-for', {
+            'values': {'f-title': 'Head of Ops'}, 'disclosure_hash': get(f'{PREFIX}/requests/{req2.pk}/signers/{slots2[DAN].pk}/sign-for', login=BECKI).data['disclosure']['hash'],
+            'client': {}, 'idempotency_key': 'second'}, login=BECKI)
+        assert r.status_code == 202, r.data
+    finally:
+        sign_for.fetch_snapshot = original
+    factory = lambda op: other if op.access_id == slots2[DAN].pk else dw.fake
+    for _ in range(6):
+        sign_for.run_once(factory)
+    states = {str(op.access_id): op.state for op in DelegatedSigning.objects.all()}
+    assert states[str(slots2[DAN].pk)] == 'signed' and states[str(dw.slots[DAN].pk)] == 'fenced'
+
+
+def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    assert run(dw).state == 'fenced'
+    path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
+    assert post(path, {}, login=IVY).status_code == 403                          # a reader cannot void
+    assert post(path, {}, login=BECKI, via='service:fixture-agent').status_code == 403
+    assert post(path, {'x': 1}, login=DAN).status_code == 403
+    r = post(path, {}, login=DAN)
+    assert r.status_code == 200 and r.data == {'voided': True}
+    work = models.Workflow.objects.get(pk=dw.req.workflow_id)
+    assert work.voided_at and work.state != 'cancelled'                       # the native cancel waits for the dispatcher
+    cancelled = []
+    assert sign_for.cancel_voided(cancelled.append).pk == work.pk
+    work.refresh_from_db()
+    assert work.state == 'cancelled' and cancelled == [work]
+    assert DelegatedSigning.objects.get().state == 'terminal'
+    assert post(path, {}, login=DAN).status_code == 409                      # nothing left to void
+
+
+def test_void_refused_without_a_fence_and_after_publication(dw):
+    path = f'{PREFIX}/requests/{dw.req.pk}/delegation/void'
+    r = post(path, {}, login=DAN)
+    assert r.status_code == 409 and r.data['code'] == 'not_voidable'
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    run(dw)
+    models.Workflow.objects.filter(pk=dw.req.workflow_id).update(state='done')
+    r = post(path, {}, login=DAN)
+    assert r.status_code == 409 and r.data['code'] == 'already_signed'
+    assert not models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at
+
+
+def test_panel_keeps_showing_the_operation_after_the_one_off_grant_ends(dw):
+    one_off = give(delegate=BECKI, login=DAN, scope_kind='request', request_id=str(dw.req.pk), signer_id=str(dw.slots[DAN].pk))
+    assert one_off.status_code == 201
+    assert sign(dw).status_code == 202
+    run(dw)
+    shown = panel(dw).data                                                  # the slot is signed: the one-off has ended
+    assert shown['principal']['name'] == 'Dan' and shown['blocked'] is None or shown['blocked']['code'] == 'not_your_turn'
+    assert shown['operation']['state'] == 'signed'
+    post(f'{GRANTS}/{SigningGrant.objects.get().pk}/revoke', {}, login=DAN)
+    assert panel(dw).data['operation']['state'] == 'signed'                  # and after a revocation
+
+
+def test_stalled_and_paused_operations_offer_void_to_writers_only(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    op = run(dw)
+    assert 'needs_attention' not in panel(dw).data['operation']
+    DelegatedSigning.objects.filter(pk=op.pk).update(fenced_at=timezone.now() - timedelta(minutes=16))
+    shown = panel(dw).data['operation']
+    assert shown['needs_attention'] is True and shown['can_void'] is True
+    dw.b['becki'].role = 'reader'; dw.b['becki'].save()
+    assert panel(dw).data['operation']['can_void'] is False
+
+
+def test_reserved_wording_is_not_bypassed_by_an_image_prefix(dw):
+    assert sign_for.reserved_wording('data:image/png;Signed for Dan by Becki (authorized)')
+    assert sign_for.reserved_wording('data:image/png;base64,AAAA Signed for A by B (authorized)')
+    assert not sign_for.reserved_wording('data:image/png;base64,AAAAAAAA==')
+    with pytest.raises(SignError):
+        rpc(dw, {'type': 'text', 'value': 'data:image/png;Signed for Dan by Becki (authorized)'})
+    grant_to_becki(dw)
+    r = sign(dw, values={'f-title': 'data:image/png;Signed for Dan by Becki (authorized)'})
+    assert r.status_code == 422 and r.data['reason'] == 'reserved_wording'
+
+
+def test_one_delegate_two_slots_gets_one_copy_per_completion(dw):
+    workflow = dw.slots[DAN].workflow
+    op = signed_op(dw)
+    models.DelegatedSigning.objects.create(access=dw.slots['outside@example.test'], grant=op.grant, delegate=op.delegate,
+        access_generation=1, state='signed', plan={'principal': 'Outside'}, decision={'allowed': True}, idempotency_key='second')
+    delegation_mail.enqueue_copies(workflow, 'completion-1')
+    delegation_mail.enqueue_copies(workflow, 'completion-1')
+    assert DelegationEffect.objects.filter(kind='delegate_copy').count() == 1
+
+
+def test_page_response_is_rechecked_after_the_stored_page_is_read(dw):
+    from types import SimpleNamespace
+    from dealroom_sign import views
+    grant_to_becki(dw)
+    path = f'{PREFIX}/requests/{dw.req.pk}/pages/1?kind=partial&snapshot_id=s1'
+    artifact = SimpleNamespace(snapshot_id='s1', version=dw.version)
+    page = SimpleNamespace(page_number=1)
+    def paused_read(rendered):
+        sign(dw)                                                            # a decision commits while the page is being read
+        return PDF_PNG
+    with patch.object(views, 'page_artifact', return_value=(artifact, None)), \
+            patch.object(views, 'get_object_or_404', return_value=page), \
+            patch.object(views.product_storage, 'page_bytes', side_effect=paused_read):
+        r = get(path, login=DAN)
+    assert r.status_code == 409 and r.data == {'code': 'snapshot_changed'}
+
+
+PDF_PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 16
+
+
+def test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_rows(dw):
+    source = (PACKAGE / 'sign_for.py').read_text()
+    assert "select_related('workflow').select_for_update(of=('self',))" in source
+    body = source[source.index('def decide('):source.index('# ------------------------------------------------------------------ worker')]
+    assert body.index('signature_page_sizes(access, snapshot)') < body.index('with transaction.atomic(), locks_held()')
+    grant_to_becki(dw)
+    assert sign(dw).status_code == 202                                       # the fixture's page_size asserts no lock is held

@@ -131,6 +131,7 @@ def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False, marker=None):
     artifact = RequestArtifact.objects.filter(request=row, kind=kind, snapshot_id=sha).first()
     if not artifact:
         version = snapshot_version(row, kind, sha, content)
+        recheck_delegation(row, marker)             # the remote staging above can outlast a decision or an op change
         artifact = RequestArtifact.objects.create(request=row, kind=kind, snapshot_id=sha, version=version,
             item_id=work.item_ids[0] if kind == 'partial' else work.envelope_id,
             sha256=sha, size=len(content), as_of=as_of, source_sha256=source_hash)
