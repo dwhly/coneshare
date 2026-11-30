@@ -1,0 +1,14 @@
+
+==================================== ERRORS ====================================
+________ ERROR collecting dealroom_sign/tests/test_delegated_signing.py ________
+ImportError while importing test module '/root/worktrees/send-delegation/backend/dealroom_sign/tests/test_delegated_signing.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+dealroom_sign/tests/test_delegated_signing.py:24: in <module>
+    from dealroom_sign import delegation, delegation_mail, exports, models, recipient_proxy, sign_for, workflows
+E   ImportError: cannot import name 'delegation_mail' from 'dealroom_sign' (/root/worktrees/send-delegation/backend/dealroom_sign/__init__.py)
+------------------------------- Captured stderr --------------------------------
+Failed to initialize GeoIP2: Path must be a valid database or directory containing databases.
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!

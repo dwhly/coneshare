@@ -63,10 +63,15 @@ def scoped_request(request, request_id):
     return row
 
 
-def people(row):
+def people(row, human=False):
     projection = {p.get('email', '').lower(): p for p in row.workflow.signer_projection}
     bindings = {email.lower() for email in BoardStaffBinding.objects.filter(board_id=row.board_id, enabled=True,
         send_user__is_active=True).values_list('signer_email', flat=True)}
+    from .models import DelegatedSigning
+    signed_by = {}
+    for op in DelegatedSigning.objects.filter(access__workflow=row.workflow, state='signed').select_related('access', 'delegate__send_user'):
+        signed_by[str(op.access.native_recipient_id)] = {'name': op.plan.get('delegate'), 'for': op.plan.get('principal'),
+                                                         **({'grant': op.decision.get('grant_public_id')} if human else {})}
     result = []
     for person in row.workflow.recipients:
         email = person.get('email', '')
@@ -75,7 +80,8 @@ def people(row):
         result.append({'recipient_id': native.get('id'), 'email': email, 'name': person.get('name'),
             'role': role, 'side': 'ours' if email.lower() in bindings else 'theirs',
             'status': 'COPIED' if role == 'CC' else native.get('signingStatus', 'NOT_SIGNED'),
-            'read_status': native.get('readStatus'), 'signed_at': native.get('signedAt'), 'sent_at':native.get('sentAt')})
+            'read_status': native.get('readStatus'), 'signed_at': native.get('signedAt'), 'sent_at':native.get('sentAt'),
+            **({'signed_by': signed_by[str(native.get('id'))]} if str(native.get('id')) in signed_by else {})})
     return result
 
 
@@ -87,7 +93,9 @@ def _sign_for(request, row):
 
 
 def list_row(row, request):
-    persons = people(row)
+    from .board_auth import HUMAN_VIAS
+    context = getattr(request, 'board_context', None)
+    persons = people(row, bool(context and context.get('via') in HUMAN_VIAS))
     required = [p for p in persons if p['role'] != 'CC']
     work = row.workflow
     binding = getattr(request, 'board_binding', None)

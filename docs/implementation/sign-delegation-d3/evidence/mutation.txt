@@ -1,0 +1,19 @@
+Mutation check: each guard deleted, the named test shown failing, the file restored byte-exactly (git status clean after each).
+Run with: pytest dealroom_sign/tests/test_delegated_signing.py -x -k '<selector>'
+
+| # | Guard removed | Selector | Result |
+|---|---|---|---|
+| 1 | Grant checked at signing time (matching_grant ignores revoked/expired and the validity predicate) | revoke_before_decision, expired_and_binding, revoke_after | FAILS test_revoke_before_decision_denies_with_no_sign_write |
+| 2 | No re-delegation (matching_grant stops filtering by the delegate) | not_transitive | FAILS test_grants_are_not_transitive |
+| 3 | Agent/service never sign: view check alone removed | agent_and_service | passes (the registry human-only gate is a second layer); covered by test_sign_for_view_checks_the_human_board_context_in_its_own_code, which FAILS |
+| 3b | Agent/service never sign: view check + registry HUMAN_ONLY + operations.json human_only all removed | agent_and_service | FAILS test_agent_and_service_cannot_call_sign_for[service:fixture-agent] (422 instead of 403) |
+| 4 | Principal-write fence (guard_principal_write no longer raises) | principal_write_blocked | FAILS test_principal_write_blocked_while_op_active |
+| 5 | Reserved wording check disabled | mark_wording, reserved_wording | FAILS test_outside_signer_cannot_type_mark_wording[...] |
+| 6 | Publication gate (unresolved op no longer raises) | completed_webhook, done_fast_path | FAILS test_completed_webhook_before_sign_response_holds_publication_until_resolved |
+| 7 | Creation re-sent after an ambiguous dispatch | absent_create, lost_create | FAILS test_lost_create_response_found_by_label |
+| 8 | Interim reads not rechecked before save/serve | paused_mid_read | FAILS test_interim_export_and_page_paused_mid_read_rechecked |
+| 9 | Interim exports not held during an op | interim_audit_exports_held | FAILS test_partial_and_interim_audit_exports_held_during_op |
+| 10 | validate_marks ignores moved/altered text | mark_moved | FAILS test_mark_moved_or_altered_quarantines |
+| 11 | A fenced op re-sends Finish | ambiguous_completion, fenced_slot | FAILS test_ambiguous_completion_stays_fenced_until_signed |
+| 12 | Void recheck inside the publication transaction | rechecks_void | FAILS test_publication_transaction_rechecks_void_under_lock (a source-order check; the interleaving test is Postgres-only and NOT RUN) |
+| 13 | Compensation skipped on a definite Finish refusal | date_autoinsert | FAILS test_finish_refusal_after_date_autoinsert_compensates |

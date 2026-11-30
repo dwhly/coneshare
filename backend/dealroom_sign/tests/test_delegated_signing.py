@@ -959,3 +959,36 @@ def test_requests_offer_sign_for_only_to_a_delegate_with_a_grant(dw):
     assert any(r['sign_for'] for r in rows if r['id'] == str(dw.req.pk))
     post(f'{GRANTS}/{grant.pk}/revoke', {}, login=DAN)
     assert get(path, login=BECKI).data['sign_for'] == []
+
+
+def test_sign_for_view_checks_the_human_board_context_in_its_own_code():
+    """Defence in depth: the registry's human-only gate and the view's own check are separate layers."""
+    source = (PACKAGE / 'views.py').read_text()
+    body = source[source.index('class DelegationSignForView'):]
+    assert body.count('delegation.require_human_board(request)') >= 1
+    assert "authentication_classes = [BoardProxyAuthentication]" in source[source.index('class DelegationView'):source.index('class DelegationGrantListView')]
+
+
+def test_operation_total_deadline_fences_instead_of_continuing(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['sign_field:f-sig'] = 'lose'
+    assert run(dw).state == 'fenced'
+    DelegatedSigning.objects.filter().update(state='staging', step='fields', error='',
+                                             dispatched_at=timezone.now() - timedelta(seconds=sign_for.DEADLINE_SECONDS + 5))
+    before = len(dw.fake.writes)
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert op.state == 'fenced' and op.error == 'deadline_exceeded' and len(dw.fake.writes) == before
+
+
+def test_people_show_who_signed_for_whom_and_self_signing_shows_nothing(dw):
+    path = f'{PREFIX}/requests/{dw.req.pk}'
+    for login in (DAN, BECKI):
+        assert not any('signed_by' in p for p in get(path, login=login).data['people'])
+    signed_op(dw)
+    models.Workflow.objects.filter(pk=dw.req.workflow_id).update(signer_projection=[
+        {'id': '100', 'email': DAN, 'role': 'SIGNER', 'signingStatus': 'SIGNED', 'signedAt': timezone.now().isoformat()}])
+    human = next(p for p in get(path, login=BECKI).data['people'] if p['email'] == DAN)
+    assert human['signed_by'] == {'name': 'Becki', 'for': 'Dan', 'grant': DelegatedSigning.objects.get().decision['grant_public_id']}
+    outsider = next(p for p in get(path, login=BECKI).data['people'] if p['email'] == 'outside@example.test')
+    assert 'signed_by' not in outsider

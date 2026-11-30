@@ -24,13 +24,12 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.exceptions import APIException
 
 from . import delegation
-from .board_auth import HUMAN_VIAS
 from .client import Documenso, SignError
 from .counterparty import access_state
-from .models import (BoardStaffBinding, DelegatedSigning, GrantEvent, SignatureRequest, SignCredential,
+from .models import (BoardStaffBinding, DelegatedSigning, SignatureRequest, SignCredential,
                      SignerAccess, SigningGrant, Workflow)
 from .requests import board_config
 
@@ -723,6 +722,8 @@ def advance(op, gateway=None):
         return op
     if op.state == 'fenced':
         return _recover_fenced(op, gateway, envelope)
+    if op.dispatched_at and now - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS) and op.state in ('staging', 'completing'):
+        return _fence(op, 'deadline_exceeded')       # the op's total budget is spent: positive evidence or Void only
     if op.state == 'decided':
         _set(op, state='staging', step='marks', dispatched_at=now)
     return _stage(op, gateway, envelope)
