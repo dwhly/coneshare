@@ -1,0 +1,294 @@
+[
+ {
+  "mutation": "S1 advance hands over a remainder from an early clock",
+  "sqlite": [
+   "1 failed, 172 passed in 38.49s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_advance_hands_the_gateway_the_journals_own_deadline"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S2 set_deadline ignores the wall deadline",
+  "sqlite": [
+   "1 failed, 172 passed in 38.87s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_set_deadline_converts_wall_time_with_a_fresh_clock_pair"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S3 no guard at the socket write",
+  "sqlite": [
+   "1 failed, 172 passed in 38.74s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_the_cutoff_is_enforced_at_the_write_itself"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S4 Finish expiry not journaled first",
+  "sqlite": [
+   "1 failed, 172 passed in 40.14s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_deadline_on_finish_is_journaled_before_any_read_back"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S5 opening-read expiry not journaled",
+  "sqlite": [
+   "1 failed, 172 passed in 39.07s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_deadline_on_the_opening_read_is_journaled"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S6 terminal outcome not under the Void lock",
+  "sqlite": [
+   "1 failed, 172 passed in 39.78s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_cancelled_envelope_seen_after_a_concurrent_void_is_recorded_as_voided"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S7 completion not under the Void lock",
+  "sqlite": [
+   "1 failed, 172 passed in 39.34s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_signed_takes_the_workflow_lock_around_its_void_check"
+  ],
+  "pg": [
+   "1 failed, 3 passed in 23.11s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_void_waits_while_a_completion_is_being_recorded"
+  ],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S8 reconcile ops not scheduled",
+  "sqlite": [
+   "1 failed, 172 passed in 38.05s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S9 cancel does not keep in-flight ops for read-back",
+  "sqlite": [
+   "1 failed, 172 passed in 38.52s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S10 repeated Void recomputes from markers only",
+  "sqlite": [
+   "1 failed, 172 passed in 38.56s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_repeated_void_still_reports_the_pending_write"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S11 request page takes the newest op before the permission check",
+  "sqlite": [
+   "1 failed, 172 passed in 37.98s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_the_request_page_shows_the_pending_void_the_caller_may_see"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S12 runs joined across styles",
+  "sqlite": [
+   "4 failed, 169 passed in 38.19s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_name_run_is_never_joined_to_the_email_run_below_it",
+   "test_delegated_signing_r8.py::test_a_wrapped_principal_address_is_his_row",
+   "test_delegated_signing_r8.py::test_a_display_name_equal_to_the_address_is_one_row",
+   "test_delegated_signing_r7.py::test_another_address_in_the_principals_own_run_fails_closed"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S13 wrapped lines not joined into their run",
+  "sqlite": [
+   "5 failed, 168 passed in 39.13s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_an_unlisted_wrapped_address_still_starts_a_row",
+   "test_delegated_signing_r8.py::test_a_wrapped_principal_address_is_his_row",
+   "test_delegated_signing_r7.py::test_a_delegate_who_is_also_a_recipient_does_not_split_the_principals_row",
+   "test_delegated_signing.py::test_certificate_attribution_is_bound_whole_to_the_recipients_row",
+   "test_delegated_signing.py::test_certificate_row_uses_only_the_first_rendered_column"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S14 unlisted address tokens not row starts",
+  "sqlite": [
+   "4 failed, 171 passed in 38.25s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_an_unlisted_wrapped_address_still_starts_a_row",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[apostrophe_unlisted]",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[wrapped_suffix_unlisted]",
+   "test_delegated_signing_r7.py::test_another_address_in_the_principals_own_run_fails_closed"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6bbf23fc"
+ },
+ {
+  "mutation": "S15 name equal to address counted as a second row",
+  "sqlite": [
+   "1 failed, 172 passed in 38.09s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_display_name_equal_to_the_address_is_one_row"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S16 several principal rows accepted",
+  "sqlite": [
+   "1 failed, 172 passed in 38.78s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r7.py::test_the_principals_address_twice_in_the_first_column_is_ambiguous"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S17 another row start inside the principal run accepted",
+  "sqlite": [
+   "1 failed, 172 passed in 38.04s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r7.py::test_another_address_in_the_principals_own_run_fails_closed"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S18 attribution runs not masked",
+  "sqlite": [
+   "17 failed, 156 passed in 39.02s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_name_run_is_never_joined_to_the_email_run_below_it",
+   "test_delegated_signing_r8.py::test_a_wrapped_principal_address_is_his_row",
+   "test_delegated_signing_r8.py::test_a_display_name_equal_to_the_address_is_one_row",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[apostrophe]",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[wrapped_suffix]",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[wrapped_other]",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[apostrophe_unlisted]",
+   "test_delegated_signing_r7.py::test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded[wrapped_suffix_unlisted]",
+   "test_delegated_signing_r7.py::test_a_delegate_who_is_also_a_recipient_does_not_split_the_principals_row",
+   "test_delegated_signing_r7.py::test_a_full_stop_after_the_principals_address_is_not_a_different_address",
+   "test_delegated_signing_r7.py::test_a_wrapped_longer_address_containing_the_principals_is_not_his_row",
+   "test_delegated_signing_r7.py::test_another_address_in_the_principals_own_run_fails_closed",
+   "test_delegated_signing.py::test_certificate_checked_standalone_and_embedded",
+   "test_delegated_signing.py::test_certificate_line_must_sit_in_the_recipients_own_row",
+   "test_delegated_signing.py::test_certificate_attribution_is_bound_whole_to_the_recipients_row",
+   "test_delegated_signing.py::test_certificate_row_uses_only_the_first_rendered_column",
+   "test_delegated_signing.py::test_certificate_row_matches_the_whole_email_not_a_substring"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "20391c4a"
+ },
+ {
+  "mutation": "S19 preceding address character accepted",
+  "sqlite": [
+   "2 failed, 173 passed in 38.93s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_a_name_run_is_never_joined_to_the_email_run_below_it",
+   "test_delegated_signing.py::test_certificate_row_matches_the_whole_email_not_a_substring"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6bbf23fc"
+ },
+ {
+  "mutation": "S20 continuing address character accepted",
+  "sqlite": [
+   "2 failed, 173 passed in 39.14s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r8.py::test_the_principals_address_continued_is_a_different_address[None]",
+   "test_delegated_signing_r8.py::test_the_principals_address_continued_is_a_different_address[wrap1]"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6bbf23fc"
+ }
+]
