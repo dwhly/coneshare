@@ -236,13 +236,13 @@ def layouts(dw, op, lookalike):
     head = [(ex, 390, 'Certificate of Completion')]
     return {
         # a punctuation lookalike that is a valid address of another recipient
-        'apostrophe': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Other Signer'), (ex, 346, f"o'{DAN}"), (ex, 332, line), (ex, 280, sha)],
+        'apostrophe': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Other Signer', 'Helvetica-Bold'), (ex, 346, f"o'{DAN}"), (ex, 332, line), (ex, 280, sha)],
                        [f"o'{DAN}"]),
         # another recipient's address that starts with the principal's and wraps before `.evil`
-        'wrapped_suffix': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Evil Twin'), (ex, 346, DAN), (ex, 338, '.evil'), (ex, 324, line), (ex, 280, sha)],
+        'wrapped_suffix': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Evil Twin', 'Helvetica-Bold'), (ex, 346, DAN), (ex, 338, '.evil'), (ex, 324, line), (ex, 280, sha)],
                            [f'{DAN}.evil']),
         # a wrapped address of another recipient between the principal's row and the attribution
-        'wrapped_other': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Outside Party'), (ex, 346, 'outside@exam'), (ex, 338, 'ple.test'), (ex, 324, line),
+        'wrapped_other': ([(ex, 370, f'Dan {DAN}'), (ex, 356, 'Outside Party', 'Helvetica-Bold'), (ex, 346, 'outside@exam'), (ex, 338, 'ple.test'), (ex, 324, line),
                            (ex, 280, sha)], []),
     }[lookalike]
 
@@ -260,7 +260,7 @@ def test_attribution_under_another_recipients_row_is_rejected_standalone_and_emb
     with pytest.raises(SignError):
         sign_for.check_certificate(work, bad)
     good = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, sign_for.certificate_line(op)),
-            (40.0, 340, 'Outside Party'), (40.0, 330, 'outside@example.test'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
+            (40.0, 340, 'Outside Party', 'Helvetica-Bold'), (40.0, 330, 'outside@example.test'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
     standalone = pdf_pages([((612.0, 400), good)])
     sign_for.check_certificate(work, standalone)
     sealed_good = pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), [(72, 700, 'page two')]), ((612.0, 400), good)])
@@ -306,20 +306,19 @@ def test_a_wrapped_longer_address_containing_the_principals_is_not_his_row(dw):
     op = signed_op(dw)
     work = dw.slots[DAN].workflow
     models.Workflow.objects.filter(pk=work.pk).update(recipients=[*work.recipients, {'email': f'not{DAN}', 'name': 'Not Dan'}])
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, 'Not Dan'), (40.0, 362, 'not'), (40.0, 354, DAN),
+    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, 'Not Dan', 'Helvetica-Bold'), (40.0, 362, 'not'), (40.0, 354, DAN),
              (40.0, 340, f'Dan {DAN}'), (40.0, 326, sign_for.certificate_line(op)), (40.0, 280, sign_for.hash_line(work.source_sha256))]
     sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
 
-def test_overlapping_row_starts_fail_closed(dw, monkeypatch):
-    """Defence in depth: if two row starts ever overlap, there is no clean row boundary."""
+def test_another_address_in_the_principals_own_run_fails_closed(dw):
+    """Two addresses in the run that should hold only the principal's: whose row is it? Fail closed."""
     op = signed_op(dw)
     work = dw.slots[DAN].workflow
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, sign_for.certificate_line(op)),
+    items = [(40.0, 390, 'Certificate of Completion', 'Helvetica-Bold'), (40.0, 370, 'Dan', 'Helvetica-Bold'),
+             (40.0, 362, f'{DAN} eve@example.test'), (40.0, 346, sign_for.certificate_line(op)),
              (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    pdf = pdf_pages([((612.0, 400), items)])
-    sign_for.check_certificate(work, pdf)
-    real = sign_for._anchors
-    monkeypatch.setattr(sign_for, '_anchors', lambda *a: [*real(*a), (real(*a)[0][0] + 1, real(*a)[0][1] + 3, None)])
     with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf)
+        sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+    items[2] = (40.0, 362, DAN)
+    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))

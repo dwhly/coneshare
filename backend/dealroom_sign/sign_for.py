@@ -327,6 +327,63 @@ def fetch_snapshot(access):
     return envelope
 
 
+class _WriteGuard:
+    """httpcore network backend wrapper: every write to the socket (request line, headers, each body chunk) is
+    checked against the call's end first, so no request byte leaves after it, whatever stalled before."""
+
+    def __init__(self, inner, end, late):
+        self.inner, self.end, self.late = inner, end, late
+
+    def _wrap(self, stream):
+        return _GuardedStream(stream, self.end, self.late)
+
+    async def connect_tcp(self, *args, **kwargs):
+        return self._wrap(await self.inner.connect_tcp(*args, **kwargs))
+
+    async def connect_unix_socket(self, *args, **kwargs):
+        return self._wrap(await self.inner.connect_unix_socket(*args, **kwargs))
+
+    async def sleep(self, seconds):
+        await self.inner.sleep(seconds)
+
+
+class _GuardedStream:
+    def __init__(self, inner, end, late):
+        self.inner, self.end, self.late = inner, end, late
+
+    async def write(self, buffer, timeout=None):
+        import time
+        if time.monotonic() >= self.end:
+            raise self.late()
+        await self.inner.write(buffer, timeout)
+
+    async def read(self, max_bytes, timeout=None):
+        return await self.inner.read(max_bytes, timeout)
+
+    async def aclose(self):
+        await self.inner.aclose()
+
+    async def start_tls(self, *args, **kwargs):
+        return _GuardedStream(await self.inner.start_tls(*args, **kwargs), self.end, self.late)
+
+    def get_extra_info(self, info):
+        return self.inner.get_extra_info(info)
+
+
+def _guard_writes(client, end, late):
+    """Install `_WriteGuard` on every connection pool the client may use (its transport and proxy mounts). HTTPX
+    exposes no public hook at the socket-write boundary, so this reaches into `httpcore` pools; if that shape is
+    ever missing, the call is refused before anything is sent (fail closed)."""
+    transports = [client._transport, *client._mounts.values()]
+    for transport in transports:
+        if transport is None or not isinstance(transport, httpx.AsyncHTTPTransport):
+            continue
+        pool = getattr(transport, '_pool', None)
+        if pool is None or not hasattr(pool, '_network_backend'):
+            raise SignError('sign_transport_unguarded')
+        pool._network_backend = _WriteGuard(pool._network_backend, end, late)
+
+
 class DeadlineTransport(httpx.BaseTransport):
     """An HTTPX transport that bounds ONE native call by an absolute wall-clock end (`NativeGateway._limit`).
 
@@ -361,6 +418,8 @@ class DeadlineTransport(httpx.BaseTransport):
                 async with httpx.AsyncClient(transport=self.inner, timeout=httpx.Timeout(self.gateway.CALL_SECONDS + 1.0),
                                              follow_redirects=False, trust_env=self.inner is None,
                                              event_hooks={'request': [last_check]}) as client:
+                    if self.inner is None:
+                        _guard_writes(client, end, late)
                     outgoing = client.build_request(request.method, request.url, headers=request.headers, content=body)
                     response = await client.send(outgoing, stream=True)
                     try:
@@ -406,6 +465,13 @@ class NativeGateway:
         """The operation's remaining total budget (may be negative: spent), as an absolute monotonic deadline."""
         import time
         self.deadline = time.monotonic() + float(seconds)
+
+    def set_deadline(self, wall):
+        """The operation's deadline as persisted wall time (dispatch + 35 s), converted with a fresh clock pair, so no
+        clock sampled earlier can move the cutoff."""
+        import time
+        mono, now = time.monotonic(), timezone.now()
+        self.deadline = mono + (wall - now).total_seconds()
 
     def _limit(self, write):
         """(absolute monotonic end of the next call, whether that end is the operation's deadline)."""
@@ -561,15 +627,15 @@ def recovery(request, row, human):
     binding = getattr(request, 'board_binding', None)
     if not human or binding is None:
         return None
-    ops = list(DelegatedSigning.objects.select_related('grant', 'delegate__send_user').filter(
-        access__workflow=row.workflow, state__in=('fenced', 'paused')).order_by('-created_at'))
-    if not ops and row.workflow.voided_at is not None:   # a Void that needs reconciling stays on the request page
-        ops = [op for op in DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow')
-               .filter(access__workflow=row.workflow).order_by('-created_at') if _void_in_flight(op)][:1]
-    if not ops or not may_void(request.user, binding, row, ops):
+    every = list(DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
+        access__workflow=row.workflow).order_by('-created_at'))
+    pending = [op for op in every if row.workflow.voided_at is not None and _void_in_flight(op)]   # a Void needing reconciliation
+    stalled = [op for op in every if op.state in ('fenced', 'paused') and op not in pending]
+    visible = [op for op in pending + stalled if may_void(request.user, binding, row, [op])]       # first: what this caller may see
+    if not visible:
         return None
-    view = op_view(ops[0], True)
-    return {**view, 'principal': ops[0].plan.get('principal'), 'delegate': ops[0].plan.get('delegate')}
+    view = op_view(visible[0], True)
+    return {**view, 'principal': visible[0].plan.get('principal'), 'delegate': visible[0].plan.get('delegate')}
 
 
 def op_view(op, can_void=False):
@@ -856,8 +922,29 @@ def _mark_specs(op):
     return specs
 
 
+def _deadline(op):
+    """The op's deadline in wall time: the persisted dispatch time + 35 s (from now, if nothing is dispatched yet)."""
+    return (op.dispatched_at or timezone.now()) + timedelta(seconds=DEADLINE_SECONDS)
+
+
 def _expired(op):
     return bool(op.dispatched_at and timezone.now() - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS))
+
+
+def _under_void_lock(op, commit):
+    """Run `commit(voided)` in one short transaction holding the Workflow row lock Void takes (NO KEY UPDATE,
+    NOWAIT), with `voided` read fresh under it: an outcome and its facts and notices commit entirely before or
+    entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it."""
+    from django.db import OperationalError
+    try:
+        with transaction.atomic(), locks_held():
+            locked = Workflow.objects.select_for_update(nowait=True, no_key=True).get(pk=op.access.workflow_id)
+            commit(locked.voided_at is not None)
+        return True
+    except OperationalError as exc:
+        if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
+            raise
+        return False
 
 
 def _voided_now(op):
@@ -941,24 +1028,33 @@ def advance(op, gateway=None):
     """Advance one op by as many confirmed steps as possible. Safe to call again after any crash."""
     op = DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').get(pk=op.pk)
     gateway = gateway or gateway_for(op)
+    if op.state == 'terminal' and op.step == 'reconcile':
+        _touch(op)
+        if hasattr(gateway, 'set_deadline'):
+            gateway.set_deadline(timezone.now() - timedelta(seconds=1))   # read-only: every write is refused
+        return _reconcile(op, gateway)
     if op.state in ('signed', 'failed', 'terminal'):
         return op
     _touch(op)
     now = timezone.now()
     if _expired(op) and op.state in ('staging', 'completing'):
         _spent(op)            # journal the expiry before any read (a failing read must not leave it unrecorded)
-    if hasattr(gateway, 'set_budget'):   # spent budget: writes are refused, reads still run (read-only recovery)
-        gateway.set_budget(DEADLINE_SECONDS - (now - op.dispatched_at).total_seconds() if op.dispatched_at else DEADLINE_SECONDS)
+    if hasattr(gateway, 'set_deadline'):  # spent budget: writes are refused, reads still run (read-only recovery)
+        gateway.set_deadline(_deadline(op))
     try:
         envelope = gateway.read()
-    except SignError:
+    except SignError as exc:
+        if exc.code == 'deadline_exceeded':
+            return _spent(op)
         return op                                      # nothing to learn; try again next cycle
-    voided = op.access.workflow.voided_at is not None
     if envelope.get('status') in ('REJECTED', 'CANCELLED'):
-        _set(op, state='terminal', error=('voided_in_flight' if _void_in_flight(op) else 'voided') if voided else 'request_ended',
-             completed_at=now)
-        _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
+        def ended(voided):                             # decided under the Void lock, from a fresh `voided_at`
+            reason = ('voided_in_flight' if _void_in_flight(op) else 'voided') if voided else 'request_ended'
+            _set(op, state='terminal', error=reason, completed_at=timezone.now(), step='reconcile' if reason == 'voided_in_flight' else op.step)
+            _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
+        _under_void_lock(op, ended)
         return op
+    voided = op.access.workflow.voided_at is not None
     try:
         return _forward(op, gateway, envelope, voided, now)
     except SignError as exc:
@@ -1038,6 +1134,8 @@ def _stage(op, gateway, envelope):
         try:
             ids = gateway.create_marks(_mark_specs(op))
         except SignError as exc:
+            if exc.code == 'deadline_exceeded':
+                return _spent(op)                          # journaled first; read-back may resolve it later
             if not exc.uncertain:
                 return _fail(op, exc.code)                 # definite refusal, nothing was written
             return _readback_marks(op, gateway)
@@ -1059,6 +1157,8 @@ def _stage(op, gateway, envelope):
         try:
             gateway.sign_field(fid, planned['type'], planned['value'])
         except SignError as exc:
+            if exc.code == 'deadline_exceeded':
+                return _spent(op)
             if not exc.uncertain:
                 return _compensate(op, gateway, exc.code)
             return _confirm_field(op, gateway)
@@ -1139,6 +1239,8 @@ def _complete(op, gateway):
     try:
         gateway.complete(document_id)
     except SignError as exc:
+        if exc.code == 'deadline_exceeded':
+            return _spent(op)                              # completion evidence, if any, is read back next cycle
         if exc.code == 'already_signed':
             return _after_complete(op, gateway)
         if exc.uncertain:
@@ -1158,18 +1260,50 @@ def _after_complete(op, gateway):
 
 
 def _signed(op, audit_id):
-    if _voided_now(op):
-        # the completion landed after a committed Void (it was in flight): keep the native evidence, but this is the
-        # reconciliation outcome, not a delegated signing; no completion notice
-        _set(op, state='terminal', completion_audit_id=str(audit_id), completed_at=timezone.now(), error='voided_in_flight')
-        _fact(op, 'signer.delegation_completed_after_void', {'audit_id': str(audit_id)})
-        record_private_fact(op.access.workflow, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
-                            {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': 'complete'})
+    """Record a native completion. Decided and written under the Void lock: a Void commits entirely before (then
+    this is the reconciliation outcome) or entirely after (then the signing was complete before it)."""
+    def commit(voided):
+        if voided or _voided_now(op):
+            _completed_after_void(op, audit_id)
+            return
+        _set(op, state='signed', completion_audit_id=str(audit_id), completed_at=timezone.now(), error='')
+        _fact(op, 'signer.delegated_completed', {'audit_id': str(audit_id)})
+        from . import delegation_mail
+        delegation_mail.on_signed(op)
+    _under_void_lock(op, commit)
+    return op
+
+
+def _completed_after_void(op, audit_id):
+    """A completion seen after a committed Void (it was in flight): keep the native evidence; this is the
+    reconciliation outcome, not a delegated signing, and no completion notice goes out."""
+    _set(op, state='terminal', completion_audit_id=str(audit_id), completed_at=op.completed_at or timezone.now(),
+         error='voided_in_flight', step='reconciled')
+    _fact(op, 'signer.delegation_completed_after_void', {'audit_id': str(audit_id)})
+    record_private_fact(op.access.workflow, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
+                        {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': 'complete'})
+
+
+def _reconcile(op, gateway):
+    """Read-only, after the cancel: an op whose write was in flight at the Void is read back until nothing more can
+    land. A completion found is recorded as evidence; nothing is ever written to Sign here."""
+    try:
+        envelope = gateway.read()
+    except SignError as exc:
+        if exc.code == 'sign_http_404':                 # the draft was deleted: nothing can land
+            _set(op, step='reconciled')
         return op
-    _set(op, state='signed', completion_audit_id=str(audit_id), completed_at=timezone.now(), error='')
-    _fact(op, 'signer.delegated_completed', {'audit_id': str(audit_id)})
-    from . import delegation_mail
-    delegation_mail.on_signed(op)
+    recipient = _recipient(envelope, op.access) or {}
+    if recipient.get('signingStatus') == 'SIGNED':
+        try:
+            done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
+        except SignError:
+            return op
+        if done:
+            _completed_after_void(op, done)
+            return op
+    if envelope.get('status') in ('CANCELLED', 'REJECTED', 'COMPLETED'):
+        _set(op, step='reconciled')                     # the envelope is closed: no further write can land
     return op
 
 
@@ -1239,7 +1373,8 @@ def _compensate(op, gateway, reason):
 
 def next_op():
     """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others."""
-    return DelegatedSigning.objects.filter(state__in=('decided', 'staging', 'completing', 'fenced')) \
+    from django.db.models import Q
+    return DelegatedSigning.objects.filter(Q(state__in=('decided', 'staging', 'completing', 'fenced')) | Q(state='terminal', step='reconcile')) \
         .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk').first()
 
 
@@ -1274,7 +1409,9 @@ def void_workflow(workflow):
         row = SignatureRequest.objects.filter(workflow=locked).first()
         if row:
             bump(row.pk)
-    return True, 'in_flight' if in_flight else ''
+        from .models import ObservedSignEvent
+        pending = bool(in_flight) or ObservedSignEvent.objects.filter(workflow=locked, kind=VOID_IN_FLIGHT).exists()
+    return True, 'in_flight' if pending else ''
 
 
 def _void_in_flight(op):
@@ -1312,7 +1449,8 @@ def cancel_voided(cancel=None):
         reconcile = [s.split(':', 1)[1] for s in ObservedSignEvent.objects.filter(workflow=work, kind=VOID_IN_FLIGHT)
                      .values_list('source_id', flat=True)]
         active = DelegatedSigning.objects.filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE)
-        active.filter(pk__in=reconcile).update(state='terminal', error='voided_in_flight', completed_at=timezone.now())
+        active.filter(pk__in=reconcile).update(state='terminal', error='voided_in_flight', completed_at=timezone.now(),
+                                               step='reconcile')      # still read back (`_reconcile`) after the cancel
         active.update(state='terminal', error='voided', completed_at=timezone.now())
     return work
 
@@ -1388,102 +1526,104 @@ def _mark_at(page, mark):
 
 
 _ATEXT = frozenset("abcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+/=?^_`{|}~-.")
+_ADDRESS = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+")
 
 
-def _first_column(page):
-    """The renderer's first column (name and email of each recipient, then their attribution lines), in reading
-    order. It starts at the leftmost text holding an `@` and is COLUMN_ONE_PERCENT of the table content, which
+def _styled_items(page):
+    """[(text, x, y, font, size)] in page user space; size is the effective rendered size."""
+    items = []
+
+    def visit(text, cm, tm, font_dict, font_size):
+        if text and text.strip():
+            scale = abs(tm[0] * tm[3] - tm[1] * tm[2]) ** 0.5 * abs(cm[0] * cm[3] - cm[1] * cm[2]) ** 0.5
+            font = str((font_dict or {}).get('/BaseFont', '')) if hasattr(font_dict, 'get') else ''
+            items.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4], tm[4] * cm[1] + tm[5] * cm[3] + cm[5],
+                          font, round(float(font_size or 0) * (scale or 1), 1)))
+    page.extract_text(visitor_text=visit)
+    return items
+
+
+def _first_column_runs(page):
+    """The renderer's first column as text runs. render-certificate.ts draws each recipient's name (medium
+    weight), email, role, authentication level and attribution line as separate Konva texts, each wrapping by
+    character onto further lines of the SAME style at one line height (1.2 x size). A fragment continues the
+    current run only if it has the same font and size and sits on the same line or the next line at the same left
+    edge; anything else starts a new run. Runs are never glued together, so a name can never complete an address.
+    The column starts at the leftmost text holding an `@` and is COLUMN_ONE_PERCENT of the table content, which
     spans the page between symmetric margins: right edge = left + 30% of (page width - 2 x left)."""
-    items = _text_items(page)
-    lefts = [x for text, x, y in items if '@' in text]
+    items = _styled_items(page)
+    lefts = [x for text, x, y, font, size in items if '@' in text]
     if not lefts:
         return []
     left = min(lefts)
     right = left + COLUMN_ONE_PERCENT / 100 * (float(page.mediabox.width) - 2 * left)
-    return [text for y, x, text in sorted(((y, x, text) for text, x, y in items if left - 6 <= x < right - 2),
-                                          key=lambda f: (-f[0], f[1]))]
+    column = sorted((f for f in items if left - 6 <= f[1] < right - 2), key=lambda f: (-f[2], f[1]))
+    runs, last = [], None
+    for text, x, y, font, size in column:
+        text = text.replace('\r', '').replace('\n', '')
+        same_style = last is not None and font == last[3] and abs(size - last[4]) < 0.2
+        same_line = same_style and abs(y - last[2]) < 0.5
+        next_line = same_style and abs(x - last[1]) <= 2 and 0 < last[2] - y <= 1.5 * max(size, 1) + 0.5
+        if same_line or next_line:
+            runs[-1] += text
+        else:
+            runs.append(text)
+        last = (text, x, y, font, size)
+    return [run.lower() for run in runs]
 
 
-_ADDRESS = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+")
+def _anchors(runs, addresses, masked):
+    """Row starts, as (run, start, end, address): every complete occurrence of a recipient address inside a run
+    (not preceded by an address character, not continued by one), and every other address-shaped token (address
+    None), so an unlisted address still ends the row. Runs holding an attribution line (`masked`) start no row."""
+    def continues(text, j):
+        c = text[j]
+        return c.isalnum() or c in '-_' or (c == '.' and j + 1 < len(text) and text[j + 1].isalnum())
+    found = []
+    for index, text in enumerate(runs):
+        if index in masked:
+            continue
+        for address in addresses:
+            for i, j in _find_all(text, address):
+                if (i == 0 or text[i - 1] not in _ATEXT) and (j == len(text) or not continues(text, j)):
+                    found.append((index, i, j, address))
+        for m in _ADDRESS.finditer(text):               # a sentence's full stop or a dash is not part of it
+            j = m.start() + len(m.group().rstrip('.-'))
+            if j > m.start() + m.group().index('@') + 1 and not any(a[0] == index and a[1] == m.start() and a[2] == j for a in found):
+                found.append((index, m.start(), j, None))
+    return sorted(found)
 
 
-def _stream(fragments):
-    """The column as one lower-case string without whitespace (a wrapped run may break anywhere, even inside an
-    address), with per character: does it start a fragment, and did whitespace precede it inside its fragment.
-    Also every address-shaped token found inside a single fragment, as a stream span (recipient or not)."""
-    chars, starts, spaced, tokens = [], [], [], []
-    for text in fragments:
-        first, gap, where = True, False, {}
-        lowered = text.lower()
-        for index, ch in enumerate(lowered):
-            if ch.isspace():
-                gap = True
-                continue
-            where[index] = len(chars)
-            chars.append(ch)
-            starts.append(first)
-            spaced.append(gap)
-            first = gap = False
-        for m in _ADDRESS.finditer(lowered):                # a sentence's full stop or a dash is not part of it
-            last = m.start() + len(m.group().rstrip('.-')) - 1
-            if last > m.group().index('@') + m.start():
-                tokens.append((where[m.start()], where[last] + 1))
-    return ''.join(chars), starts, spaced, tokens
-
-
-def _find_all(stream, needle):
-    out, i = [], stream.find(needle) if needle else -1
+def _find_all(text, needle):
+    out, i = [], text.find(needle) if needle else -1
     while i >= 0:
         out.append((i, i + len(needle)))
-        i = stream.find(needle, i + 1)
+        i = text.find(needle, i + 1)
     return out
 
 
-def _anchors(stream, starts, spaced, tokens, addresses, masked):
-    """Row starts, as (start, end, address). Every complete occurrence of a recipient address: one continued by
-    address characters inside its own fragment is a different address; one that touches a fragment boundary is
-    kept, and a longer recipient address covering it (a wrapped `notdan@...` or `dan@....evil`) shadows it. Any
-    other address-shaped token is a row start too (address None), so an unlisted lookalike still ends the row.
-    Nothing inside an attribution line (`masked`) starts a row."""
-    def continues(j):
-        c = stream[j]
-        return c.isalnum() or c in '-_' or (c == '.' and j + 1 < len(stream) and not starts[j + 1] and stream[j + 1].isalnum())
-    found = []
-    for address in addresses:
-        for i, j in _find_all(stream, address):
-            if i > 0 and not starts[i] and not spaced[i] and stream[i - 1] in _ATEXT:
-                continue
-            if j < len(stream) and not starts[j] and not spaced[j] and continues(j):
-                continue
-            if any(s <= i and j <= e for s, e in masked):
-                continue
-            found.append((i, j, address))
-    known = [a for a in found if not any(b[2] != a[2] and b[0] <= a[0] and a[1] <= b[1] and b[1] - b[0] > a[1] - a[0]
-                                         for b in found)]
-    unknown = [(i, j, None) for i, j in tokens if not any(s <= i and j <= e for s, e in masked)
-               and not any(a[0] <= i and j <= a[1] for a in found)]
-    return sorted(set(known) | set(unknown), key=lambda a: (a[0], a[1]))
-
-
 def _line_in_row(page, op, ops=()):
-    """The op's exact attribution line sits inside the principal's own row: after the principal's (one, complete)
-    address and before the next recipient's address, in the first column. Ambiguity (no row, two rows, overlapping
-    addresses) fails closed."""
-    stream, starts, spaced, tokens = _stream(_first_column(page))
+    """The op's exact attribution line is a run inside the principal's own row: after the run holding the
+    principal's (one, complete) address and before the next row start, in the first column. A name run equal to
+    the address directly above the email run is the same row. Ambiguity (no row, two rows, another row start in
+    the principal's own run) fails closed."""
+    runs = _first_column_runs(page)
     squash = lambda text: re.sub(r'\s+', '', text).lower()
-    lines = _find_all(stream, squash(certificate_line(op)))
-    masked = [span for other in {op, *ops} for span in _find_all(stream, squash(certificate_line(other)))]
+    wanted = squash(certificate_line(op))
+    lines = [index for index, text in enumerate(runs) if wanted in squash(text)]
+    masked = {index for index, text in enumerate(runs) for other in {op, *ops} if squash(certificate_line(other)) in squash(text)}
     email = (op.access.email or '').strip().lower()
     addresses = {(r.get('email') or '').strip().lower() for r in op.access.workflow.recipients} | {email}
-    anchors = _anchors(stream, starts, spaced, tokens, sorted(a for a in addresses if a), masked)
-    if any(b[0] < a[1] for a, b in zip(anchors, anchors[1:])):
-        return False                                       # overlapping addresses: no clean row boundary
-    own = [a for a in anchors if a[2] == email]
+    anchors = _anchors(runs, sorted(a for a in addresses if a), masked)
+    own = [a for a in anchors if a[3] == email]
+    own = [a for k, a in enumerate(own) if not (k + 1 < len(own) and own[k + 1][0] == a[0] + 1)]   # name == email
     if len(own) != 1:
         return False
-    start = own[0][1]
-    stop = next((a[0] for a in anchors if a[0] >= start), len(stream))
-    return any(start <= s and e <= stop for s, e in lines)
+    start = own[0]
+    stop = next((a[0] for a in anchors if (a[0], a[1]) > (start[0], start[1]) and a[0] > start[0]), len(runs))
+    if any(a[0] == start[0] and a[1] > start[1] for a in anchors):
+        return False                                       # another row start inside the principal's own run
+    return any(start[0] < index < stop for index in lines)
 
 
 def _certificate_pages_ok(pages, ops, source_sha256):

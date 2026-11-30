@@ -853,8 +853,8 @@ def pdf_pages(pages):
     c = canvas.Canvas(buf)
     for size, items in pages:
         c.setPageSize(size)
-        c.setFont('Helvetica', 8)
-        for x, y, text in items:
+        for x, y, text, *style in items:                  # optional (font, size): the renderer's runs differ by weight/size
+            c.setFont(style[0] if style else 'Helvetica', style[1] if len(style) > 1 else 8)
             c.drawString(x, y, text)
         c.showPage()
     c.save()

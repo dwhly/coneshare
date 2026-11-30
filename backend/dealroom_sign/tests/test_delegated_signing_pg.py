@@ -143,3 +143,25 @@ def test_a_decision_on_another_slot_and_the_dispatch_boundary_do_not_deadlock(dw
     assert not decider.is_alive() and not dispatcher.is_alive()
     assert not any(isinstance(v, BaseException) for v in results.values()), results
     assert DelegatedSigning.objects.get().step == 'field:f-title:dispatched'
+
+
+def test_void_waits_while_a_completion_is_being_recorded(dw, monkeypatch):
+    """r7 #31: the completion outcome (state, fact, notice) and Void serialise on the Workflow row: Void cannot
+    commit between `_signed`'s Void check and its write."""
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+    op_id, work, results = DelegatedSigning.objects.get().pk, dw.slots[DAN].workflow, {}
+    park = park_bump(monkeypatch, 'dispatcher', lambda frame: (frame.f_locals.get('changes') or {}).get('state') == 'signed')
+    load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
+    dispatcher = in_thread('dispatcher', results, lambda: sign_for._signed(load(), 'audit-1'))
+    assert park.reached.wait(20), results
+    voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
+    voider.join(1.5)
+    void_waited = voider.is_alive()
+    park.go.set()
+    dispatcher.join(30)
+    voider.join(30)
+    assert not any(isinstance(v, BaseException) for v in results.values()), results
+    assert void_waited, 'Void committed inside the completion record'
+    assert DelegatedSigning.objects.get().state == 'signed' and results['void'] == (True, '')
