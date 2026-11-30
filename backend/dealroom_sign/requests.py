@@ -160,7 +160,7 @@ def activity(row):
         return {'kind':fact.kind, 'at':fact.occurred_at, 'source':'sign',
             'actor_email':fact.actor_email, 'actor_name':fact.name,
             'recipient_id':fact.recipient_id, 'pages':event_pages(data),
-            'error':data.get('error'), 'effect_id':data.get('effect_id'), 'attempt':data.get('attempt'),
+            'error':data.get('error'), 'sha256':data.get('sha256'), 'effect_id':data.get('effect_id'), 'attempt':data.get('attempt'),
             'next_attempt_at':data.get('next_attempt_at'), 'email_type':data.get('emailType'), 'source_kind':fact.payload.get('type'),
             'source_event_ids':[fact.source_id], **({'placement':data.get('placement'),
                 'source_sha256':data.get('source_sha256')} if fact.kind == 'placement.resolved' else {})}

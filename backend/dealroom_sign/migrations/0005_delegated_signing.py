@@ -6,6 +6,21 @@ import uuid
 from django.db import migrations, models
 
 
+MARKER = 'd3_schema_revision=amend-1'
+TABLE = 'dealroom_sign_delegatedsigning'
+
+
+def write_marker(apps, schema_editor):
+    """The last operation, in the same transaction: tells `d3_schema_preflight` this is the amended schema."""
+    if schema_editor.connection.vendor == 'postgresql':
+        schema_editor.execute(f"COMMENT ON TABLE {TABLE} IS '{MARKER}'")
+
+
+def clear_marker(apps, schema_editor):
+    if schema_editor.connection.vendor == 'postgresql':
+        schema_editor.execute(f'COMMENT ON TABLE {TABLE} IS NULL')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -50,14 +65,14 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('access_generation', models.PositiveBigIntegerField()),
-                ('state', models.CharField(choices=[('decided', 'decided'), ('staging', 'staging'), ('completing', 'completing'), ('signed', 'signed'), ('failed', 'failed'), ('fenced', 'fenced'), ('paused', 'paused'), ('terminal', 'terminal')], db_index=True, default='decided', max_length=16)),
+                ('state', models.CharField(choices=[('decided', 'decided'), ('staging', 'staging'), ('completing', 'completing'), ('signed', 'signed'), ('failed', 'failed'), ('fenced', 'fenced'), ('paused', 'paused'), ('terminal', 'terminal'), ('needs_review', 'needs_review')], db_index=True, default='decided', max_length=16)),
                 ('plan', models.JSONField(default=dict)),
                 ('step', models.CharField(blank=True, max_length=24)),
                 ('mark_field_ids', models.JSONField(default=list)),
                 ('decision', models.JSONField(default=dict)),
                 ('review', models.JSONField(default=dict)),
                 ('client_ip', models.CharField(blank=True, max_length=64)),
-                ('client_ua', models.CharField(blank=True, max_length=300)),
+                ('client_ua', models.CharField(blank=True, max_length=512)),
                 ('idempotency_key', models.CharField(max_length=200)),
                 ('created_at', models.DateTimeField(default=django.utils.timezone.now)),
                 ('dispatched_at', models.DateTimeField(blank=True, null=True)),
@@ -65,13 +80,16 @@ class Migration(migrations.Migration):
                 ('last_attempt_at', models.DateTimeField(blank=True, db_index=True, null=True)),
                 ('completed_at', models.DateTimeField(blank=True, null=True)),
                 ('completion_audit_id', models.CharField(blank=True, max_length=100)),
+                ('completion_audit_at', models.CharField(blank=True, max_length=40)),
+                ('resolution', models.JSONField(default=dict)),
                 ('error', models.CharField(blank=True, max_length=200)),
                 ('access', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='delegated_signings', to='dealroom_sign.signeraccess')),
                 ('delegate', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='+', to='dealroom_sign.boardstaffbinding')),
                 ('grant', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='signings', to='dealroom_sign.signinggrant')),
             ],
             options={
-                'constraints': [models.UniqueConstraint(condition=models.Q(('state__in', ('decided', 'staging', 'completing', 'fenced', 'paused'))), fields=('access',), name='sign_delegated_one_active'), models.UniqueConstraint(fields=('access', 'idempotency_key'), name='sign_delegated_idempotency')],
+                'constraints': [models.UniqueConstraint(condition=models.Q(('state__in', ('decided', 'staging', 'completing', 'fenced', 'paused', 'needs_review'))), fields=('access',), name='sign_delegated_one_active'), models.UniqueConstraint(fields=('access', 'idempotency_key'), name='sign_delegated_idempotency')],
             },
         ),
+        migrations.RunPython(write_marker, clear_marker),
     ]

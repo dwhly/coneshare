@@ -13,9 +13,9 @@ from dealroom.activity import record
 from dealroom.hooks import human_staff
 from .evidence import snapshot_fields, signer_state
 from .client import Documenso, SignError, pdf_filename
-from .models import ExecutedArtifact, ObservedSignEvent, RequestArtifact, SignCredential
+from .models import ObservedSignEvent, RequestArtifact, SignCredential
 from .operations import PROTECTED_KINDS, require_export_actor
-from .storage import source_bytes, snapshot_version
+from .storage import manifest as manifest_items, source_bytes, snapshot_version
 from .validation import digest
 from .workflows import validate_envelope
 from . import sign_for
@@ -58,11 +58,10 @@ def original(row):
 def existing_artifact(row, kind, snapshot_id=None):
     if kind == 'original':
         result = original(row)
-    elif kind in {'final', 'certificate'} or kind == 'audit' and row.workflow.state == 'done':
+    elif kind in {'final', 'certificate', 'delegation_certificate'} or kind == 'audit' and row.workflow.state == 'done':
         if row.workflow.state != 'done':
             raise NotFound('not_available')
-        result = ExecutedArtifact.objects.filter(workflow=row.workflow,
-            kind='sealed_pdf' if kind == 'final' else kind).select_related('version').first()
+        result = next((a for a in manifest_items(row.workflow) if a.kind == ('sealed_pdf' if kind == 'final' else kind)), None)
         if result:
             result.snapshot_id = result.sha256
     else:
@@ -77,6 +76,13 @@ def existing_artifact(row, kind, snapshot_id=None):
     if snapshot_id and (not result or result.snapshot_id != snapshot_id):
         raise SnapshotChanged()
     return result
+
+
+def existing_artifact_or_none(row, kind):
+    try:
+        return existing_artifact(row, kind)
+    except NotFound:
+        return None
 
 
 def delegation_marker(row, kind):
@@ -142,8 +148,8 @@ def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False, marker=None):
 
 def manifest(row, human):
     result = []
-    for kind in ['original', 'partial', 'final', 'certificate', 'audit']:
-        if not human and kind in PROTECTED_KINDS:
+    for kind in ['original', 'partial', 'final', 'certificate', 'delegation_certificate', 'audit']:
+        if not human and kind in PROTECTED_KINDS or kind == 'delegation_certificate' and not existing_artifact_or_none(row, kind):
             continue
         try:
             item = existing_artifact(row, kind)

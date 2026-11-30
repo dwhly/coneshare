@@ -1,17 +1,14 @@
 """Slice D3, Gate 3 r7 findings 29-36. Fictional data only."""
-import threading
 import time
 from datetime import timedelta
 
-import httpx
 import pytest
 from django.utils import timezone
 
 from dealroom_sign import models, sign_for
 from dealroom_sign.client import SignError
 from dealroom_sign.models import DelegatedSigning, DelegationEffect, ObservedSignEvent
-from dealroom_sign.tests.test_delegated_signing import (BECKI, DAN, PREFIX, dw, get, give, grant_to_becki, mark_item,  # noqa: F401
-                                                        panel, pdf_pages, post, run, sign, signed_op, world)
+from dealroom_sign.tests.test_delegated_signing import (BECKI, DAN, PREFIX, dw, get, give, grant_to_becki, post, run, sign, signed_op, world)
 from dealroom_sign.tests.test_delegated_signing_r6 import private, timed  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -137,100 +134,40 @@ def test_a_finish_that_lands_after_void_is_read_back_even_after_the_cancel(dw):
     sign(dw)
     dw.fake.fail['complete'] = 'lose'
     assert run(dw).state == 'fenced'
-    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
+    assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 1
     dw.fake._finish()                                       # the lost Finish lands natively, after the Void
     dw.fake.status = 'CANCELLED'
     sign_for.cancel_voided(lambda work: None)               # the next cycle cancels first
-    stored = DelegatedSigning.objects.get()
-    assert stored.state == 'terminal' and stored.error == 'voided_in_flight'
-    DelegatedSigning.objects.update(last_attempt_at=None)                  # due for read-back (not backing off)
+    assert DelegatedSigning.objects.get().state == 'needs_review'
+    DelegatedSigning.objects.update(last_attempt_at=None)                  # due for its read
     for _ in range(3):
         sign_for.run_once(lambda op: dw.fake)
     stored = DelegatedSigning.objects.get()
     assert stored.completion_audit_id, 'the native completion was never read back'
     assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_void').count() == 1
-    assert stored.state == 'terminal' and stored.error == 'voided_in_flight' and stored.step == 'reconciled'
+    assert stored.state == 'terminal' and stored.error == 'completed_after_void'
     assert not DelegationEffect.objects.filter(kind='delegated_signed').exists()
     reads = dw.fake.reads
     sign_for.run_once(lambda op: dw.fake)
-    assert dw.fake.reads == reads                           # reconciled: no longer scheduled
+    assert dw.fake.reads == reads                           # settled by evidence: no longer scheduled
 
 
-# ================================================================ #33/#34: certificate rows follow the renderer's runs
-
-BOLD, REG, SMALL = ('Helvetica-Bold', 10), ('Helvetica', 10), ('Helvetica', 8)
 
 
-def row(y, name, email, *, wrap=None):
-    """One recipient's first-column block as the renderer draws it: name (medium weight), email (regular, may wrap
-    by character onto further lines of the same run), role (small)."""
-    out = [(40.0, y, name, *BOLD)] if name else []
-    y -= 12
-    for part in (wrap or [email]):
-        out.append((40.0, y, part, *REG))
-        y -= 12
-    out.append((40.0, y - 6, 'Signer', *SMALL))
-    return out, y - 20
 
 
-def certificate(dw, op, rows, line_after):
-    """rows: [(name, email, wrap)], the attribution line under row index `line_after`."""
-    work = dw.slots[DAN].workflow
-    items, y = [(40.0, 390, 'Certificate of Completion', *BOLD)], 370
-    for index, (name, email, wrap) in enumerate(rows):
-        block, y = row(y, name, email, wrap=wrap)
-        items += block
-        if index == line_after:
-            items.append((40.0, y, sign_for.certificate_line(op), *SMALL))
-            y -= 24
-    items.append((40.0, 40, sign_for.hash_line(work.source_sha256), *SMALL))
-    return pdf_pages([((612.0, 400), items)])
 
 
-def listed(dw, *emails):
-    work = dw.slots[DAN].workflow
-    models.Workflow.objects.filter(pk=work.pk).update(recipients=[*work.recipients, *({'email': e, 'name': 'X'} for e in emails)])
-    return models.Workflow.objects.get(pk=work.pk)
 
 
-def test_a_name_run_is_never_joined_to_the_email_run_below_it(dw):
-    """r7 #33: name `D` over email `an@example.test` must not read as Dan's address."""
-    op = signed_op(dw)
-    work = listed(dw, 'an@example.test')
-    bad = certificate(dw, op, [('Dan', DAN, None), ('D', 'an@example.test', None)], line_after=1)
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, bad)
-    sign_for.check_certificate(work, certificate(dw, op, [('Dan', DAN, None), ('D', 'an@example.test', None)], line_after=0))
 
 
-def test_an_unlisted_wrapped_address_still_starts_a_row(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    bad = certificate(dw, op, [('Dan', DAN, None), ('Someone', None, ['someone@', 'example.test'])], line_after=1)
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, bad)
 
 
-def test_a_wrapped_principal_address_is_his_row(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    good = certificate(dw, op, [('Dan', DAN, ['dan@exam', 'ple.test']), ('Outside', 'outside@example.test', None)], line_after=0)
-    sign_for.check_certificate(work, good)
 
 
-def test_a_display_name_equal_to_the_address_is_one_row(dw):
-    """r7 #34: name and email both `dan@example.test` are one row, not two."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    sign_for.check_certificate(work, certificate(dw, op, [(DAN, DAN, None), ('Outside', 'outside@example.test', None)], line_after=0))
 
 
-def test_another_recipients_display_name_equal_to_the_principals_address_fails_closed(dw):
-    op = signed_op(dw)
-    work = listed(dw, 'eve@example.test')
-    bad = certificate(dw, op, [(DAN, 'eve@example.test', None), ('Dan', DAN, None)], line_after=0)
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, bad)
 
 
 # ================================================================ #35/#36: who sees the pending Void, and a repeated Void
@@ -246,11 +183,11 @@ def test_the_request_page_shows_the_pending_void_the_caller_may_see(dw):
     newer = DelegatedSigning.objects.create(access=outside, grant=mgr_grant, delegate=dw.b['becki'], access_generation=outside.generation,
                                             state='fenced', step='complete:dispatched', plan={'principal': 'Mgr', 'delegate': 'Becki'},
                                             idempotency_key='other', fenced_at=timezone.now(), dispatched_at=timezone.now())
-    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
+    assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 2
     sign_for.cancel_voided(lambda work: None)
     assert newer.created_at > older.created_at
     note = get(f'{PREFIX}/requests/{dw.req.pk}', login=DAN).data['delegation']      # Dan is the OLDER op's principal
-    assert note and note['op_id'] == str(older.pk) and note['reason'] == 'voided_in_flight', note
+    assert {i['op_id'] for i in note['review']} == {str(older.pk), str(newer.pk)}, note   # and still sees both items
 
 
 def test_a_repeated_void_still_reports_the_pending_write(dw):
@@ -258,16 +195,8 @@ def test_a_repeated_void_still_reports_the_pending_write(dw):
     sign(dw)
     dw.fake.fail['complete'] = 'lose'
     run(dw)
-    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
-    DelegatedSigning.objects.update(step='fields', error='deadline_exceeded')    # the marker cleared meanwhile
-    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
+    first = post(VOID.format(dw.req.pk), {}, login=DAN).data
+    DelegatedSigning.objects.update(step='fields', error='deadline_exceeded')    # the journal marker cleared meanwhile
+    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == first            # membership is fixed by the Void: same body
 
 
-@pytest.mark.parametrize('wrap', [None, ['dan@example.test', '.evil']])
-def test_the_principals_address_continued_is_a_different_address(dw, wrap):
-    """`dan@example.test.evil` (on one line or wrapped) is not Dan's row, even when no other row is his."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    bad = certificate(dw, op, [('Evil', f'{DAN}.evil', wrap), ('Outside', 'outside@example.test', None)], line_after=0)
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, bad)

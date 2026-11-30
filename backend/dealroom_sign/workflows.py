@@ -249,9 +249,10 @@ def execute(workflow, client):
 
 
 def reconcile(workflow, client, envelope=None):
-    with transaction.atomic():
-        locked = Workflow.objects.select_for_update().select_related('owner', 'room__organization', 'source_version').get(pk=workflow.pk)
-        return _reconcile_locked(locked, client, envelope)
+    # No lock across the native reads, staging or certificate generation (a Void must be able to commit meanwhile);
+    # the short publication transaction below takes the Workflow lock, revalidates and rechecks `voided_at`.
+    workflow = Workflow.objects.select_related('owner', 'room__organization', 'source_version').get(pk=workflow.pk)
+    return _reconcile_locked(workflow, client, envelope)
 
 
 def observe_native_mail(workflow, rows):
@@ -285,7 +286,7 @@ def _reconcile_locked(workflow, client, envelope=None):
         workflow.signing_token = recipients[0].get('token', '')
     completion_id = next((f['id'] for f in audit_rows if f.get('type') == 'DOCUMENT_COMPLETED' and f.get('id')), None)
     staged = []
-    sealed_pdfs = []
+    certified = None
     seal = None
     if status == 'COMPLETED':
         for item_id in workflow.item_ids:
@@ -298,14 +299,23 @@ def _reconcile_locked(workflow, client, envelope=None):
             raise SignError('completion_audit_pending')
         for item_id in workflow.item_ids:
             pdf = client.signed_item(item_id)
-            sealed_pdfs.append(pdf)
             seal = verify_seal(pdf)
             staged.append(stage(workflow, item_id, 'sealed_pdf', pdf))
-        certificate = client.certificate(workflow.envelope_id)
-        if delegated:
-            sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
-        staged.append(stage(workflow, workflow.envelope_id, 'certificate', certificate))
+        staged.append(stage(workflow, workflow.envelope_id, 'certificate', client.certificate(workflow.envelope_id)))
         staged.append(stage(workflow, workflow.envelope_id, 'audit', client.audit_pdf(workflow.envelope_id)))
+        if delegated:        # Send's own record of the delegations, from its journal (no Sign PDF text is read)
+            from . import delegation_certificate
+            by_kind = {i['kind']: i['sha256'] for i in staged}
+            hashes = {'sealed_pdf': [(i['item_id'], i['sha256']) for i in staged if i['kind'] == 'sealed_pdf'],
+                      'certificate': by_kind['certificate'], 'audit': by_kind['audit']}
+            try:
+                data = delegation_certificate.build_data(workflow, hashes)
+                pdf = delegation_certificate.render(data) if data else None
+            except Exception:
+                raise SignError('delegation_certificate_failed') from None
+            if pdf:
+                staged.append(stage(workflow, workflow.envelope_id, 'delegation_certificate', pdf))
+                certified = (hashes, delegation_certificate.fingerprint(data))
     with transaction.atomic():
         locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
         if locked.state == 'done':
@@ -313,8 +323,14 @@ def _reconcile_locked(workflow, client, envelope=None):
                 if fact.get('type') == 'EMAIL_SENT' and fact.get('id'):
                     record_fact(locked, 'native_email.alert', fact['id'])
             return locked
+        if locked.voided_at and locked.state == 'cancelled':   # a Void's native cancel landed while this ran: never overwrite it
+            return locked
         if staged and locked.voided_at:          # Void committed first: nothing is published (EDD §3)
             raise SignError('completed_after_void')
+        if certified:                            # the journal may have moved since the certificate was generated
+            from . import delegation_certificate
+            if delegation_certificate.fingerprint(delegation_certificate.build_data(locked, certified[0])) != certified[1]:
+                raise SignError('delegation_certificate_stale')
         workflow.source_status = status
         workflow.signer_projection = projection
         workflow.reconciled_at = timezone.now()
@@ -329,6 +345,8 @@ def _reconcile_locked(workflow, client, envelope=None):
         SignatureRequest.objects.filter(workflow=workflow).update(audit_complete=True, audit_as_of=timezone.now(), state=workflow.state)
         if staged:
             publish(workflow, staged)
+            if certified:
+                record_fact(workflow, 'signer.delegation_certificate', certified[1], {'sha256': next(i['sha256'] for i in staged if i['kind'] == 'delegation_certificate')})
             for item in staged:
                 if item["kind"] == "sealed_pdf":
                     snapshot_fields(workflow, item["sha256"], item["item_id"], envelope)

@@ -105,7 +105,7 @@ class NdaPolicySerializer(serializers.ModelSerializer):
 
 class SignatureExportInputSerializer(StrictInputSerializer):
     request_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=1)
-    kind = serializers.ChoiceField(choices=['original', 'partial', 'final', 'certificate', 'audit'])
+    kind = serializers.ChoiceField(choices=['original', 'partial', 'final', 'certificate', 'delegation_certificate', 'audit'])
     format = serializers.ChoiceField(choices=['pdf'])
     snapshot_id = serializers.CharField(max_length=64, required=False)
     reason = serializers.CharField(max_length=500, default='Request page download')
@@ -127,8 +127,13 @@ class SignForSerializer(StrictInputSerializer):
     values = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=500), required=False, default=dict)
     disclosure_hash = serializers.CharField(min_length=64, max_length=64)
     pages_viewed = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=5000), required=False, default=list, max_length=500)
-    client = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=300), required=False, default=dict)
+    client = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=512), required=False, default=dict)
     idempotency_key = serializers.CharField(min_length=1, max_length=200)
+
+
+class ResolveSerializer(StrictInputSerializer):
+    reason = serializers.CharField(max_length=2000)
+    reviewed_read_id = serializers.IntegerField(min_value=0)
 
 
 class GrantRenewSerializer(StrictInputSerializer):

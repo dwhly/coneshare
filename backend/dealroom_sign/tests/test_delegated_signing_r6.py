@@ -12,8 +12,7 @@ from django.utils import timezone
 from dealroom_sign import models, sign_for
 from dealroom_sign.client import SignError
 from dealroom_sign.models import DelegatedSigning, ObservedSignEvent
-from dealroom_sign.tests.test_delegated_signing import (DAN, PREFIX, dw, grant_to_becki, panel, post,  # noqa: F401
-                                                        run, sign, world)
+from dealroom_sign.tests.test_delegated_signing import DAN, PREFIX, dw, grant_to_becki, post, run, sign, world
 
 pytestmark = pytest.mark.django_db
 
@@ -235,39 +234,8 @@ def fenced_creation_made_visible(dw):
     return first
 
 
-def test_void_committed_while_a_journaled_write_is_in_flight_is_not_reported_clean(dw):
-    """r5 #18: Void admitted while the op was fenced, recovery resumes, the dispatcher journals the next write, and
-    Void commits before the write is sent. The write may land after the Void: Void must say so, and the operation
-    must end as needing reconciliation, not as a clean void."""
-    fenced_creation_made_visible(dw)
-    real, outcomes = dw.fake.sign_field, []
-
-    def void_then_send(fid, kind, value):
-        if not outcomes:
-            outcomes.append(sign_for.void_workflow(dw.slots[DAN].workflow))
-        real(fid, kind, value)
-    dw.fake.sign_field = void_then_send
-    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
-    assert outcomes == [(True, 'in_flight')]
-    assert len(dw.fake.writes_of('sign_field')) == 1 and not dw.fake.writes_of('complete') and op.state != 'signed'
-    assert ObservedSignEvent.objects.filter(kind='signer.delegation_void_in_flight').count() == 1
-    assert panel(dw).data['operation']['reason'] == 'voided_in_flight'
-    sign_for.cancel_voided(lambda work: None)
-    stored = DelegatedSigning.objects.get()
-    assert stored.state == 'terminal' and stored.error == 'voided_in_flight'
-    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(stored.pk), 'reason': 'voided_in_flight'}
 
 
-def test_void_endpoint_reports_reconciliation_when_recovery_resumed_after_its_check(dw, monkeypatch):
-    first = fenced_creation_made_visible(dw)
-    real = sign_for.void_workflow
-
-    def recovery_resumed_meanwhile(workflow, *args, **kwargs):      # passes the endpoint's arguments through unchanged
-        DelegatedSigning.objects.filter(pk=first.pk).update(state='staging', error='', step=f'field:{first.plan["fields"][0]["id"]}:dispatched')
-        return real(workflow, *args, **kwargs)
-    monkeypatch.setattr(sign_for, 'void_workflow', recovery_resumed_meanwhile)
-    r = post(f'{PREFIX}/requests/{dw.req.pk}/delegation/void', {}, login=DAN)
-    assert r.status_code == 200 and r.data == {'voided': True, 'reconciliation': 'pending'}
 
 
 def test_clean_void_of_a_fenced_op_still_reports_clean(dw):
@@ -277,8 +245,9 @@ def test_clean_void_of_a_fenced_op_still_reports_clean(dw):
     sign(dw)
     DelegatedSigning.objects.update(state='fenced', step='fields', error='deadline_exceeded', fenced_at=timezone.now())
     r = post(f'{PREFIX}/requests/{dw.req.pk}/delegation/void', {}, login=DAN)
-    assert r.status_code == 200 and r.data == {'voided': True}
-    assert not ObservedSignEvent.objects.filter(kind='signer.delegation_void_in_flight').exists()
+    assert r.status_code == 200 and r.data['voided'] is True and [i['call'] for i in r.data['review']] == [None]
+    sign_for.cancel_voided(lambda work: None)
+    assert DelegatedSigning.objects.get().state == 'terminal'                 # no call recorded: nothing to review
 
 
 def test_compensation_calls_also_stop_at_a_committed_void(dw):

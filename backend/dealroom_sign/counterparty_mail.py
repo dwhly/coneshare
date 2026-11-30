@@ -22,7 +22,7 @@ from .counterparty import (access_state, alternate_code, capability, display_tim
     revision, sender_snapshot, set_lookups)
 from .models import CounterpartyEffect, ObservedSignEvent, SignerAccess
 from .presentation import clean_title, display_name
-from .storage import source_bytes
+from .storage import manifest, source_bytes
 from .tenant_brand import get_tenant_brand
 
 
@@ -73,17 +73,25 @@ def personal_url(access):
 def final_files(access):
     if access.workflow.state != 'done':
         raise SignError('copy_not_ready')
-    artifacts = list(access.workflow.artifacts.filter(kind__in=['sealed_pdf', 'certificate']).select_related('version'))
-    if sorted(a.kind for a in artifacts) != ['certificate', 'sealed_pdf']:
+    from .models import DelegatedSigning
+    artifacts = {a.kind: a for a in manifest(access.workflow) if a.kind != 'audit'}
+    delegated = DelegatedSigning.objects.filter(access__workflow=access.workflow, state='signed').exists()
+    if sorted(artifacts) != sorted(['certificate', 'sealed_pdf'] + (['delegation_certificate'] if delegated else [])):
         raise SignError('copy_not_ready')
-    result = {}
-    for artifact in artifacts:
+    def verified(artifact):
         content = source_bytes(artifact.version)
         if len(content) != artifact.size or hashlib.sha256(content).hexdigest() != artifact.sha256:
             raise SignError('copy_hash_mismatch')
-        result[artifact.kind] = content
-    return [(clean_title(access.context['title']) + ' — signed.pdf', result['sealed_pdf']),
-            ('Signing certificate.pdf', result['certificate'])]
+        return content
+    files = [(clean_title(access.context['title']) + ' — signed.pdf', verified(artifacts['sealed_pdf'])),
+             ('Signing certificate.pdf', verified(artifacts['certificate']))]
+    if delegated:
+        files.append(('Delegation certificate.pdf', verified(artifacts['delegation_certificate'])))
+    return files
+
+
+def mail_cap(smtp_size=0):
+    return min([settings.SIGN_MAIL_MAX_BYTES, *[v for v in (smtp_size, getattr(settings, 'SIGN_SMTP_SIZE', 0)) if v > 0]])
 
 
 def compose(effect, *, files=None, force_link=False, smtp_size=0):
@@ -125,7 +133,7 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
         if access_state(access) != 'signed':
             raise SignError('copy_link_unavailable')
         files = files if files is not None else final_files(access)
-        data['files'] = [{'name': name, 'size': len(content)} for name, content in files]
+        data['files'] = [{'name': name, 'size': len(content), 'sha256': hashlib.sha256(content).hexdigest()} for name, content in files]
     def build(attach):
         data['link_only'] = not invitation and not attach
         text = get_template('dealroom_sign/emails/mail.txt').template.render(Context(data, autoescape=False))
@@ -142,7 +150,7 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
         return message
     attach = not invitation and not force_link and sum(len(b) for _, b in files) <= 10_000_000
     message = build(attach)
-    cap = min([settings.SIGN_MAIL_MAX_BYTES, *[v for v in (smtp_size, getattr(settings, 'SIGN_SMTP_SIZE', 0)) if v > 0]])
+    cap = mail_cap(smtp_size)
     if len(message.message().as_bytes(linesep='\r\n')) > cap:
         if not attach:
             raise SignError('mail_size_exceeded')

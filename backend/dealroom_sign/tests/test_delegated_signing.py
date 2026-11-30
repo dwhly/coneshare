@@ -20,8 +20,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from core.authentication import generate_raw_api_key
 from core.models import APIKey
 from dealroom.models import Activity
-from dealroom.registry import registry
-from dealroom_sign import delegation, delegation_mail, exports, models, recipient_proxy, sign_for, workflows
+from dealroom_sign import delegation_mail, exports, models, recipient_proxy, sign_for, workflows
 from dealroom_sign.client import SignError
 from dealroom_sign.models import DelegatedSigning, DelegationEffect, ObservedSignEvent, SigningGrant
 from dealroom_sign.tests.test_delegation_grants import PREFIX, GRANTS, get, give, post, world  # noqa: F401
@@ -29,7 +28,8 @@ from dealroom_sign.tests.test_delegation_grants import PREFIX, GRANTS, get, give
 pytestmark = pytest.mark.django_db
 DAN, BECKI, IVY = 'dan@example.test', 'becki@example.test', 'ivy@example.test'
 PACKAGE = Path(__file__).resolve().parents[1]
-CERT_SETTING = {'include_signing_certificate': True, 'playwright_pdf': False}
+DIGEST = 'sha256:' + 'a' * 64
+CERT_SETTING = {'include_signing_certificate': True, 'playwright_pdf': False, 'tested_image_digest': DIGEST}
 
 
 class Crash(BaseException):
@@ -171,13 +171,13 @@ class FakeNative:
 def dw(world, monkeypatch):  # noqa: F811
     world.settings.BOARD_SIGN_BOARDS['fixture']['delegation_enabled'] = True
     world.settings.SIGN_DELEGATION_CERTIFICATE = CERT_SETTING
+    world.settings.SIGN_IMAGE_DIGEST = DIGEST
     world.settings.SIGN_FROM_EMAIL = 'sign@example.test'
     world.settings.EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
     world.settings.FLEET_PROXY_KEY_FILE = '/nonexistent'
     world.fake = FakeNative(world)
     monkeypatch.setattr(sign_for, 'fetch_snapshot', lambda access: (assert_unlocked(), world.fake.envelope())[1])
     monkeypatch.setattr(sign_for, 'page_size', lambda workflow, page: (assert_unlocked(), (612.0, 792.0))[1])
-    monkeypatch.setattr(sign_for, 'source_page_count', lambda workflow: 2)
     return world
 
 
@@ -846,87 +846,22 @@ def test_signature_styles_use_the_same_reserved_wording_check():
 
 # ================================================================ certificate checks
 
-def pdf_pages(pages):
-    """pages: [((width, height), [(x, y, text), ...]), ...]"""
-    from reportlab.pdfgen import canvas
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf)
-    for size, items in pages:
-        c.setPageSize(size)
-        for x, y, text, *style in items:                  # optional (font, size): the renderer's runs differ by weight/size
-            c.setFont(style[0] if style else 'Helvetica', style[1] if len(style) > 1 else 8)
-            c.drawString(x, y, text)
-        c.showPage()
-    c.save()
-    return buf.getvalue()
 
 
-WIDE = (2400, 400)
 
 
-def cert_items(dw, op, sha=None, email=DAN):
-    return [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {email}'), (10, 340, sign_for.certificate_line(op)),
-            (10, 320, sign_for.hash_line(sha or dw.slots[DAN].workflow.source_sha256))]
 
 
-def mark_item(op, *, page_h=792.0, page_w=612.0, dx=0.0, dy=0.0):
-    x, y, w, h = op.plan['marks'][0]['box']
-    return (page_w * x / 100 + 2 + dx, page_h * (1 - (y + h / 2) / 100) + dy, op.plan['mark_text'])
 
 
-def sealed_pdf(dw, op, **over):
-    return pdf_pages([((612, 792), [mark_item(op, **over)]), ((612, 792), [(72, 700, 'page two')]),
-                      (WIDE, cert_items(dw, op))])
 
 
-def test_certificate_checked_standalone_and_embedded(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    good = pdf_pages([(WIDE, cert_items(dw, op))])
-    sign_for.check_certificate(work, good, sealed_pdf(dw, op))
-    sign_for.check_certificate(work, good)                                   # standalone only
-    with pytest.raises(SignError) as err:                                  # embedded certificate pages are missing
-        sign_for.check_certificate(work, good, pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), [(72, 700, 'two')])]))
-    assert err.value.code == 'delegation_certificate_mismatch'
-    with pytest.raises(SignError):                                          # no delegate line at all
-        sign_for.check_certificate(work, pdf_pages([(WIDE, [(10, 380, sign_for.hash_line(work.source_sha256))])]), sealed_pdf(dw, op))
-    with pytest.raises(SignError):                                          # standalone lacks the hash line
-        sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op)[:3])]))
 
 
-def test_post_seal_check_binds_mark_position_and_recipient_row(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    good = pdf_pages([(WIDE, cert_items(dw, op))])
-    for bad in (sealed_pdf(dw, op, dy=60.0),                                # mark text outside its journaled box
-                sealed_pdf(dw, op, dx=250.0),
-                pdf_pages([((612, 792), [(72, 700, 'no mark')]), ((612, 792), [mark_item(op)]), (WIDE, cert_items(dw, op))]),   # on page 2
-                pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), []),
-                           (WIDE, cert_items(dw, op, email='someone.else@example.test'))])):                                   # wrong recipient row
-        with pytest.raises(SignError) as err:
-            sign_for.check_certificate(work, good, bad)
-        assert err.value.code == 'delegation_certificate_mismatch'
-    # the delegate line printed on a source page does not count as an embedded certificate page
-    on_source = pdf_pages([((612, 792), [mark_item(op)] + [(10, 700 - 14 * i, text) for i, (_, _, text) in enumerate(cert_items(dw, op))]),
-                           ((612, 792), []), (WIDE, [(10, 380, 'Certificate of Completion')])])
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, good, on_source)
 
 
-def test_document_hash_matches_source(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    with pytest.raises(SignError) as err:
-        sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op, sha='0' * 64))]))
-    assert err.value.code == 'delegation_certificate_mismatch'
 
 
-def test_certificate_line_text(dw):
-    op = signed_op(dw)
-    line = sign_for.certificate_line(op)
-    assert line.startswith('Signed by Becki (becki@example.test) for Dan — authorized delegate, grant DG-')
-    assert '(All requests; granted ' in line and line.endswith(' by Dan)')
-    assert sign_for.AUTH_LABEL == 'Board sign-in (Tailscale), authorized delegate'
 
 
 # ================================================================ mail
@@ -1204,16 +1139,18 @@ def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw)
     assert post(path, {}, login=IVY).status_code == 403                          # an unrelated WRITER cannot cancel it either
     assert models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at is None
     r = post(path, {}, login=DAN)
-    assert r.status_code == 200 and r.data == {'voided': True, 'reconciliation': 'pending'}   # the lost Finish may still land
+    assert r.status_code == 200 and r.data['voided'] is True
+    assert [i['call'] for i in r.data['review']] == ['complete:dispatched']       # the lost Finish may still land: a review item
     work = models.Workflow.objects.get(pk=dw.req.workflow_id)
     assert work.voided_at and work.state != 'cancelled'                       # the native cancel waits for the dispatcher
     cancelled = []
     assert sign_for.cancel_voided(cancelled.append).pk == work.pk
     work.refresh_from_db()
     assert work.state == 'cancelled' and cancelled == [work]
-    assert DelegatedSigning.objects.get().state == 'terminal'
-    again = post(path, {}, login='mgr@example.test')                          # a retry: the same pending result (r8 #40)
-    assert again.status_code == 200 and again.data == {'voided': True, 'reconciliation': 'pending'}
+    assert DelegatedSigning.objects.get().state == 'needs_review'            # only a Finish in flight can produce a signature
+    again = post(path, {}, login='mgr@example.test')                          # a retry: a write-free read, the same membership
+    assert again.status_code == 200 and [i['op_id'] for i in again.data['review']] == [i['op_id'] for i in r.data['review']]
+    assert again.data['review'][0]['state'] == 'needs_review'
 
 
 def test_void_refused_without_a_fence_and_after_publication(dw):
@@ -1302,7 +1239,7 @@ def test_decision_reads_the_source_pdf_before_locking_and_locks_only_its_own_row
     source = (PACKAGE / 'sign_for.py').read_text()
     assert "select_related('workflow').select_for_update(of=('self',))" in source
     body = source[source.index('def decide('):source.index('# ------------------------------------------------------------------ worker')]
-    assert body.index('signature_page_sizes(access, snapshot)') < body.index('with transaction.atomic(), locks_held()')
+    assert body.index('signature_page_sizes(access, snapshot)') < body.index('with _decision_tx(access)')
     grant_to_becki(dw)
     assert sign(dw).status_code == 202                                       # the fixture's page_size asserts no lock is held
 
@@ -1371,18 +1308,6 @@ def test_a_removal_after_the_planned_insertion_also_supersedes_it(dw):
     assert run(dw).state == 'fenced'
 
 
-def test_certificate_line_must_sit_in_the_recipients_own_row(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    line = sign_for.certificate_line(op)
-    other_row_between = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 350, 'Outside outside@example.test'),
-                         (10, 340, line), (10, 320, sign_for.hash_line(work.source_sha256))]
-    for pages in ([(WIDE, other_row_between)],                              # another recipient's email sits between
-                  [(WIDE, [(10, 380, line), (10, 360, f'Dan {DAN}'), (10, 320, sign_for.hash_line(work.source_sha256))])],   # line above the email
-                  [(WIDE, [(1200, 340, line)] + cert_items(dw, op)[:2] + cert_items(dw, op)[3:])]):                        # a different column
-        with pytest.raises(SignError):
-            sign_for.check_certificate(work, pdf_pages(pages))
-    sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op))]))
 
 
 def test_a_failed_native_cancel_backs_off_and_never_stops_the_dispatcher(dw):
@@ -1440,7 +1365,7 @@ def test_voided_operation_reports_voided_not_a_claim_about_signatures(dw):
     sign_for.void_workflow(dw.slots[DAN].workflow)
     sign_for.cancel_voided(lambda work: None)
     shown = panel(dw).data['operation']                                      # the lost Finish is an unresolved write
-    assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'voided_in_flight'}
+    assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'needs_review'}
 
 
 def second_request_op(dw):
@@ -1483,7 +1408,7 @@ def test_committed_void_stops_forward_dispatch_but_not_other_requests(dw):
     assert states[slots2[DAN].pk] == 'signed'                                 # the unrelated request still completes
     assert states[dw.slots[DAN].pk] == 'fenced' and len(dw.fake.writes) == writes   # nothing new was written after Void
     assert not dw.fake.writes_of('complete') and not dw.fake.writes_of('sign_field')
-    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided_in_flight'}   # shown at once
+    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided'}   # shown at once
 
 
 def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
@@ -1493,8 +1418,9 @@ def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
     op = run(dw)
     sign_for.void_workflow(dw.slots[DAN].workflow)
     dw.fake.status = 'CANCELLED'                                              # the cancel went through, its response was lost
-    assert sign_for.advance(op, dw.fake).error == 'voided_in_flight'          # the lost Finish was unresolved at the Void
-    assert panel(dw).data['operation']['reason'] == 'voided_in_flight'
+    reviewed = sign_for.advance(op, dw.fake)                                  # the lost Finish was unresolved at the Void
+    assert reviewed.state == 'needs_review' and reviewed.resolution['cause'] == 'finish_in_flight'
+    assert panel(dw).data['operation']['reason'] == 'needs_review'
 
 
 def test_a_voided_request_cannot_be_signed_for(dw):
@@ -1541,19 +1467,6 @@ def test_equal_timestamp_conflicting_mutations_are_not_a_confirmation(dw):
     assert sign_for._insert_audit([theirs, mine], field, 'Dan', since, 100) is False        # order never decides
 
 
-def test_certificate_attribution_is_bound_whole_to_the_recipients_row(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    line = sign_for.certificate_line(op)
-    sha = sign_for.hash_line(work.source_sha256)
-    impostor = line[:30] + ' someone else entirely'
-    swapped = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 340, impostor),
-               (10, 330, 'Outside outside@example.test'), (10, 310, line), (10, 290, sha)]
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf_pages([(WIDE, swapped)]))            # exact line sits under Outside, a lookalike under Dan
-    split = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 346, line[:60]), (10, 334, line[60:]),
-             (10, 320, 'Outside outside@example.test'), (10, 290, sha)]
-    sign_for.check_certificate(work, pdf_pages([(WIDE, split)]))                   # a wrapped line is compared whole
 
 
 def test_void_committed_during_the_native_read_stops_every_later_write(dw):
@@ -1600,23 +1513,6 @@ def test_each_native_call_is_clipped_to_what_is_left_of_the_budget(dw, monkeypat
     assert gateway._limit(False) == (1035.0 + gateway.CALL_SECONDS, False)  # reads: read-only recovery, own cap
 
 
-def test_certificate_row_uses_only_the_first_rendered_column(dw):
-    """A realistic 612-point certificate: three columns at 30/30/40 % of the table. Attribution wrapped inside the
-    first column passes even with the second column's text interleaved; attribution sitting in the second column fails."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    line = sign_for.certificate_line(op)
-    sha = sign_for.hash_line(work.source_sha256)
-    width, ex = 612.0, 40.0
-    col2 = ex + 0.30 * (width - 2 * ex) + 4
-    first, second = line[:55], line[55:]
-    good = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Dan {DAN}'), (col2, 360, 'Device: Chrome'),
-            (ex, 346, first), (col2, 346, 'IP: 203.0.113.9'), (ex, 334, second), (col2, 334, 'Region: Example'),
-            (ex, 300, 'Outside outside@example.test'), (ex, 280, sha)]
-    sign_for.check_certificate(work, pdf_pages([((width, 400), good)]))
-    bad = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Dan {DAN}'), (col2 + 8, 346, line), (ex, 300, 'Outside outside@example.test'), (ex, 280, sha)]
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf_pages([((width, 400), bad)]))
 
 
 def test_void_committed_during_the_first_read_stops_a_fresh_operation_before_any_write(dw):
@@ -1644,16 +1540,3 @@ def test_void_committed_between_staged_fields_stops_the_next_field_and_finish(dw
     assert len(dw.fake.writes_of('sign_field')) == 1 and not dw.fake.writes_of('complete') and op.state != 'signed'
 
 
-def test_certificate_row_matches_the_whole_email_not_a_substring(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    line = sign_for.certificate_line(op)
-    sha = sign_for.hash_line(work.source_sha256)
-    width, ex = 612.0, 40.0
-    other = f'not{DAN}'
-    work.recipients = [*work.recipients, {'email': other, 'name': 'Not Dan'}]
-    under_the_lookalike = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Not Dan {other}'), (ex, 346, line), (ex, 280, sha)]
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf_pages([((width, 400), under_the_lookalike)]))
-    right = [(ex, 380, 'Certificate of Completion'), (ex, 366, f'Not Dan {other}'), (ex, 340, f'Dan {DAN}'), (ex, 326, line), (ex, 280, sha)]
-    sign_for.check_certificate(work, pdf_pages([((width, 400), right)]))

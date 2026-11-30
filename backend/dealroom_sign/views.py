@@ -43,7 +43,7 @@ from .requests import (
     request_scope, scoped_request,
 )
 from .serializers import (
-    GrantCreateSerializer, GrantRenewSerializer, SignForSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
+    GrantCreateSerializer, GrantRenewSerializer, ResolveSerializer, SignForSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
     SendInputSerializer, SignatureExportInputSerializer, WorkflowSerializer,
 )
 from .storage import source_bytes
@@ -593,7 +593,7 @@ class DelegationView(APIView):
         if isinstance(exc, delegation.GrantError):
             return Response({'code': 'invalid_grant', 'reason': exc.reason}, status=422)
         if isinstance(exc, sign_for.SignForError):
-            return Response({'code': exc.code, 'reason': exc.reason}, status=exc.status_code)
+            return Response({'code': exc.code, 'reason': exc.reason, **exc.extra}, status=exc.status_code)
         if isinstance(exc, SignError):
             return Response({'code': 'send_unavailable'}, status=503)
         response = super().handle_exception(exc)
@@ -710,30 +710,36 @@ class DelegationSignForView(DelegationView):
 
 
 class DelegationVoidView(DelegationView):
-    """The only human action on a fenced or paused delegated signature (EDD §6.3): Void the request.
-    The cancel itself is performed by the dispatcher after `voided_at` has committed."""
+    """The human exit for a fenced or paused delegated signature (EDD §6.3): Void the request. The cancel itself is
+    performed by the dispatcher after `voided_at` has committed. Only the FIRST call is authorised against the stalled
+    ops; every later call is a write-free read of durable rows, the same body for any human who sees the request."""
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT})
     def post(self, request, request_id):
         binding = delegation.require_human_board(request)
         row = scoped_request(request, request_id)
-        ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
-            access__workflow=row.workflow, state__in=('fenced', 'paused')))
-        eligible = ops
-        if not ops and row.workflow.voided_at is not None:
-            # a retry after the dispatcher's cancel (the first response was lost): authorise against the operations
-            # that authorised the committed Void (recorded with it), and answer the same result
-            named = models.ObservedSignEvent.objects.filter(workflow=row.workflow, kind=sign_for.VOID_ELIGIBLE) \
-                .values_list('source_id', flat=True)
-            ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
-                access__workflow=row.workflow, pk__in=[s.split(':', 1)[1] for s in named]))
-            eligible = ()
-        if request.data or not sign_for.may_void(request.user, binding, row, ops):
+        if request.data:
             raise PermissionDenied('forbidden')
-        if not ops:
-            raise sign_for.SignForError('not_voidable', 'not_voidable')
-        voided, reason = sign_for.void_workflow(row.workflow, eligible)
-        if not voided:
-            raise sign_for.SignForError(reason, reason)
-        # a write journaled before Void took the lock may still land: say so, never a clean void (r5 #18)
-        return Response({'voided': True, **({'reconciliation': 'pending'} if reason == 'in_flight' else {})})
+        if row.workflow.voided_at is None:
+            ops = list(models.DelegatedSigning.objects.select_related('grant').filter(
+                access__workflow=row.workflow, state__in=('fenced', 'paused')))
+            if not sign_for.may_void(request.user, binding, row, ops):
+                raise PermissionDenied('forbidden')
+            if not ops:
+                raise sign_for.SignForError('not_voidable', 'not_voidable')
+            voided, reason = sign_for.void_workflow(row.workflow)
+            if not voided:
+                raise sign_for.SignForError(reason, reason)
+        return Response(sign_for.void_body(request, row, binding))
+
+
+class DelegationResolveView(DelegationView):
+    """Human board context only (no service, API key or JWT, and no agent tool): close a review item with a reason."""
+
+    @extend_schema(request=ResolveSerializer, responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT})
+    def post(self, request, request_id, op_id):
+        binding = delegation.require_human_board(request)
+        row = scoped_request(request, request_id)
+        data = self.body(ResolveSerializer, request)
+        op, _ = sign_for.resolve(request, row, binding, op_id, data['reason'], data['reviewed_read_id'], request.board_context['via'])
+        return Response({'op_id': str(op.pk), 'state': op.state, 'resolution': op.resolution})

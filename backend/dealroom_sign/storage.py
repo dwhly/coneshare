@@ -49,6 +49,16 @@ def verify_seal(pdf):
     return {'signature_valid': True, 'trusted': "Certificate issuer isn't Trusted" not in result.stdout}
 
 
+FINAL_KINDS = ('sealed_pdf', 'certificate', 'delegation_certificate', 'audit')
+
+
+def manifest(workflow):
+    """The committed artifact manifest (kind, item, SHA-256, size per final artifact, written by the publication
+    transaction). Every reader of final files goes through here: the board's downloads, the recipient room and every
+    final-copy composer."""
+    return list(ExecutedArtifact.objects.filter(workflow=workflow, kind__in=FINAL_KINDS).select_related('version').order_by('kind', 'item_id'))
+
+
 def stage(workflow, item_id, kind, content):
     sha = digest(content)
     existing = ExecutedArtifact.objects.filter(workflow=workflow, item_id=item_id, kind=kind).first()
@@ -78,7 +88,7 @@ def publish(workflow, staged):
             continue
         document = Document.objects.create(
             organization=room.organization, folder=room.vault_folder, created_by=None,
-            name=f"{workflow.title.removesuffix('.pdf')} — {dict(sealed_pdf='Signed', certificate='Certificate', audit='Audit trail')[item['kind']]}.pdf", status='ready',
+            name=f"{workflow.title.removesuffix('.pdf')} — {dict(sealed_pdf='Signed', certificate='Certificate', audit='Audit trail', delegation_certificate='Delegation certificate')[item['kind']]}.pdf", status='ready',
             storage_key=item['key'], original_storage_key=item['key'], type='pdf',
             content_type='application/pdf', file_size=item['size'], num_pages=item['pages'],
         )

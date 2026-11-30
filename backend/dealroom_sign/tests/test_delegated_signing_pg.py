@@ -59,38 +59,6 @@ def in_thread(name, results, fn):
     return thread
 
 
-def test_void_waits_for_an_open_dispatch_boundary_then_reports_the_write_in_flight(dw, monkeypatch):
-    """Dispatcher first: it has re-checked Void and journaled the write, not yet committed. Void must wait for that
-    commit (same row lock), then see the journaled write and report it in flight, never a clean void."""
-    grant_to_becki(dw)
-    sign(dw)
-    op, work, results = DelegatedSigning.objects.get(), dw.slots[DAN].workflow, {}
-    park = park_bump(monkeypatch, 'dispatcher', field_dispatch)
-    real, void_done = dw.fake.sign_field, threading.Event()
-
-    def on_the_wire(fid, kind, value):                 # the write stays in flight until Void has returned
-        if threading.current_thread().name == 'dispatcher':
-            void_done.wait(10)
-        return real(fid, kind, value)
-    dw.fake.sign_field = on_the_wire
-    dispatcher = in_thread('dispatcher', results, lambda: sign_for.advance(op, dw.fake))
-    assert park.reached.wait(20), results
-    writes_at_park = list(dw.fake.writes_of('sign_field'))
-    voider = in_thread('void', results, lambda: sign_for.void_workflow(work))
-    voider.join(1.5)
-    void_waited = voider.is_alive()
-    park.go.set()
-    voider.join(30)
-    void_done.set()
-    dispatcher.join(30)
-    assert not dispatcher.is_alive() and not voider.is_alive()
-    assert writes_at_park == []
-    assert void_waited, 'Void committed while the dispatcher held its check-then-dispatch boundary open'
-    assert results['void'] == (True, 'in_flight'), results
-    assert ObservedSignEvent.objects.filter(kind=sign_for.VOID_IN_FLIGHT).count() == 1
-    assert len(dw.fake.writes_of('sign_field')) <= 1 and not dw.fake.writes_of('complete')     # nothing after the one in flight
-    sign_for.cancel_voided(lambda w: None)
-    assert DelegatedSigning.objects.get().error == 'voided_in_flight'
 
 
 def test_a_void_mid_commit_stops_the_boundary_before_any_write(dw, monkeypatch):

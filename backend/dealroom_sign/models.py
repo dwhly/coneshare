@@ -301,8 +301,8 @@ class GrantEvent(models.Model):
 
 class DelegatedSigning(models.Model):
     """D3: the journal and fence of one sign-for operation. `decision` is written once and never overwritten."""
-    ACTIVE = ('decided', 'staging', 'completing', 'fenced', 'paused')
-    STATES = [(s, s) for s in ('decided', 'staging', 'completing', 'signed', 'failed', 'fenced', 'paused', 'terminal')]
+    ACTIVE = ('decided', 'staging', 'completing', 'fenced', 'paused', 'needs_review')
+    STATES = [(s, s) for s in ('decided', 'staging', 'completing', 'signed', 'failed', 'fenced', 'paused', 'terminal', 'needs_review')]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     access = models.ForeignKey(SignerAccess, on_delete=models.PROTECT, related_name='delegated_signings')
     grant = models.ForeignKey(SigningGrant, on_delete=models.PROTECT, related_name='signings')
@@ -315,7 +315,7 @@ class DelegatedSigning(models.Model):
     decision = models.JSONField(default=dict)
     review = models.JSONField(default=dict)
     client_ip = models.CharField(max_length=64, blank=True)
-    client_ua = models.CharField(max_length=300, blank=True)
+    client_ua = models.CharField(max_length=512, blank=True)
     idempotency_key = models.CharField(max_length=200)
     created_at = models.DateTimeField(default=timezone.now)
     dispatched_at = models.DateTimeField(null=True, blank=True)
@@ -323,11 +323,13 @@ class DelegatedSigning(models.Model):
     last_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     completion_audit_id = models.CharField(max_length=100, blank=True)
+    completion_audit_at = models.CharField(max_length=40, blank=True)      # the audit row's own createdAt, ISO-8601 UTC
+    resolution = models.JSONField(default=dict)                            # needs_review journal (amendment 1 §4.1)
     error = models.CharField(max_length=200, blank=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['access'], condition=models.Q(state__in=('decided', 'staging', 'completing', 'fenced', 'paused')),
+            models.UniqueConstraint(fields=['access'], condition=models.Q(state__in=('decided', 'staging', 'completing', 'fenced', 'paused', 'needs_review')),
                                     name='sign_delegated_one_active'),
             models.UniqueConstraint(fields=['access', 'idempotency_key'], name='sign_delegated_idempotency'),
         ]

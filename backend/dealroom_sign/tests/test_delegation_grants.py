@@ -596,7 +596,7 @@ def test_registry_tool_parity_delegation():
     assert not exposed & set(OPS) and not [o for o in exposed if 'Delegation' in o]
     # no delegation operation is open to the agent tier by registry classification
     # D3 adds the two sign-for operations; they are checked human-only in test_delegated_signing.py.
-    assert not [o for o in reg if 'Delegation' in o and o not in OPS and 'SignFor' not in o and 'Void' not in o]
+    assert not [o for o in reg if 'Delegation' in o and o not in OPS and 'SignFor' not in o and 'Void' not in o and 'Resolve' not in o]
     assert all(reg[o]['human_only'] for o in reg if 'SignFor' in o or 'DelegationVoid' in o)
 
 

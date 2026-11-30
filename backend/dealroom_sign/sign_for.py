@@ -8,7 +8,10 @@ A delegate signs for a principal on the board. This module is the only writer of
 * `advance` is the worker half (one dispatcher process, `run_sign_for_dispatcher`): create marks, insert the
   mark text first, apply the principal's typed fields, verify, complete. A write is never re-sent after an
   ambiguous dispatch; recovery is by positive read-back only, otherwise the slot stays `fenced`.
-* `gate` / `validate_marks` / `check_certificate` are the publication-side integrity checks.
+* `gate` / `validate_marks` are the publication-side integrity checks. Nothing here reads Sign's rendered PDF text:
+  the proof of delegation is Send's own journal (`delegation_certificate.py`).
+* A Finish that a Void or a closed envelope overtook goes to `needs_review` and leaves it only on a bound completion
+  row or a recorded human resolution: no state moves by time or by the absence of evidence (amendment 1).
 """
 import hashlib
 import json
@@ -17,15 +20,16 @@ import threading
 import unicodedata
 import uuid
 from contextlib import contextmanager
+import datetime
 from datetime import timedelta
 
 import httpx
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from . import delegation
 from .client import Documenso, SignError
@@ -41,14 +45,11 @@ FENCE_ATTENTION = timedelta(minutes=15)       # a fenced op this old is Needs at
 MAX_NAME = 60
 MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
-RECONCILE_BACKOFF = timedelta(seconds=60)     # read-back of a write in flight at a Void: at most once a minute
-RECONCILE_WINDOW = timedelta(minutes=15)      # ... and for this long after the cancel when nothing turns up
-RECONCILE_LATE_BACKOFF = timedelta(minutes=15)  # unresolved after the window (read errors, 404, PENDING): slower, never settled
-VOID_ELIGIBLE = 'signer.delegation_void_eligible'
-COLUMN_ONE_PERCENT = 30      # render-certificate.ts: columnWidthPercentages = [30, 30, 40]
+REVIEW_CADENCE_MAX = 60                       # minutes: a needs_review op is read at 1, 2, 4 ... 60 min (scheduling only)
+LOCK_TIMEOUT = '3s'
+CLOSED = ('CANCELLED', 'REJECTED', 'COMPLETED')
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
-VOID_IN_FLIGHT = 'signer.delegation_void_in_flight'
 
 _state = threading.local()
 
@@ -68,12 +69,12 @@ def holding_lock():
 
 
 class SignForError(APIException):
-    """409 (or 422) with the `{code, reason}` body the board passes through."""
+    """409 (or 422) with the `{code, reason}` body the board passes through (plus `extra`)."""
     status_code = status.HTTP_409_CONFLICT
 
-    def __init__(self, code, reason='', status_code=None):
+    def __init__(self, code, reason='', status_code=None, extra=None):
         super().__init__(code)
-        self.code, self.reason = code, reason or code
+        self.code, self.reason, self.extra = code, reason or code, extra or {}
         if status_code:
             self.status_code = status_code
 
@@ -131,16 +132,6 @@ def disclosure(principal_name, public_id):
     return {'text': text, 'hash': hashlib.sha256(text.encode()).hexdigest()}
 
 
-def certificate_line(op):
-    a = op.plan['attestation_base']
-    return (f"Signed by {a['delegate']} ({a['delegate_email']}) for {a['principal']} — authorized delegate, "
-            f"grant {a['grant']} ({a['scope']}; granted {a['granted_at']} by {a['principal']})")
-
-
-def hash_line(sha256):
-    return f'Document as sent · SHA-256 {sha256}'
-
-
 # ------------------------------------------------------------------ delegability
 
 def managed(access):
@@ -154,9 +145,12 @@ def enabled_board(board):
 
 
 def provisioned():
-    """Send's record that Sign is configured for the certificate line (EDD §7.2 'one renderer')."""
+    """Send's record that Sign is configured for the certificate line (EDD §7.2 'one renderer') and that THIS Sign image
+    passed the pinned-image e2e test (`test_sign_for_lifecycle_against_pinned_image`): the record stores the tested digest."""
     record = getattr(settings, 'SIGN_DELEGATION_CERTIFICATE', None) or {}
-    return bool(record.get('include_signing_certificate') is True and record.get('playwright_pdf') is False)
+    digest = record.get('tested_image_digest')
+    return bool(record.get('include_signing_certificate') is True and record.get('playwright_pdf') is False
+                and digest and digest == getattr(settings, 'SIGN_IMAGE_DIGEST', None))
 
 
 def principal_binding(access, board):
@@ -314,7 +308,7 @@ def build_plan(*, op_id, access, row, envelope, principal, delegate, grant, valu
         marks.append({'for_field': str(f['id']), 'page': f['page'], 'box': box, 'label': label, 'text': text,
                       'attestation': attestation})
     return {'v': 1, 'fields': planned, 'marks': marks, 'attestation_base': base, 'mark_text': text,
-            'principal': principal_name, 'delegate': delegate_name, 'recipient': str(access.native_recipient_id),
+            'principal_email': (access.email or '').strip().lower(), 'principal': principal_name, 'delegate': delegate_name, 'recipient': str(access.native_recipient_id),
             'envelope': access.workflow.envelope_id, 'item': access.workflow.item_ids[0], 'done': [], 'via': via}
 
 
@@ -627,35 +621,65 @@ def may_void(user, binding, row, ops):
     return any(op.delegate_id == binding.pk or op.grant.principal_id == binding.pk for op in ops)
 
 
+def can_resolve(user, binding, row, op):
+    """Who may close a review item (amendment 1 §4.1): never that op's own delegate (checked first, whatever else they
+    are); then a manager, the request's creator or that op's principal. Collaborators and everyone else: no."""
+    if binding is None or op.delegate_id == binding.pk:
+        return False
+    return binding.role == 'manager' or row.creator_id == user.pk or op.grant.principal_id == binding.pk
+
+
+def resolvable(op, workflow):
+    """The request can never be published as completed (voided, or positively REJECTED) and a correlated read
+    showed the envelope closed. A local `cancelled` state is not evidence."""
+    closed = (op.resolution or {}).get('closed') or {}
+    return bool(op.state == 'needs_review' and closed and (workflow.voided_at is not None or closed.get('status') == 'REJECTED'))
+
+
+def review_item(request, row, op, binding, detail=False):
+    read = (op.resolution or {}).get('last_read') or {}
+    item = {'op_id': str(op.pk), 'principal': op.plan.get('principal'), 'delegate': op.plan.get('delegate'), 'state': op.state,
+            'call': (op.resolution or {}).get('call'), 'last_read_at': read.get('started_at'),
+            'can_resolve': bool(can_resolve(request.user, binding, row, op) and resolvable(op, row.workflow))}
+    if detail:
+        item.update(last_read=read, cause=op.resolution.get('cause'), resolution_text=op.resolution.get('text'), closed=op.resolution.get('closed'))
+    return item
+
+
+def review_items(request, row, binding, detail=False):
+    """Every op whose call the Void recorded, shown to every human viewer. Membership is fixed at the Void."""
+    ops = DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
+        access__workflow=row.workflow, resolution__has_key='call').order_by('created_at', 'pk')
+    return [review_item(request, row, op, binding, detail) for op in ops]
+
+
 def recovery(request, row, human):
-    """Request-level state for people who may Void, independent of any signing grant: a stalled or paused
-    delegated signature on this request. None when there is nothing to recover."""
+    """Request-level state for people who may Void (a stalled or paused delegated signature) and, once Void committed,
+    every review item for every human viewer. None when there is nothing to show."""
     binding = getattr(request, 'board_binding', None)
     if not human or binding is None:
         return None
-    every = list(DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
-        access__workflow=row.workflow).order_by('-created_at'))
-    pending = [op for op in every if row.workflow.voided_at is not None and _void_in_flight(op)]   # a Void needing reconciliation
-    stalled = [op for op in every if op.state in ('fenced', 'paused') and op not in pending]
-    visible = [op for op in pending + stalled if may_void(request.user, binding, row, [op])]       # first: what this caller may see
-    if not visible:
+    stalled = [op for op in DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
+        access__workflow=row.workflow, state__in=('fenced', 'paused')).order_by('-created_at')
+        if row.workflow.voided_at is None and may_void(request.user, binding, row, [op])]
+    review = review_items(request, row, binding, detail=True)
+    if not stalled and not review:
         return None
-    view = op_view(visible[0], True)
-    return {**view, 'principal': visible[0].plan.get('principal'), 'delegate': visible[0].plan.get('delegate')}
+    base = {**op_view(stalled[0], True), 'principal': stalled[0].plan.get('principal'), 'delegate': stalled[0].plan.get('delegate')} if stalled else {}
+    return {**base, 'review': review}
 
 
 def op_view(op, can_void=False):
     if op is None:
         return None
     mapping = {'decided': 'signing', 'staging': 'signing', 'completing': 'signing', 'signed': 'signed',
-               'failed': 'failed', 'fenced': 'finishing', 'paused': 'finishing', 'terminal': 'failed'}
+               'failed': 'failed', 'fenced': 'finishing', 'paused': 'finishing', 'needs_review': 'finishing', 'terminal': 'failed'}
     out = {'state': mapping[op.state], 'op_id': str(op.pk)}
     voided = op.state not in ('signed', 'failed') and op.access.workflow.voided_at is not None
-    if op.access.workflow.voided_at is not None and _void_in_flight(op):
-        voided = True                                   # Void committed while a write was in flight: needs reconciling
-        out.update(state='failed', reason='voided_in_flight')
+    if op.state == 'needs_review':
+        out.update(state='failed' if voided else 'finishing', reason='needs_review')
     elif voided:                                        # a committed Void is shown at once, before the native cancel lands
-        out.update(state='failed', reason='voided')
+        out.update(state='failed', reason=op.error if op.error in ('resolved', 'completed_after_void') else 'voided')
     elif op.state in ('failed', 'terminal'):
         out['reason'] = op.error or ('request_ended' if op.state == 'terminal' else 'failed')
     stalled = not voided and op.state == 'fenced' and op.fenced_at and timezone.now() - op.fenced_at >= FENCE_ATTENTION
@@ -764,6 +788,24 @@ def _lock_all(access_id, principal_id, delegate_id):
     return access, bindings
 
 
+@contextmanager
+def _decision_tx(access):
+    """The decision's transaction. `Workflow` is the FIRST lock (as for Void, `_authorize` and reconciliation), so the
+    request cannot be voided between the admission checks and the insert; a lock not had within LOCK_TIMEOUT is a
+    retryable 409 with nothing written."""
+    try:
+        with transaction.atomic(), locks_held():
+            if connection.vendor == 'postgresql':
+                with connection.cursor() as cursor:
+                    cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+            Workflow.objects.select_for_update(no_key=True).get(pk=access.workflow_id)
+            yield
+    except OperationalError as exc:
+        if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
+            raise
+        raise SignForError('busy', 'Try again in a moment.') from None
+
+
 def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_viewed, client, idempotency_key, via, snapshot):
     """Step 0. One transaction; returns (op, created). `snapshot` was fetched before any lock."""
     now0 = timezone.now()
@@ -775,7 +817,7 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
     snapshot_generation = access.generation
     sizes = signature_page_sizes(access, snapshot)           # storage read: before the transaction
     op_id = str(uuid.uuid4())
-    with transaction.atomic(), locks_held():
+    with _decision_tx(access):
         locked_access, bindings = _lock_all(access.pk, principal0.pk, delegate_binding.pk)
         principal, delegate = bindings.get(principal0.pk), bindings.get(delegate_binding.pk)
         replay = DelegatedSigning.objects.filter(access=locked_access, idempotency_key=idempotency_key).first()
@@ -811,6 +853,8 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
         decision = {'allowed': True, 'decided_at': now.isoformat(), 'grant_id': str(grant.pk), 'grant_public_id': grant.public_id,
                     'grant_revoked_at_seen': grant.revoked_at.isoformat() if grant.revoked_at else None,
                     'principal_epoch': principal.authority_epoch, 'delegate_epoch': delegate.authority_epoch,
+                    'grant_snapshot': {'public_id': grant.public_id, 'scope': _scope_label(grant), 'granted_at': grant.created_at.isoformat(),
+                                       'granted_by': display_name(principal), 'expires_at': grant.expires_at.isoformat()},
                     'check': 'grant_is_valid+delegable+eligible'}
         try:
             with transaction.atomic():
@@ -819,7 +863,7 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
                     state='decided', plan=plan, decision=decision,
                     review={'pages_viewed': sorted({int(p) for p in pages_viewed if isinstance(p, int)})[:500],
                             'disclosure_hash': disclosure_hash, 'consented_at': now.isoformat()},
-                    client_ip=(client.get('ip') or '')[:64], client_ua=(client.get('user_agent') or '')[:300],
+                    client_ip=(client.get('ip') or '')[:64], client_ua=(client.get('user_agent') or '')[:512],
                     idempotency_key=idempotency_key, created_at=now)
         except IntegrityError:
             raise SignForError('slot_busy', 'slot_busy') from None
@@ -908,13 +952,20 @@ def _insert_audit(audit, field, value, since, recipient_id):
 
 
 def _completed_audit(audit, recipient_id, since):
+    """The bound completion row (the audit row, as a dict) of this recipient at or after `since`, or None."""
     from .evidence import instant
     for row in audit:
         if row.get('type') == 'DOCUMENT_RECIPIENT_COMPLETED' and str((row.get('data') or {}).get('recipientId')) == str(recipient_id):
             at = instant(row.get('createdAt'))
             if since is None or (at is not None and at >= since):
-                return row.get('id')
+                return row
     return None
+
+
+def _audit_at(row):
+    from .evidence import instant
+    at = instant(row.get('createdAt'))
+    return at.astimezone(datetime.timezone.utc).isoformat(timespec='microseconds') if at else ''
 
 
 def _mark_specs(op):
@@ -945,6 +996,9 @@ def _under_void_lock(op, commit):
     try:
         with transaction.atomic(), locks_held():
             locked = Workflow.objects.select_for_update(nowait=True, no_key=True).get(pk=op.access.workflow_id)
+            fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
+            for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
+                setattr(op, name, getattr(fresh, name))
             commit(locked.voided_at is not None)
         return True
     except OperationalError as exc:
@@ -966,6 +1020,13 @@ def _stop(op):
     if _expired(op):
         return _fence(op, 'deadline_exceeded')
     return None
+
+
+def _call_of(op):
+    """The unresolved dispatched native write, as the Void records it: the journal step, 'compensating', or None."""
+    if op.step.endswith(':dispatched'):
+        return op.step
+    return 'compensating' if (op.plan or {}).get('comp_dispatched') else None
 
 
 def _dispatch_pending(op):
@@ -1034,11 +1095,11 @@ def advance(op, gateway=None):
     """Advance one op by as many confirmed steps as possible. Safe to call again after any crash."""
     op = DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').get(pk=op.pk)
     gateway = gateway or gateway_for(op)
-    if op.state == 'terminal' and op.step == 'reconcile':
+    if op.state == 'needs_review':
         _touch(op)
         if hasattr(gateway, 'set_deadline'):
             gateway.set_deadline(timezone.now() - timedelta(seconds=1))   # read-only: every write is refused
-        return _reconcile(op, gateway)
+        return _review(op, gateway)
     if op.state in ('signed', 'failed', 'terminal'):
         return op
     _touch(op)
@@ -1055,9 +1116,13 @@ def advance(op, gateway=None):
         return op                                      # nothing to learn; try again next cycle
     if envelope.get('status') in ('REJECTED', 'CANCELLED'):
         def ended(voided):                             # decided under the Void lock, from a fresh `voided_at`
-            reason = ('voided_in_flight' if _void_in_flight(op) else 'voided') if voided else 'request_ended'
-            _set(op, state='terminal', error=reason, completed_at=timezone.now(), step='reconcile' if reason == 'voided_in_flight' else op.step)
-            _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
+            if op.state not in DelegatedSigning.ACTIVE or op.state == 'needs_review':
+                return
+            if op.step == 'complete:dispatched':       # a Finish in flight: a closed envelope does not prove it cannot land
+                _open_review(op, 'finish_in_flight', envelope, now)
+                return
+            _set(op, state='terminal', error='voided' if voided else 'request_ended', completed_at=timezone.now())
+            _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status'), 'unconfirmed_call': _call_of(op)})
         _under_void_lock(op, ended)
         return op
     voided = op.access.workflow.voided_at is not None
@@ -1267,69 +1332,108 @@ def _after_complete(op, gateway):
     return _fence(op, 'completion_unconfirmed')
 
 
-def _signed(op, audit_id):
-    """Record a native completion. Decided and written under the Void lock: a Void commits entirely before (then
-    this is the reconciliation outcome) or entirely after (then the signing was complete before it)."""
+def _signed(op, row):
+    """Record a native completion (`row`: its bound audit row). Decided and written under the Void lock: a Void commits
+    entirely before (then this is the evidence exit) or entirely after (then the signing was complete before it)."""
     def commit(voided):
-        if voided or _voided_now(op):
-            _completed_after_void(op, audit_id)
+        if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
+            return _append_after_resolution(op, row)
+        if op.state not in DelegatedSigning.ACTIVE:
             return
-        _set(op, state='signed', completion_audit_id=str(audit_id), completed_at=timezone.now(), error='')
-        _fact(op, 'signer.delegated_completed', {'audit_id': str(audit_id)})
+        if voided or _voided_now(op):
+            return _completed_after_void(op, row)
+        _set(op, state='signed', completion_audit_id=str(row['id']), completion_audit_at=_audit_at(row),
+             completed_at=timezone.now(), error='')
+        _fact(op, 'signer.delegated_completed', {'audit_id': str(row['id'])})
         from . import delegation_mail
         delegation_mail.on_signed(op)
     _under_void_lock(op, commit)
     return op
 
 
-def _completed_after_void(op, audit_id):
-    """A completion seen after a committed Void (it was in flight): keep the native evidence; this is the
-    reconciliation outcome, not a delegated signing, and no completion notice goes out."""
-    _set(op, state='terminal', completion_audit_id=str(audit_id), completed_at=op.completed_at or timezone.now(),
-         error='voided_in_flight', step='reconciled')
-    _fact(op, 'signer.delegation_completed_after_void', {'audit_id': str(audit_id)})
-    record_private_fact(op.access.workflow, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
-                        {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': 'complete'})
+def _completed_after_void(op, row):
+    """The evidence exit from needs_review (or an op the Void overtook): a bound completion row. The native evidence
+    is kept; this is not a delegated signing, and no completion notice goes out."""
+    _set(op, state='terminal', completion_audit_id=str(row['id']), completion_audit_at=_audit_at(row),
+         completed_at=op.completed_at or timezone.now(), error='completed_after_void', resolution=op.resolution)
+    _fact(op, 'signer.delegation_completed_after_void', {'audit_id': str(row['id'])})
 
 
-def _reconcile(op, gateway):
-    """Read-only, after the cancel: an op whose write was in flight at the Void is read back until nothing more can
-    land. A completion found is recorded as evidence; nothing is ever written to Sign here."""
+def _append_after_resolution(op, row):
+    """Evidence in hand after a human resolution is appended once per audit row; the resolution is never rewritten."""
+    from .models import ObservedSignEvent
+    source = f"completed_after_resolution:{op.pk}:{row['id']}"
+    if ObservedSignEvent.objects.filter(workflow_id=op.access.workflow_id, source_id=source).exists():
+        return
+    record_private_fact(op.access.workflow, 'signer.delegation_completed_after_resolution', source,
+                        {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'audit_id': str(row['id'])})
+    from . import delegation_mail
+    delegation_mail.on_evidence_after_resolution(op, str(row['id']))
+
+
+def record_closure(op, envelope, at):
+    """`resolution.closed` from a native read whose externalId matches the workflow and whose status is a closed one.
+    A 404, an error or a mismatch writes nothing. Called under the op row lock; never touches a human resolution."""
+    work = op.access.workflow
+    res = dict(op.resolution or {})
+    if (envelope and envelope.get('id') == work.envelope_id and envelope.get('externalId') == work.external_id
+            and envelope.get('status') in CLOSED and not res.get('resolved_at')
+            and (not res.get('closed') or res['closed']['read_at'] < at.isoformat())):
+        res['closed'] = {'read_at': at.isoformat(), 'status': envelope['status'], 'external_id': envelope['externalId']}
+    op.resolution = res
+
+
+def _note_read(op, envelope, at, row=None):
+    res = dict(op.resolution or {})
+    recipient = _recipient(envelope, op.access) or {} if envelope else {}
+    res['last_read'] = {'seq': (res.get('last_read') or {}).get('seq', 0) + 1, 'started_at': at.isoformat(),
+                        'envelope_status': (envelope or {}).get('status'), 'recipient_status': recipient.get('signingStatus'),
+                        'completion_row': str(row['id']) if row else None}
+    op.resolution = res
+
+
+def _open_review(op, cause, envelope=None, at=None):
+    """Move an op with a Finish in flight to needs_review (caller holds the Workflow and op locks)."""
+    at = at or timezone.now()
+    op.resolution = {**(op.resolution or {}), 'cause': cause, 'call': (op.resolution or {}).get('call', _call_of(op)),
+                     'opened_at': (op.resolution or {}).get('opened_at', at.isoformat())}
+    _note_read(op, envelope, at) if envelope else op.resolution.setdefault('last_read', {'seq': 0})
+    record_closure(op, envelope, at)
+    _set(op, state='needs_review', error=cause, resolution=op.resolution)
+    _fact(op, 'signer.delegation_needs_review', {'cause': cause, 'call': op.resolution.get('call')})
+
+
+def _review(op, gateway):
+    """One read of a needs_review op. It is recorded; it moves the op only if it shows the recipient's bound completion
+    row. A read error, a 404, any envelope status, an unsigned or missing recipient: recorded, nothing else."""
     started = timezone.now()                            # a snapshot proves nothing about commits after it began
-    late = bool(op.completed_at) and started - op.completed_at > RECONCILE_WINDOW
+    envelope = row = None
     try:
         envelope = gateway.read()
+        if (_recipient(envelope, op.access) or {}).get('signingStatus') == 'SIGNED':
+            row = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
     except SignError:
-        # an error proves nothing; a 404 included (the current credential may no longer reach the original
-        # envelope): it stays unresolved, at the slow rate once the window has passed
-        return _reconcile_unresolved(op, late)
-    recipient = _recipient(envelope, op.access) or {}
-    if recipient.get('signingStatus') == 'SIGNED':
-        try:
-            done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
-        except SignError:
-            return _reconcile_unresolved(op, late)
-        if done:
-            _completed_after_void(op, done)
-            return op
-    # A closed envelope does not prove a dispatched Finish cannot still commit (Sign checks PENDING before its
-    # completion transaction), so an unsigned recipient keeps being read back, at RECONCILE_BACKOFF, for
-    # RECONCILE_WINDOW after the cancel; only a read that STARTED after the window settles it as `reconciled` with
-    # nothing found (a read begun inside the window may predate a commit made inside it).
-    closed = envelope.get('status') in ('CANCELLED', 'REJECTED', 'COMPLETED')
-    if closed and late:
-        _set(op, step='reconciled')
-        return op
-    return _reconcile_unresolved(op, late)
+        pass
 
-
-def _reconcile_unresolved(op, late):
-    """Read-back found nothing conclusive. Past the window this is surfaced once (a private fact on the request) and
-    read back at RECONCILE_LATE_BACKOFF from then on (`next_op`); it is never settled without a conclusive read."""
-    if late:
-        record_private_fact(op.access.workflow, 'signer.delegation_reconcile_unresolved', f'reconcile_unresolved:{op.pk}',
-                            {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk)})
+    def commit(voided):
+        if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
+            return _append_after_resolution(op, row) if row else None
+        if op.state != 'needs_review':
+            return
+        record_closure(op, envelope, started)
+        _note_read(op, envelope, started, row)
+        if row:
+            _completed_after_void(op, row)
+        else:
+            _set(op, resolution=op.resolution)
+    _under_void_lock(op, commit)
     return op
+
+
+def _review_due(op, now):
+    """Scheduling only: 1, 2, 4 ... 60 minutes between reads of one needs_review op."""
+    reads = ((op.resolution or {}).get('last_read') or {}).get('seq', 0)
+    return op.last_attempt_at is None or now - op.last_attempt_at >= timedelta(minutes=min(REVIEW_CADENCE_MAX, 2 ** max(reads - 1, 0)))
 
 
 def _compensation_calls(op, envelope):
@@ -1397,13 +1501,15 @@ def _compensate(op, gateway, reason):
 
 
 def next_op():
-    """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others."""
-    from django.db.models import Q
+    """Fair: the op looked at longest ago goes first, so one unresolved fenced op never starves the others. A needs_review
+    op only competes when its read cadence is due."""
     now = timezone.now()
-    due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=now - RECONCILE_LATE_BACKOFF) | \
-        (Q(completed_at__gt=now - RECONCILE_WINDOW) & Q(last_attempt_at__lt=now - RECONCILE_BACKOFF))
-    return DelegatedSigning.objects.filter(Q(state__in=('decided', 'staging', 'completing', 'fenced')) | (Q(state='terminal', step='reconcile') & due)) \
+    first = DelegatedSigning.objects.filter(state__in=('decided', 'staging', 'completing', 'fenced')) \
         .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk').first()
+    review = [op for op in DelegatedSigning.objects.filter(state='needs_review').select_related('access__workflow')
+              .order_by(F('last_attempt_at').asc(nulls_first=True), 'created_at', 'pk') if _review_due(op, now)][:1]
+    epoch = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    return min([c for c in (first, *review) if c], key=lambda o: (o.last_attempt_at or epoch, o.created_at, o.pk), default=None)
 
 
 def run_once(gateway_factory=None):
@@ -1418,71 +1524,136 @@ def run_once(gateway_factory=None):
 
 # ------------------------------------------------------------------ void and publication gate
 
-def void_workflow(workflow, eligible=()):
-    """Void: commit `voided_at` under the Workflow lock; the native cancel is the dispatcher's job (`cancel_voided`),
-    after this has committed. Returns (voided, reason). A request already published cannot be voided."""
+def void_workflow(workflow):
+    """Void: commit `voided_at` under the Workflow lock, and in the same transaction record `resolution.call` once for
+    every active op (its unresolved dispatched write, or null). That list is fixed from here on. The native cancel is
+    the dispatcher's job (`cancel_voided`), after this has committed. Returns (voided, reason)."""
     with transaction.atomic():
         locked = Workflow.objects.select_for_update(no_key=True).get(pk=workflow.pk)   # the boundary lock (`_authorize`)
         if locked.state == 'done':
             return False, 'already_signed'
-        # a write journaled as dispatched and never resolved (on the wire now, or fenced/paused unconfirmed) may still
-        # land: never report that Void as clean
-        in_flight = [op for op in DelegatedSigning.objects.select_related('access').filter(
-            access__workflow_id=locked.pk, state__in=DelegatedSigning.ACTIVE) if _dispatch_pending(op)]
         if locked.voided_at is None:
-            Workflow.objects.filter(pk=locked.pk).update(voided_at=timezone.now())
-        for op in eligible:                              # the fenced/paused ops that authorised this Void (retry auth)
-            record_private_fact(locked, VOID_ELIGIBLE, f'void_eligible:{op.pk}', {'delegation': str(op.pk)})
-        for op in in_flight:
-            record_private_fact(locked, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
-                                {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': op.step})
-        row = SignatureRequest.objects.filter(workflow=locked).first()
-        if row:
-            bump(row.pk)
-        from .models import ObservedSignEvent
-        pending = bool(in_flight) or ObservedSignEvent.objects.filter(workflow=locked, kind=VOID_IN_FLIGHT).exists()
-    return True, 'in_flight' if pending else ''
+            now = timezone.now()
+            Workflow.objects.filter(pk=locked.pk).update(voided_at=now)
+            for op in DelegatedSigning.objects.select_for_update().filter(access__workflow_id=locked.pk, state__in=DelegatedSigning.ACTIVE).order_by('pk'):
+                if 'call' not in (op.resolution or {}):
+                    DelegatedSigning.objects.filter(pk=op.pk).update(resolution={**(op.resolution or {}), 'call': _call_of(op), 'opened_at': now.isoformat()})
+            row = SignatureRequest.objects.filter(workflow=locked).first()
+            if row:
+                bump(row.pk)
+    return True, ''
 
 
-def _void_in_flight(op):
-    from .models import ObservedSignEvent
-    return op.error == 'voided_in_flight' or ObservedSignEvent.objects.filter(workflow_id=op.access.workflow_id, kind=VOID_IN_FLIGHT,
-                                            source_id=f'void_in_flight:{op.pk}').exists()
+def void_body(request, row, binding):
+    """The same body for every human who may see the request: a read of durable rows, no write, no authority recomputed.
+    Membership is fixed by `resolution.call`; `state` and `can_resolve` are live."""
+    voided_at = Workflow.objects.filter(pk=row.workflow_id).values_list('voided_at', flat=True).first()
+    return {'voided': True, 'voided_at': voided_at, 'review': review_items(request, row, binding)}
 
 
 def cancel_voided(cancel=None):
-    """Dispatcher step: natively cancel one voided workflow and end its delegation ops. Idempotent. A failed
-    cancel is contained: it backs off (`next_attempt_at`) and never blocks other operations."""
+    """Dispatcher step: natively cancel one voided workflow and settle its delegation ops. Idempotent. A failed
+    cancel is contained: it backs off (`next_attempt_at`) and never blocks other operations. `cancel` returns the
+    envelope read it ended on (None for a 404): a correlated read is recorded as closure evidence."""
     work = Workflow.objects.select_related('owner').filter(voided_at__isnull=False, next_attempt_at__lte=timezone.now()) \
         .exclude(state__in=('cancelled', 'done')).order_by('next_attempt_at', 'pk').first()
     if work is None:
         return None
+    read = None
     try:
         if cancel is None:
             with Documenso(SignCredential.objects.get(owner=work.owner, enabled=True)) as client:
-                client.cancel(work.envelope_id, work.external_id)
+                read = client.cancel(work.envelope_id, work.external_id)
         else:
-            cancel(work)
+            read = cancel(work)
     except Exception as exc:
         code = exc.code if isinstance(exc, SignError) else 'cancel_' + type(exc).__name__[:60]
         attempts = work.attempts + 1
         Workflow.objects.filter(pk=work.pk).update(last_error=code[:100], attempts=attempts,
             next_attempt_at=timezone.now() + timedelta(seconds=min(900, 15 * 2 ** min(attempts, 6))))
         return None
-    with transaction.atomic():
+    now = timezone.now()
+    with transaction.atomic(), locks_held():
+        Workflow.objects.select_for_update(no_key=True).get(pk=work.pk)                  # Workflow -> op -> revision
         Workflow.objects.filter(pk=work.pk).update(state='cancelled', last_error='')
         row = SignatureRequest.objects.filter(workflow=work).first()
         if row:
             SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
+        for op in DelegatedSigning.objects.select_for_update(of=('self',)).select_related('access__workflow', 'delegate__send_user') \
+                .filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE).order_by('pk'):    # reread under the locks
+            call = (op.resolution or {}).get('call')
+            if op.state == 'needs_review':             # already in review (a rejection): the cancel read may add closure evidence
+                record_closure(op, read, now)
+                _set(op, resolution=op.resolution)
+            elif call == 'complete:dispatched':        # only a Finish can produce a signature of record
+                _open_review(op, 'finish_in_flight', read, now)
+            else:
+                _set(op, state='terminal', error='voided', completed_at=now)
+                if call:
+                    _fact(op, 'signer.delegation_terminal', {'status': 'voided', 'unconfirmed_call': call})
+        if row:
             bump(row.pk)
-        from .models import ObservedSignEvent
-        reconcile = [s.split(':', 1)[1] for s in ObservedSignEvent.objects.filter(workflow=work, kind=VOID_IN_FLIGHT)
-                     .values_list('source_id', flat=True)]
-        active = DelegatedSigning.objects.filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE)
-        active.filter(pk__in=reconcile).update(state='terminal', error='voided_in_flight', completed_at=timezone.now(),
-                                               step='reconcile')      # still read back (`_reconcile`) after the cancel
-        active.update(state='terminal', error='voided', completed_at=timezone.now())
     return work
+
+
+def delegation_evidence(workflow):
+    """Called from the webhook task, outside `workflows.process` (whose claim excludes cancelled workflows): a bound
+    completion row for an op a human resolved is appended as evidence. Best effort; the resolution is never rewritten."""
+    for op in DelegatedSigning.objects.select_related('access__workflow', 'delegate__send_user', 'grant').filter(
+            access__workflow=workflow, state='terminal', error='resolved'):
+        try:
+            gateway = gateway_for(op)
+            if hasattr(gateway, 'set_deadline'):
+                gateway.set_deadline(timezone.now() - timedelta(seconds=1))
+            if (_recipient(gateway.read(), op.access) or {}).get('signingStatus') != 'SIGNED':
+                continue
+            row = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
+        except SignError:
+            continue
+        if row:
+            _under_void_lock(op, lambda voided: _append_after_resolution(op, row))
+
+
+def clean_reason(text):
+    text = ''.join(ch for ch in unicodedata.normalize('NFC', text if isinstance(text, str) else '') if unicodedata.category(ch)[0] != 'C').strip()
+    if not 10 <= len(text) <= 500:
+        raise SignForError('invalid_sign_for', 'reason_length', 422)
+    return text
+
+
+def resolve(request, row, binding, op_id, reason, reviewed_read_id, via):
+    """A human closes a review item with a recorded reason. Under the Workflow then op lock; no native call inside.
+    -> (op, written)."""
+    op = DelegatedSigning.objects.select_related('grant', 'delegate__send_user', 'access__workflow').filter(
+        pk=op_id, access__workflow_id=row.workflow_id).first()
+    if op is None:
+        raise NotFound('not_found')
+    if not can_resolve(request.user, binding, row, op):
+        raise PermissionDenied('forbidden')
+    reason = clean_reason(reason)
+    with transaction.atomic(), locks_held():
+        work = Workflow.objects.select_for_update(no_key=True).get(pk=row.workflow_id)
+        locked = DelegatedSigning.objects.select_for_update().get(pk=op.pk)
+        res = dict(locked.resolution or {})
+        if res.get('resolved_at'):
+            return locked, False                       # a repeat: the stored resolution, never overwritten
+        if locked.state != 'needs_review':
+            if locked.error == 'completed_after_void':
+                raise SignForError('already_settled', 'already_settled', extra={'outcome': 'completed_after_void'})
+            raise SignForError('not_resolvable', 'not_resolvable')
+        if not resolvable(locked, work):
+            raise SignForError('not_resolvable', 'not_resolvable')
+        read = res.get('last_read') or {}
+        if read.get('seq', 0) > reviewed_read_id:
+            raise SignForError('stale_review', 'stale_review', extra={'last_read': read})
+        now, name = timezone.now(), display_name(binding)
+        res.update(resolved_by_login=binding.login, resolved_via=via, resolved_at=now.isoformat(), reason=reason,
+                   text=f"Resolved by {name}: {reason}. Sign last showed {locked.plan.get('principal')}'s slot "
+                        f"{read.get('recipient_status') or 'not read'} at {read.get('started_at') or 'never'}.")
+        locked.access = op.access
+        _set(locked, state='terminal', error='resolved', completed_at=now, resolution=res)
+        _fact(locked, 'signer.delegation_resolved', {'resolved_by': binding.login, 'via': via})
+        return locked, True
 
 
 def validate_marks(workflow, envelope):
@@ -1520,190 +1691,6 @@ def gate(workflow, envelope, audit_rows=()):
             marks = _marks_in(envelope, op)
             if len(marks) != len(op.plan['marks']) or not all(f.get('inserted') for f in marks):
                 raise SignError('delegation_mark_mismatch')
-
-
-def source_page_count(workflow):
-    """Pages of the document as sent; the embedded certificate pages follow them in the sealed PDF."""
-    from pypdf import PdfReader
-    from .storage import source_bytes
-    import io
-    return len(PdfReader(io.BytesIO(source_bytes(workflow.source_version))).pages)
-
-
-def _flat(text):
-    return re.sub(r'\s+', ' ', text or '')
-
-
-def _text_items(page):
-    """[(text, x, y)] in page user space, from the content stream."""
-    items = []
-
-    def visit(text, cm, tm, font_dict, font_size):
-        if text and text.strip():
-            items.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4], tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
-    page.extract_text(visitor_text=visit)
-    return items
-
-
-def _mark_at(page, mark):
-    """The mark's text sits inside its journaled box on this page (PDF points, origin bottom-left)."""
-    width, height = float(page.mediabox.width), float(page.mediabox.height)
-    x, y, w, h = mark['box']
-    x0, x1 = width * x / 100 - 4, width * (x + w) / 100 + 4
-    y_low, y_high = height * (1 - (y + h) / 100) - 4, height * (1 - y / 100) + 4
-    wanted = _flat(mark['text'])
-    return any(wanted in _flat(text) and x0 <= px <= x1 and y_low <= py <= y_high for text, px, py in _text_items(page))
-
-
-_ATEXT = frozenset("abcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+/=?^_`{|}~-.")
-_ADDRESS = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+")
-
-
-def _styled_items(page):
-    """[(text, x, y, font, size)] in page user space; size is the effective rendered size."""
-    items = []
-
-    def visit(text, cm, tm, font_dict, font_size):
-        if text and text.strip():
-            scale = abs(tm[0] * tm[3] - tm[1] * tm[2]) ** 0.5 * abs(cm[0] * cm[3] - cm[1] * cm[2]) ** 0.5
-            font = str((font_dict or {}).get('/BaseFont', '')) if hasattr(font_dict, 'get') else ''
-            items.append((text, tm[4] * cm[0] + tm[5] * cm[2] + cm[4], tm[4] * cm[1] + tm[5] * cm[3] + cm[5],
-                          font, round(float(font_size or 0) * (scale or 1), 1)))
-    page.extract_text(visitor_text=visit)
-    return items
-
-
-def _first_column_runs(page):
-    """The renderer's first column as text runs. render-certificate.ts draws each recipient's name (medium
-    weight), email, role, authentication level and attribution line as separate Konva texts, each wrapping by
-    character onto further lines of the SAME style at one line height (1.2 x size). A fragment continues the
-    current run only if it has the same font and size and sits on the same line or the next line at the same left
-    edge; anything else starts a new run. Runs are never glued together, so a name can never complete an address.
-    The column starts at the leftmost text holding an `@` and is COLUMN_ONE_PERCENT of the table content, which
-    spans the page between symmetric margins: right edge = left + 30% of (page width - 2 x left)."""
-    return [text for text, font, size in _first_column_styled_runs(page)]
-
-
-def _first_column_styled_runs(page):
-    """`_first_column_runs` with each run's style: [(text, font, size)]."""
-    items = _styled_items(page)
-    lefts = [x for text, x, y, font, size in items if '@' in text]
-    if not lefts:
-        return []
-    left = min(lefts)
-    right = left + COLUMN_ONE_PERCENT / 100 * (float(page.mediabox.width) - 2 * left)
-    column = sorted((f for f in items if left - 6 <= f[1] < right - 2), key=lambda f: (-f[2], f[1]))
-    runs, last = [], None
-    for text, x, y, font, size in column:
-        text = text.replace('\r', '').replace('\n', '')
-        same_style = last is not None and font == last[3] and abs(size - last[4]) < 0.2
-        same_line = same_style and abs(y - last[2]) < 0.5
-        next_line = same_style and abs(x - last[1]) <= 2 and 0 < last[2] - y <= 1.5 * max(size, 1) + 0.5
-        if same_line or next_line:
-            runs[-1][0] += text
-        else:
-            runs.append([text, font, size])
-        last = (text, x, y, font, size)
-    return [(text.lower(), font, size) for text, font, size in runs]
-
-
-def _anchors(runs, addresses, masked):
-    """Row starts, as (run, start, end, address): every complete occurrence of a recipient address inside a run
-    (not preceded by an address character, not continued by one), and every other address-shaped token (address
-    None), so an unlisted address still ends the row. Runs holding an attribution line (`masked`) start no row."""
-    def continues(text, j):
-        c = text[j]
-        return c.isalnum() or c in '-_' or (c == '.' and j + 1 < len(text) and text[j + 1].isalnum())
-    found = []
-    for index, text in enumerate(runs):
-        if index in masked:
-            continue
-        for address in addresses:
-            for i, j in _find_all(text, address):
-                if (i == 0 or text[i - 1] not in _ATEXT) and (j == len(text) or not continues(text, j)):
-                    found.append((index, i, j, address))
-        for m in _ADDRESS.finditer(text):
-            if not any(a[0] == index and a[1] == m.start() and a[2] == m.end() for a in found):
-                found.append((index, m.start(), m.end(), None))
-    return sorted(found)
-
-
-def _find_all(text, needle):
-    out, i = [], text.find(needle) if needle else -1
-    while i >= 0:
-        out.append((i, i + len(needle)))
-        i = text.find(needle, i + 1)
-    return out
-
-
-def _line_in_row(page, op, ops=()):
-    """The op's exact attribution line is a run inside the principal's own row: after the run holding the
-    principal's (one, complete) address and before the next row start, in the first column. A name run equal to
-    the address directly above the email run is the same row. Ambiguity (no row, two rows, another row start in
-    the principal's own run) fails closed."""
-    styled = _first_column_styled_runs(page)
-    runs = [text for text, font, size in styled]
-    squash = lambda text: re.sub(r'\s+', '', text).lower()
-    wanted = squash(certificate_line(op))
-    texts = {squash(certificate_line(other)) for other in {op, *ops}}
-    email = (op.access.email or '').strip().lower()
-    addresses = sorted(a for a in {(r.get('email') or '').strip().lower() for r in op.access.workflow.recipients} | {email} if a)
-
-    def own_row(masked):
-        anchors = _anchors(runs, addresses, masked)
-        own = [a for a in anchors if a[3] == email]
-        own = [a for k, a in enumerate(own) if not (k + 1 < len(own) and own[k + 1][0] == a[0] + 1)]   # name == email
-        return anchors, own
-    # An attribution run is exactly one line (the renderer draws it as its own text) in the attribution style: the
-    # email's regular face, never larger (render-certificate.ts: email textBase, fleetLine textSm, both without
-    # fontMedium; names are fontMedium). Text that merely contains a line, or a line drawn in another face (a
-    # display name equal to a line, say), is not one and keeps its addresses as row starts.
-    _, first = own_row({index for index, text in enumerate(runs) if squash(text) in texts})
-    if len(first) != 1:
-        return False
-    _, font, size = styled[first[0][0]]
-    attribution = lambda index: styled[index][1] == font and styled[index][2] <= size + 0.2
-    masked = {index for index, text in enumerate(runs) if squash(text) in texts and attribution(index)}
-    lines = [index for index, text in enumerate(runs) if squash(text) == wanted and attribution(index)]
-    anchors, own = own_row(masked)
-    if len(own) != 1 or own[0][0] != first[0][0]:
-        return False
-    start = own[0]
-    stop = next((a[0] for a in anchors if (a[0], a[1]) > (start[0], start[1]) and a[0] > start[0]), len(runs))
-    if any(a[0] == start[0] and a[1] > start[1] for a in anchors):
-        return False                                       # another row start inside the principal's own run
-    return any(start[0] < index < stop for index in lines)
-
-
-def _certificate_pages_ok(pages, ops, source_sha256):
-    """Each signed op's exact line sits on a certificate page, inside that recipient's own row, and the as-sent
-    hash line is on a certificate page."""
-    texts = [_flat(p.extract_text()) for p in pages]
-    if not any(hash_line(source_sha256) in text for text in texts):
-        return False
-    return all(any(_line_in_row(page, op, ops) for page in pages) for op in ops)
-
-
-def check_certificate(workflow, certificate_pdf, sealed_pdf=None):
-    """Post-seal check, on the standalone certificate and on the sealed PDF's embedded certificate pages."""
-    import io
-    from pypdf import PdfReader
-    ops = list(DelegatedSigning.objects.filter(access__workflow=workflow, state='signed').select_related('access', 'delegate__send_user'))
-    if not ops:
-        return
-    standalone = list(PdfReader(io.BytesIO(certificate_pdf)).pages)
-    if not _certificate_pages_ok(standalone, ops, workflow.source_sha256):
-        raise SignError('delegation_certificate_mismatch')
-    if sealed_pdf is None:
-        return
-    pages = list(PdfReader(io.BytesIO(sealed_pdf)).pages)
-    source_pages = source_page_count(workflow)
-    if len(pages) <= source_pages or not _certificate_pages_ok(pages[source_pages:], ops, workflow.source_sha256):
-        raise SignError('delegation_certificate_mismatch')
-    for op in ops:
-        for mark in op.plan['marks']:
-            if not 1 <= mark['page'] <= source_pages or not _mark_at(pages[mark['page'] - 1], mark):
-                raise SignError('delegation_certificate_mismatch')
 
 
 def signing_rows(board, binding, manager):

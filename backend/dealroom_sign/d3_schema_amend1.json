@@ -1,0 +1,435 @@
+{
+ "columns": [
+  [
+   "dealroom_sign_delegatedsigning",
+   "access_generation",
+   "bigint",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "access_id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "client_ip",
+   "character varying(64)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "client_ua",
+   "character varying(512)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "completed_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "completion_audit_at",
+   "character varying(40)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "completion_audit_id",
+   "character varying(100)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "created_at",
+   "timestamp with time zone",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "decision",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "delegate_id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dispatched_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "error",
+   "character varying(200)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "fenced_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "grant_id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "idempotency_key",
+   "character varying(200)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "last_attempt_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "mark_field_ids",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "plan",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "resolution",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "review",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "state",
+   "character varying(16)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "step",
+   "character varying(24)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "kind",
+   "character varying(32)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "last_error",
+   "character varying(100)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "message_id",
+   "character varying(254)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "payload",
+   "jsonb",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "source_id",
+   "character varying(200)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "state",
+   "character varying(24)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "target_email",
+   "character varying(254)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "updated_at",
+   "timestamp with time zone",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_signaturerequest",
+   "delegation_revision",
+   "bigint",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_signeraccess",
+   "principal_write_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_workflow",
+   "voided_at",
+   "timestamp with time zone",
+   false,
+   null
+  ]
+ ],
+ "constraints": [
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delega_access_id_b0d00119_fk_dealroom_",
+   "f",
+   "FOREIGN KEY (access_id) REFERENCES dealroom_sign_signeraccess(id) DEFERRABLE INITIALLY DEFERRED"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delega_delegate_id_faaeac70_fk_dealroom_",
+   "f",
+   "FOREIGN KEY (delegate_id) REFERENCES dealroom_sign_boardstaffbinding(id) DEFERRABLE INITIALLY DEFERRED"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delega_grant_id_9978131a_fk_dealroom_",
+   "f",
+   "FOREIGN KEY (grant_id) REFERENCES dealroom_sign_signinggrant(id) DEFERRABLE INITIALLY DEFERRED"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_access_generation_check",
+   "c",
+   "CHECK ((access_generation >= 0))"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_pkey",
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "sign_delegated_idempotency",
+   "u",
+   "UNIQUE (access_id, idempotency_key)"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "dealroom_sign_delegationeffect_pkey",
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "sign_delegation_effect",
+   "u",
+   "UNIQUE (kind, target_email, source_id)"
+  ]
+ ],
+ "indexes": [
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_access_id_b0d00119",
+   true,
+   false,
+   [
+    "access_id"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_access_id_b0d00119 ON public.dealroom_sign_delegatedsigning USING btree (access_id)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_delegate_id_faaeac70",
+   true,
+   false,
+   [
+    "delegate_id"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_delegate_id_faaeac70 ON public.dealroom_sign_delegatedsigning USING btree (delegate_id)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_grant_id_9978131a",
+   true,
+   false,
+   [
+    "grant_id"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_grant_id_9978131a ON public.dealroom_sign_delegatedsigning USING btree (grant_id)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_last_attempt_at_df25d64e",
+   true,
+   false,
+   [
+    "last_attempt_at"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_last_attempt_at_df25d64e ON public.dealroom_sign_delegatedsigning USING btree (last_attempt_at)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_pkey",
+   true,
+   true,
+   [
+    "id"
+   ],
+   "CREATE UNIQUE INDEX dealroom_sign_delegatedsigning_pkey ON public.dealroom_sign_delegatedsigning USING btree (id)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_state_848019c3",
+   true,
+   false,
+   [
+    "state"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_state_848019c3 ON public.dealroom_sign_delegatedsigning USING btree (state)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "dealroom_sign_delegatedsigning_state_848019c3_like",
+   true,
+   false,
+   [
+    "state"
+   ],
+   "CREATE INDEX dealroom_sign_delegatedsigning_state_848019c3_like ON public.dealroom_sign_delegatedsigning USING btree (state varchar_pattern_ops)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "sign_delegated_idempotency",
+   true,
+   true,
+   [
+    "access_id",
+    "idempotency_key"
+   ],
+   "CREATE UNIQUE INDEX sign_delegated_idempotency ON public.dealroom_sign_delegatedsigning USING btree (access_id, idempotency_key)"
+  ],
+  [
+   "dealroom_sign_delegatedsigning",
+   "sign_delegated_one_active",
+   true,
+   true,
+   [
+    "access_id"
+   ],
+   "CREATE UNIQUE INDEX sign_delegated_one_active ON public.dealroom_sign_delegatedsigning USING btree (access_id) WHERE ((state)::text = ANY ((ARRAY['decided'::character varying, 'staging'::character varying, 'completing'::character varying, 'fenced'::character varying, 'paused'::character varying, 'needs_review'::character varying])::text[]))"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "dealroom_sign_delegationeffect_pkey",
+   true,
+   true,
+   [
+    "id"
+   ],
+   "CREATE UNIQUE INDEX dealroom_sign_delegationeffect_pkey ON public.dealroom_sign_delegationeffect USING btree (id)"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "dealroom_sign_delegationeffect_state_02d0cefa",
+   true,
+   false,
+   [
+    "state"
+   ],
+   "CREATE INDEX dealroom_sign_delegationeffect_state_02d0cefa ON public.dealroom_sign_delegationeffect USING btree (state)"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "dealroom_sign_delegationeffect_state_02d0cefa_like",
+   true,
+   false,
+   [
+    "state"
+   ],
+   "CREATE INDEX dealroom_sign_delegationeffect_state_02d0cefa_like ON public.dealroom_sign_delegationeffect USING btree (state varchar_pattern_ops)"
+  ],
+  [
+   "dealroom_sign_delegationeffect",
+   "sign_delegation_effect",
+   true,
+   true,
+   [
+    "kind",
+    "target_email",
+    "source_id"
+   ],
+   "CREATE UNIQUE INDEX sign_delegation_effect ON public.dealroom_sign_delegationeffect USING btree (kind, target_email, source_id)"
+  ]
+ ],
+ "marker": "d3_schema_revision=amend-1"
+}

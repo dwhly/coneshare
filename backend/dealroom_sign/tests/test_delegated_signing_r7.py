@@ -10,9 +10,8 @@ from django.utils import timezone
 from dealroom_sign import models, sign_for
 from dealroom_sign.client import SignError
 from dealroom_sign.models import DelegatedSigning, DelegationEffect, ObservedSignEvent
-from dealroom_sign.tests.test_delegated_signing import (DAN, PREFIX, dw, get, grant_to_becki, mark_item, panel,  # noqa: F401
-                                                        pdf_pages, post, run, sign, signed_op, world)
-from dealroom_sign.tests.test_delegated_signing_r6 import SlowServer, private, timed  # noqa: F401
+from dealroom_sign.tests.test_delegated_signing import DAN, PREFIX, dw, get, grant_to_becki, panel, post, run, sign, world
+from dealroom_sign.tests.test_delegated_signing_r6 import private, timed  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 VOID = f'{PREFIX}/requests/{{}}/delegation/void'
@@ -181,10 +180,9 @@ def test_void_of_an_op_with_an_unresolved_write_is_not_reported_clean(dw, state)
     DelegatedSigning.objects.update(state=state)
     assert DelegatedSigning.objects.get().step == 'complete:dispatched'
     r = post(VOID.format(dw.req.pk), {}, login=DAN)
-    assert r.status_code == 200 and r.data == {'voided': True, 'reconciliation': 'pending'}
-    assert ObservedSignEvent.objects.filter(kind=sign_for.VOID_IN_FLIGHT).count() == 1
+    assert r.status_code == 200 and [i['call'] for i in r.data['review']] == ['complete:dispatched']   # listed, never "clean"
     sign_for.cancel_voided(lambda work: None)
-    assert DelegatedSigning.objects.get().error == 'voided_in_flight'
+    assert DelegatedSigning.objects.get().state == 'needs_review'
 
 
 # ================================================================ #25: a late Finish keeps the reconciliation outcome
@@ -199,18 +197,16 @@ def test_a_finish_that_lands_after_a_committed_void_is_not_a_normal_signing(dw):
         real(document_id)
     dw.fake.complete = void_then_land
     op = run(dw)
-    assert outcome == [(True, 'in_flight')]
+    assert outcome == [(True, '')]
     stored = DelegatedSigning.objects.get()
-    assert stored.state != 'signed' and stored.error == 'voided_in_flight', (stored.state, stored.error)
+    assert stored.state != 'signed' and stored.error == 'completed_after_void', (stored.state, stored.error)
     assert stored.completion_audit_id                                       # the native completion is still recorded
     assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_void').count() == 1
     assert not ObservedSignEvent.objects.filter(kind='signer.delegated_completed').exists()
     assert not DelegationEffect.objects.filter(kind='delegated_signed').exists()
-    assert panel(dw).data['operation']['reason'] == 'voided_in_flight'
+    assert panel(dw).data['operation']['reason'] == 'completed_after_void'
     sign_for.cancel_voided(lambda work: None)
-    for login in (DAN, 'mgr@example.test'):                                 # the request page keeps saying so
-        note = get(f'{PREFIX}/requests/{dw.req.pk}', login=login).data['delegation']
-        assert note and note['state'] == 'failed' and note['reason'] == 'voided_in_flight', note
+    assert DelegatedSigning.objects.get().state == 'terminal'               # settled by evidence: nothing left to review
     assert op.state != 'signed'
 
 
@@ -219,11 +215,12 @@ def test_request_page_keeps_the_in_flight_void_after_the_dispatcher_cancels(dw):
     sign(dw)
     dw.fake.fail['complete'] = 'lose'
     run(dw)
-    assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
+    assert len(post(VOID.format(dw.req.pk), {}, login=DAN).data['review']) == 1
     sign_for.cancel_voided(lambda work: None)
     note = get(f'{PREFIX}/requests/{dw.req.pk}', login=DAN).data['delegation']
-    assert note and note['reason'] == 'voided_in_flight' and not note.get('can_void'), note
-    assert get(f'{PREFIX}/requests/{dw.req.pk}', login='ivy@example.test').data['delegation'] is None
+    assert note and [i['state'] for i in note['review']] == ['needs_review'] and not note.get('can_void'), note
+    seen = get(f'{PREFIX}/requests/{dw.req.pk}', login='ivy@example.test').data['delegation']       # every viewer sees the item
+    assert [i['op_id'] for i in seen['review']] == [i['op_id'] for i in note['review']] and not seen['review'][0]['can_resolve']
 
 
 # ================================================================ #26: certificate rows bound to the complete address
@@ -247,78 +244,13 @@ def layouts(dw, op, lookalike):
     }[lookalike]
 
 
-@pytest.mark.parametrize('lookalike', ['apostrophe', 'wrapped_suffix', 'wrapped_other', 'apostrophe_unlisted', 'wrapped_suffix_unlisted'])
-def test_attribution_under_another_recipients_row_is_rejected_standalone_and_embedded(dw, lookalike):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    items, extra = layouts(dw, op, lookalike.replace('_unlisted', ''))
-    if lookalike.endswith('_unlisted'):                     # the lookalike is not even a listed recipient
-        extra = []
-    work.recipients = [*work.recipients, *({'email': e, 'name': 'Other'} for e in extra)]
-    models.Workflow.objects.filter(pk=work.pk).update(recipients=work.recipients)
-    bad = pdf_pages([((612.0, 400), items)])
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, bad)
-    good = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, sign_for.certificate_line(op)),
-            (40.0, 340, 'Outside Party', 'Helvetica-Bold'), (40.0, 330, 'outside@example.test'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    standalone = pdf_pages([((612.0, 400), good)])
-    sign_for.check_certificate(work, standalone)
-    sealed_good = pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), [(72, 700, 'page two')]), ((612.0, 400), good)])
-    sign_for.check_certificate(work, standalone, sealed_good)
-    sealed_bad = pdf_pages([((612, 792), [mark_item(op)]), ((612, 792), [(72, 700, 'page two')]), ((612.0, 400), items)])
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, standalone, sealed_bad)
 
 
-def test_the_principals_address_twice_in_the_first_column_is_ambiguous(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    line = sign_for.certificate_line(op)
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, line),
-             (40.0, 340, f'Dan {DAN}'), (40.0, 280, sign_for.hash_line(work.source_sha256))]   # which row is his?
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
 
-def test_a_delegate_who_is_also_a_recipient_does_not_split_the_principals_row(dw):
-    """The attribution line names the delegate's address; when the delegate is a recipient too, that address
-    inside the line is not a row start."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    models.Workflow.objects.filter(pk=work.pk).update(recipients=[*work.recipients, {'email': 'becki@example.test', 'name': 'Becki'}])
-    line = sign_for.certificate_line(op)
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, line[:50]), (40.0, 346, line[50:]),
-             (40.0, 330, 'Becki becki@example.test'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
 
-def test_a_full_stop_after_the_principals_address_is_not_a_different_address(dw):
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan ({DAN}).'), (40.0, 356, sign_for.certificate_line(op)),
-             (40.0, 340, 'Outside outside@example.test.'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
 
-def test_a_wrapped_longer_address_containing_the_principals_is_not_his_row(dw):
-    """`notdan@...` wrapped as `not` / `dan@...` is another recipient: it must not count as a second principal row
-    (which would reject a good certificate)."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    models.Workflow.objects.filter(pk=work.pk).update(recipients=[*work.recipients, {'email': f'not{DAN}', 'name': 'Not Dan'}])
-    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, 'Not Dan', 'Helvetica-Bold'), (40.0, 362, 'not'), (40.0, 354, DAN),
-             (40.0, 340, f'Dan {DAN}'), (40.0, 326, sign_for.certificate_line(op)), (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
 
 
-def test_another_address_in_the_principals_own_run_fails_closed(dw):
-    """Two addresses in the run that should hold only the principal's: whose row is it? Fail closed."""
-    op = signed_op(dw)
-    work = dw.slots[DAN].workflow
-    items = [(40.0, 390, 'Certificate of Completion', 'Helvetica-Bold'), (40.0, 370, 'Dan', 'Helvetica-Bold'),
-             (40.0, 362, f'{DAN} eve@example.test'), (40.0, 346, sign_for.certificate_line(op)),
-             (40.0, 280, sign_for.hash_line(work.source_sha256))]
-    with pytest.raises(SignError):
-        sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
-    items[2] = (40.0, 362, DAN)
-    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))

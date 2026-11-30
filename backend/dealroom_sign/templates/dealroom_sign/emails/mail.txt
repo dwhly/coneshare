@@ -15,7 +15,7 @@ You don't need an account.
 {% else %}“{{ title }}” is fully signed.
 
 Your signed copy
-{% for file in files %}{{ file.name }} ({{ file.size|filesizeformat }}{% if not link_only %}, attached{% endif %})
+{% for file in files %}{{ file.name }} ({{ file.size|filesizeformat }}{% if not link_only %}, attached{% endif %}) SHA-256 {{ file.sha256 }}
 {% endfor %}{% if link_only %}The files are above the attachment limit. Download your copies: {{ url }}{% else %}Keep these files for your records.
 Your personal link: {{ url }}{% endif %}
 

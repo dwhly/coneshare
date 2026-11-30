@@ -199,6 +199,7 @@ def page(request, state, *, access=None, status=200):
         'entry_path': '/s/' + capability(access) + '/enter' if access else '',
         'title': clean_title(access.context['title']) if access else '',
         'sender_name': display_name(access.sender.get('name')) if access else '',
+        'delegation_certificate': bool(access and access.workflow.artifacts.filter(kind='delegation_certificate').exists()),
     }), status=status)
 
 
@@ -236,9 +237,10 @@ def final_download(request, session, kind):
     if access_state(session.access) != 'signed' or session.access.workflow.state != 'done':
         raise SignError('copy_unavailable')
     files = final_files(session.access)
-    if kind not in {'final', 'certificate'}:
+    index = {'final': 0, 'certificate': 1, 'delegation_certificate': 2}.get(kind)
+    if index is None or index >= len(files):
         raise SignError('copy_unavailable')
-    name, content = files[0 if kind == 'final' else 1]
+    name, content = files[index]
     record_fact(session.access.workflow, 'signer.download', uuid.uuid4(),
         {'recipient_id': session.access.native_recipient_id, 'kind': kind})
     session.access.refresh_from_db()

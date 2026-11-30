@@ -3,6 +3,7 @@
 Delegate mail carries a board link only: never the principal's slot URL, alternate code or any bearer value.
 Each effect is unique per (kind, target_email, source_id); an ambiguous send is never repeated.
 """
+import hashlib
 import smtplib
 from datetime import timedelta
 
@@ -68,6 +69,17 @@ def on_signed(op):
                     'title': row.title if row else '', 'board': grant.board_id, 'request': str(row.pk) if row else ''})
 
 
+def on_evidence_after_resolution(op, audit_id):
+    """Best-effort board notice to the person who resolved the item: Sign later showed a bound completion row."""
+    from .models import BoardStaffBinding
+    resolver = BoardStaffBinding.objects.select_related('send_user').filter(login=(op.resolution or {}).get('resolved_by_login')).first()
+    if resolver is None:
+        return None
+    return enqueue('review_evidence', resolver.send_user.email or resolver.login, f'{op.pk}:{audit_id}',
+                   {'principal': op.plan.get('principal'), 'delegate': op.plan.get('delegate'), 'title': op.access.workflow.title,
+                    'board': op.grant.board_id, 'request': str(op.access.request_id or '')})
+
+
 def enqueue_copies(workflow, completion_id):
     """The delegate's copy of the fully signed document: PDF attached plus a board link. Dedup per
     (request, completion event, copy kind, recipient)."""
@@ -88,6 +100,7 @@ SUBJECTS = {
     'slot_open': 'You can sign “{title}” for {principal}',
     'delegated_signed': '{delegate} signed “{title}” for you',
     'delegate_copy': '“{title}” is fully signed',
+    'review_evidence': 'Sign later showed {delegate}\'s signature on “{title}” for {principal}',
 }
 
 
@@ -106,10 +119,16 @@ def compose(effect):
     message = EmailMessage(subject[:200], '\n'.join(lines), settings.SIGN_FROM_EMAIL, [effect.target_email],
                            cc=[data['cc']] if data.get('cc') and data['cc'] != effect.target_email else None)
     if effect.kind == 'delegate_copy':
-        from .counterparty_mail import final_files
+        from .counterparty_mail import final_files, mail_cap
         from .models import SignerAccess
-        for name, content in final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access'])):
+        files = final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
+        message.body += '\n\n' + '\n'.join(f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files)
+        if sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
+            return message
+        for name, content in files:
             message.attach(name, content, 'application/pdf')
+        if len(message.message().as_bytes(linesep='\r\n')) > mail_cap():
+            message.attachments = []
     return message
 
 
