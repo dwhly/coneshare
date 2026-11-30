@@ -1553,3 +1553,95 @@ def test_certificate_attribution_is_bound_whole_to_the_recipients_row(dw):
     split = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 346, line[:60]), (10, 334, line[60:]),
              (10, 320, 'Outside outside@example.test'), (10, 290, sha)]
     sign_for.check_certificate(work, pdf_pages([(WIDE, split)]))                   # a wrapped line is compared whole
+
+
+def test_void_committed_during_the_native_read_stops_every_later_write(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['create_marks'] = 'lose'
+    first = run(dw)
+    assert first.state == 'fenced' and first.error == 'create_unconfirmed'
+    dw.fake.create_marks(sign_for._mark_specs(first))                       # the lost create turns out to have committed
+    for index, mark in enumerate(m for m in dw.fake.fields if m['id'].startswith('m')):
+        mark['fieldMeta']['label'] = first.plan['marks'][index]['label']
+    real_read = dw.fake.read
+    def void_while_reading():
+        out = real_read()
+        sign_for.void_workflow(dw.slots[DAN].workflow)                       # committed after the object was cached, before dispatch
+        return out
+    dw.fake.read = void_while_reading
+    before = len(dw.fake.writes)
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert len(dw.fake.writes) == before and not dw.fake.writes_of('sign_field') and not dw.fake.writes_of('complete')
+    assert op.state != 'signed'
+
+
+def test_each_native_call_is_clipped_to_what_is_left_of_the_budget(dw, monkeypatch):
+    import time
+    gateway = sign_for.NativeGateway(dw.slots[DAN])
+    clock = {'t': 1000.0}
+    monkeypatch.setattr(time, 'monotonic', lambda: clock['t'])
+    gateway.set_budget(35)
+    assert gateway._remaining() == 10.0
+    clock['t'] += 30
+    assert abs(gateway._remaining() - 5.0) < 1e-6                           # recomputed for THIS call, not fixed at the start
+    clock['t'] += 4.99
+    with pytest.raises(SignError) as spent:
+        gateway._remaining()
+    assert spent.value.code == 'deadline_exceeded' and spent.value.uncertain
+    clock['t'] = 1000.0
+    gateway.set_budget(35); clock['t'] += 33
+    seen = []
+    import httpx
+    monkeypatch.setattr(httpx, 'post', lambda *a, **k: seen.append(k['timeout']) or (_ for _ in ()).throw(httpx.ConnectError('x')))
+    monkeypatch.setattr(sign_for.settings, 'FLEET_PROXY_KEY_FILE', str(PACKAGE / 'migrations/0005_delegated_signing.py'), raising=False)
+    monkeypatch.setattr(sign_for.settings, 'SIGN_RECIPIENT_INTERNAL_URL', 'http://127.0.0.1:1', raising=False)
+    from dealroom_sign import recipient_proxy
+    monkeypatch.setattr(recipient_proxy, 'origin', lambda: 'https://sign.example.test')
+    with pytest.raises(SignError):
+        gateway._trpc('x', {})
+    assert seen and abs(seen[0] - 2.0) < 1e-6                               # the transport timeout is the remaining 2 s
+
+
+def test_certificate_row_uses_only_the_first_rendered_column(dw):
+    """A realistic 612-point certificate: three columns at 30/30/40 % of the table. Attribution wrapped inside the
+    first column passes even with the second column's text interleaved; attribution sitting in the second column fails."""
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    sha = sign_for.hash_line(work.source_sha256)
+    width, ex = 612.0, 40.0
+    col2 = ex + 0.30 * (width - 2 * ex) + 4
+    first, second = line[:55], line[55:]
+    good = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Dan {DAN}'), (col2, 360, 'Device: Chrome'),
+            (ex, 346, first), (col2, 346, 'IP: 203.0.113.9'), (ex, 334, second), (col2, 334, 'Region: Example'),
+            (ex, 300, 'Outside outside@example.test'), (ex, 280, sha)]
+    sign_for.check_certificate(work, pdf_pages([((width, 400), good)]))
+    bad = [(ex, 380, 'Certificate of Completion'), (ex, 360, f'Dan {DAN}'), (col2 + 8, 346, line), (ex, 300, 'Outside outside@example.test'), (ex, 280, sha)]
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf_pages([((width, 400), bad)]))
+
+
+def test_void_committed_during_the_first_read_stops_a_fresh_operation_before_any_write(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real_read = dw.fake.read
+    def void_while_reading():
+        out = real_read()
+        sign_for.void_workflow(dw.slots[DAN].workflow)
+        return out
+    dw.fake.read = void_while_reading
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert dw.fake.writes == [] and op.state != 'signed'
+
+
+def test_void_committed_between_staged_fields_stops_the_next_field_and_finish(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real = dw.fake.sign_field
+    def void_after_first(fid, kind, value):
+        real(fid, kind, value)
+        sign_for.void_workflow(dw.slots[DAN].workflow)
+    dw.fake.sign_field = void_after_first
+    op = sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
+    assert len(dw.fake.writes_of('sign_field')) == 1 and not dw.fake.writes_of('complete') and op.state != 'signed'

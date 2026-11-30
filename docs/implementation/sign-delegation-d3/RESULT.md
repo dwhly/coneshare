@@ -121,3 +121,14 @@ Board full-suite evidence: the stock-environment run shows the five known baseli
 | 17 | deadline checked before another remote read | re-checked after the last read and before the Finish dispatch; the gateway's HTTP timeout is bounded by the remaining budget; `test_deadline_is_rechecked_after_the_last_read_and_before_finish` |
 | 18 | after a committed Void, forward dispatch continued while the native cancel was backing off | `advance` stops all forward dispatch for a voided workflow (read-back, completion detection and terminal handling continue), `decide` refuses a voided request; `test_committed_void_stops_forward_dispatch_but_not_other_requests`, `test_a_voided_request_cannot_be_signed_for` |
 | 13 | `or True` again; second-slot test bypassed decision/dispatch; board baseline | tautology replaced by a real two-request test; **second-slot progression through the real decide/advance path is still not exercised** (it needs a second delegable principal in the fake native; the writer path is the module's own `_set`) and the Postgres tests remain unwritten; matched board baseline: see `evidence/board-base-full.txt` vs `board-head-full.txt` |
+
+**r4: CHANGES-REQUIRED (fixed 4, 7, 16; partial 17, 18; new 19, 20; 3 and 13a/b remain SHOULD-ADDRESS). Folded in the r4 fold commits:**
+
+| # | r4 finding | Fold |
+|---|---|---|
+| 17 | transport budget fixed once per `advance` | the gateway keeps an absolute deadline and recomputes `_remaining()` for EVERY native call (owner API client timeout and recipient transport alike); a spent budget raises an uncertain `deadline_exceeded`; `test_each_native_call_is_clipped_to_what_is_left_of_the_budget` (fake clock, supplied `timeout`) |
+| 18 | Void read from a cached Workflow object | `_stop()` re-reads `voided_at` from the database at every forward-dispatch boundary (before marks, before each field, before Finish and after the last read before Finish) and in fenced recovery; `test_void_committed_during_the_first_read_...`, `..._between_staged_fields_...`, `..._during_the_native_read_...`. Residual: a native write already in flight when Void commits still lands (one call; the post-seal gate and the cancel cover it). |
+| 19 | row region reached into the second column | the region is bounded to the renderer's first column (30% of the table content, margins symmetric: `ex + 0.30 x (page - 2 ex)`); realistic 612-pt fixtures with second-column text interleaved; `test_certificate_row_uses_only_the_first_rendered_column` |
+| 20 | request page said "Finishing" after a committed Void | the voided state renders first, no Void button; harness exercises the pending-cancellation response |
+
+Mutation (r4 guards): removing the database re-check, the column bound, or the per-call clipping each fails its named test.

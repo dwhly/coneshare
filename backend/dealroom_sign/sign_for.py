@@ -40,6 +40,7 @@ FENCE_ATTENTION = timedelta(minutes=15)       # a fenced op this old is Needs at
 MAX_NAME = 60
 MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
+COLUMN_ONE_PERCENT = 30      # render-certificate.ts: columnWidthPercentages = [30, 30, 40]
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
 
@@ -329,14 +330,28 @@ class NativeGateway:
 
     def __init__(self, access, ip='', ua=''):
         self.access, self.ip, self.ua = access, ip, ua
-        self.budget = 10.0
+        self.deadline = None
 
     def set_budget(self, seconds):
-        """Native calls never wait longer than what is left of the operation's total budget."""
-        self.budget = min(10.0, float(seconds))
+        """The operation's remaining total budget, as an absolute deadline every native call is clipped to."""
+        import time
+        self.deadline = time.monotonic() + float(seconds)
+
+    def _remaining(self):
+        """Seconds one native call may take right now: at most 10, never more than what is left of the budget."""
+        import time
+        if self.deadline is None:
+            return 10.0
+        left = self.deadline - time.monotonic()
+        if left <= 0.05:
+            raise SignError('deadline_exceeded', uncertain=True)
+        return min(10.0, left)
 
     def _client(self):
-        return Documenso(SignCredential.objects.get(owner=self.access.workflow.owner, enabled=True))
+        client = Documenso(SignCredential.objects.get(owner=self.access.workflow.owner, enabled=True))
+        import httpx
+        client.http.timeout = httpx.Timeout(self._remaining())      # recomputed for EVERY owner-API call
+        return client
 
     def read(self):
         with self._client() as client:
@@ -368,7 +383,7 @@ class NativeGateway:
             headers['X-Forwarded-For'] = self.ip
         try:
             response = httpx.post(settings.SIGN_RECIPIENT_INTERNAL_URL.rstrip('/') + '/api/trpc/' + name,
-                                  json={'json': payload}, headers=headers, timeout=self.budget, follow_redirects=False)
+                                  json={'json': payload}, headers=headers, timeout=self._remaining(), follow_redirects=False)
         except httpx.TransportError:
             raise SignError('sign_transport_error', uncertain=True) from None
         if response.status_code >= 500:
@@ -760,6 +775,21 @@ def _expired(op):
     return bool(op.dispatched_at and timezone.now() - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS))
 
 
+def _voided_now(op):
+    """Fresh from the database (never the object cached before a native read): has a Void been committed?"""
+    return Workflow.objects.filter(pk=op.access.workflow_id, voided_at__isnull=False).exists()
+
+
+def _stop(op):
+    """Checked at EVERY forward-dispatch boundary. Returns the op to hand back (stop here), or None to proceed.
+    A spent budget fences; a Void committed meanwhile just stops (the dispatcher's cancel and read-back finish it)."""
+    if _voided_now(op):
+        return op
+    if _expired(op):
+        return _fence(op, 'deadline_exceeded')
+    return None
+
+
 def _touch(op):
     """Fair scheduling: an op that was just looked at goes to the back of the queue (no revision bump)."""
     now = timezone.now()
@@ -776,7 +806,7 @@ def advance(op, gateway=None):
     _touch(op)
     now = timezone.now()
     if hasattr(gateway, 'set_budget'):
-        gateway.set_budget(max(1.0, DEADLINE_SECONDS - (now - op.dispatched_at).total_seconds()) if op.dispatched_at else DEADLINE_SECONDS)
+        gateway.set_budget(max(0.1, DEADLINE_SECONDS - (now - op.dispatched_at).total_seconds()) if op.dispatched_at else DEADLINE_SECONDS)
     try:
         envelope = gateway.read()
     except SignError:
@@ -817,7 +847,7 @@ def _recover_fenced(op, gateway, envelope):
     """A fenced op moves only on positive evidence. Completion is handled in `advance` (a completed recipient with
     its audit row). A creation or an insertion that turns out to have committed after all resumes from there;
     nothing is ever re-sent. The human exit is Void."""
-    if _expired(op):
+    if _expired(op) or _voided_now(op):
         return op                                   # read-back may resolve earlier writes, never authorise new ones
     if op.error == 'create_unconfirmed' and len(_marks_in(envelope, op)) == len(op.plan['marks']):
         _set(op, state='staging', error='', step='marks:dispatched')
@@ -851,8 +881,8 @@ def _stage(op, gateway, envelope):
         return _compensate(op, gateway, op.error or 'compensation')
     # --- step 1: create marks (never re-sent after an ambiguous dispatch) ---
     if op.step == 'marks':
-        if _expired(op):
-            return _fence(op, 'deadline_exceeded')
+        if (stopped := _stop(op)) is not None:
+            return stopped
         _set(op, step='marks:dispatched')
         try:
             ids = gateway.create_marks(_mark_specs(op))
@@ -873,8 +903,8 @@ def _stage(op, gateway, envelope):
     for fid, planned in _planned_values(op, marks):
         if fid in op.plan['done']:
             continue
-        if _expired(op):
-            return _fence(op, 'deadline_exceeded')
+        if (stopped := _stop(op)) is not None:
+            return stopped
         _set(op, step=f'field:{fid}:dispatched')
         try:
             gateway.sign_field(fid, planned['type'], planned['value'])
@@ -948,13 +978,13 @@ def _verified(op, envelope, gateway):
 
 
 def _complete(op, gateway):
-    if _expired(op):
-        return _fence(op, 'deadline_exceeded')
+    if (stopped := _stop(op)) is not None:
+        return stopped
     _set(op, state='completing', step='complete')
     secondary = (gateway.read().get('secondaryId') or '')
     document_id = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
-    if _expired(op):                                    # the read above may have used the last of the budget
-        return _fence(op, 'deadline_exceeded')
+    if (stopped := _stop(op)) is not None:           # the read above may have used the budget or raced a Void
+        return stopped
     _set(op, step='complete:dispatched')                # journaled before the call: a restart only reads back
     try:
         gateway.complete(document_id)
@@ -1193,9 +1223,10 @@ def _row_text(page, op):
         below = [y for text, x, y in items if abs(x - ex) <= 6 and y < ey and not text.startswith('Signed by')
                  and any(o in text.lower() for o in others)]
         floor = max(below) if below else float('-inf')
-        width = float(page.mediabox.width)
-        # one column: from this column's left edge to a third of the page (the other columns of the row start further right)
-        fragments = sorted([(y, x, text) for text, x, y in items if ex - 6 <= x <= ex + 0.34 * width and floor < y < ey],
+        # ONE column: the renderer's first column is COLUMN_ONE_PERCENT of the table content, which spans the page
+        # between symmetric margins, so its right edge is ex + 30% of (page width - 2*ex)
+        right = ex + COLUMN_ONE_PERCENT / 100 * (float(page.mediabox.width) - 2 * ex)
+        fragments = sorted([(y, x, text) for text, x, y in items if ex - 6 <= x < right - 2 and floor < y < ey],
                            key=lambda f: (-f[0], f[1]))
         result.append(_flat(' '.join(text for _, _, text in fragments)))
     return result
