@@ -423,6 +423,7 @@ def test_final_evidence_reads_only_the_manifest(dw, tsa):
     work = publish(dw, sealed=sealed_set(tsa))
     assert final_evidence(work)['sealed_pdf']['sha256'] == ExecutedArtifact.objects.get(workflow=work, kind='sealed_pdf').sha256
     ExecutedArtifact.objects.filter(workflow=work, kind='sealed_pdf').delete()
+    dw.settings.SIGN_TSA_URL = ''                    # so only the missing manifest row can refuse
     with pytest.raises(SignError) as gone:
         final_evidence(work)
     assert gone.value.code == 'copy_not_ready'
