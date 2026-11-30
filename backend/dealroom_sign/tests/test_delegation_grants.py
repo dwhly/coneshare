@@ -715,8 +715,8 @@ def test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins(
         for model, of, sql in seq:
             if model == 'BoardStaffBinding' and '"login" =' not in sql:        # a multi-row lock must be ordered
                 assert 'ORDER BY' in sql, (what, sql)
-            if model == 'SigningGrant' and 'JOIN' in sql:              # joined lock: restricted to the grant row
-                assert of == ('self',), (what, of)
+            if 'JOIN' in sql:                                          # a joined lock covers the locked model's row only
+                assert of == ('self',), (what, model, of)
 
     seq = sequence(lambda: post(GRANTS + f"/{one_off['id']}/renew", {}))
     check(seq, 'renew one-off'); assert [m for m, _, _ in seq][0] == 'BoardStaffBinding'
@@ -731,3 +731,94 @@ def test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins(
     seq = sequence(lambda: call_command('import_board_sign', manifest=str(path), apply=True))
     check(seq, 'import', relock=True); first = seq[0]
     assert first[0] == 'BoardStaffBinding' and 'board_id' in first[2] and 'ORDER BY' in first[2], first      # whole board, up front
+
+
+def test_stale_authentication_or_slot_ownership_cannot_create_a_grant(world):
+    """The caller authenticated before the binding changed: creation under the lock must notice."""
+    from dealroom_sign.bindings import update_binding
+    from dealroom_sign.delegation import create_grant, resolve_one_off
+    stale = models.BoardStaffBinding.objects.get(pk=world.b['dan'].pk)               # what authentication loaded
+    update_binding('fixture', 'dan@example.test', signer_email='someone.else@example.test')
+    with pytest.raises(Exception) as caught:
+        create_grant(stale, via='tailscale', delegate_login='becki@example.test', scope_kind='all', expires_at=None,
+                     notify_principal=True, idempotency_key='stale-1')
+    assert getattr(caught.value, 'status_code', None) == 403
+    assert models.SigningGrant.objects.count() == 0
+    # one-off: ownership is re-checked against the locked binding, not the earlier resolution
+    update_binding('fixture', 'dan@example.test', signer_email='dan@example.test')   # restore (epoch moves again)
+    fresh = models.BoardStaffBinding.objects.get(pk=world.b['dan'].pk)
+    slot = world.slots['dan@example.test']
+    models.SignerAccess.objects.filter(pk=slot.pk).update(email='moved@example.test')
+    slot.refresh_from_db()
+    with pytest.raises(Exception) as caught:
+        create_grant(fresh, via='tailscale', delegate_login='becki@example.test', scope_kind='request', expires_at=None,
+                     notify_principal=True, idempotency_key='stale-2', request_row=world.req, access=slot)
+    assert getattr(caught.value, 'reason', None) == 'not_your_slot'
+    assert models.SigningGrant.objects.count() == 0
+
+
+def test_renewal_replay_must_repeat_the_terms_and_key(world):
+    now = timezone.now()
+    gid = give().data['id']
+    first = post(GRANTS + f'/{gid}/renew', {'expires_at': (now + timedelta(days=40)).isoformat(), 'idempotency_key': 'r-1'})
+    assert first.status_code == 201
+    same = post(GRANTS + f'/{gid}/renew', {'expires_at': (now + timedelta(days=40)).isoformat(), 'idempotency_key': 'r-1'})
+    assert same.status_code == 200 and same.data['id'] == first.data['id']
+    for body in ({'expires_at': (now + timedelta(days=200)).isoformat(), 'idempotency_key': 'r-1'},
+                 {'expires_at': (now + timedelta(days=40)).isoformat(), 'idempotency_key': 'r-other'},
+                 {'idempotency_key': 'r-1'}):
+        clash = post(GRANTS + f'/{gid}/renew', body)
+        assert clash.status_code == 422 and clash.data['reason'] == 'idempotency_conflict', body
+    assert models.SigningGrant.objects.count() == 2
+
+
+def test_lazy_invalidation_takes_row_locks_in_primary_key_order(world):
+    import dealroom_sign.delegation as delegation
+    ids = [give(delegate=d).data['id'] for d in ('becki@example.test', 'ivy@example.test', 'mgr@example.test')]
+    user = world.users['dan']
+    user.is_active = False                                  # the principal goes: all three grants fall at once
+    user.save()
+    order = []
+    original = delegation._void
+    def spy(grant, *a, **kw):
+        order.append(grant.pk)
+        return original(grant, *a, **kw)
+    with patch.object(delegation, '_void', spy):
+        r = get(GRANTS, login='becki@example.test')                         # the delegate's read triggers the settling
+    assert r.status_code == 200
+    assert len(order) == 1
+    with patch.object(delegation, '_void', spy):
+        order.clear()
+        mgr = get(AUDIT, login='mgr@example.test')                          # the manager's read settles the other two
+    assert mgr.status_code == 200 and len(order) == 2 and order == sorted(order)
+    assert all(models.SigningGrant.objects.get(pk=i).revoked_reason == 'binding_changed' for i in ids)
+
+
+def test_revoking_locks_the_whole_renewal_chain_in_pk_order(world):
+    from django.db.models.query import QuerySet
+    first = give().data
+    second = post(GRANTS + f"/{first['id']}/renew", {}).data
+    third = post(GRANTS + f"/{second['id']}/renew", {}).data
+    log, original = [], QuerySet.select_for_update
+    def spy(self, *a, **kw):
+        log.append((self.model.__name__, kw.get('of'), str(self.query)))
+        return original(self, *a, **kw)
+    with patch.object(QuerySet, 'select_for_update', spy):
+        r = post(GRANTS + f"/{first['id']}/revoke")
+    assert r.status_code == 200 and r.data['id'] == third['id'] and r.data['status'] == 'revoked'
+    assert [m for m, _, _ in log] == ['SigningGrant'] and log[0][1] == ('self',) and 'ORDER BY' in log[0][2]
+    assert all(models.SigningGrant.objects.get(pk=x['id']).revoked_at for x in (first, second, third))
+
+
+def test_settle_processes_grants_in_pk_order_whatever_the_list_order(world):
+    import dealroom_sign.delegation as delegation
+    ids = [give(delegate=d).data['id'] for d in ('becki@example.test', 'ivy@example.test', 'mgr@example.test')]
+    rows = list(models.SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user').filter(pk__in=ids))
+    rows.sort(key=lambda g: g.pk, reverse=True)
+    user = world.users['dan']
+    user.is_active = False
+    user.save()
+    seen, original = [], delegation._void
+    with patch.object(delegation, '_void', lambda g, *a, **k: (seen.append(g.pk), original(g, *a, **k))[1]):
+        delegation.settle(rows)
+    assert seen == sorted(seen) and len(seen) == 3

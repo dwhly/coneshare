@@ -152,7 +152,9 @@ def _resolve_expiry(expires_at, now):
 
 def _lock(*pks):
     # One global lock order: bindings by primary key first, grants afterwards (bindings.update_binding agrees).
-    rows = BoardStaffBinding.objects.select_related('send_user').filter(pk__in=pks).order_by('pk').select_for_update()
+    # of=('self',): lock the binding rows only, never the joined Send user rows (two boards can share a user).
+    rows = BoardStaffBinding.objects.select_related('send_user').filter(pk__in=pks).order_by('pk') \
+        .select_for_update(of=('self',))
     return {b.pk: b for b in rows}
 
 
@@ -210,6 +212,15 @@ def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, noti
         me = locked.get(principal.pk)
         if me is None or not _usable(me):
             raise PermissionDenied('forbidden')
+        # The caller was authenticated before this lock. If the binding changed in between (epoch, login, Send
+        # user), that authentication is stale: a grant must never snapshot an identity nobody signed in as.
+        if (me.authority_epoch, me.login, me.send_user_id) != (principal.authority_epoch, principal.login, principal.send_user_id):
+            raise PermissionDenied('forbidden')
+        if access is not None:                                  # one-off ownership and liveness, under the lock
+            if (access.email or '').strip().lower() != (me.signer_email or '').strip().lower():
+                raise GrantError('not_your_slot')
+            if not slot_is_open(access, request_row):
+                raise GrantError('slot_closed')
         existing = SigningGrant.objects.filter(principal=me, idempotency_key=idempotency_key).first()
         if existing:
             if not (dgt and _same_request(existing, dgt, scope_kind, request_row, access, expires_at, notify_principal)):
@@ -254,7 +265,7 @@ def _insert(principal, delegate, via, scope_kind, scope, request_row, access, ex
     raise GrantError('bad_request')
 
 
-def _own_grant(principal, grant_id, *, lock_bindings=False):
+def _own_grant(principal, grant_id, *, lock_bindings=False, lock=True):
     """The principal's own grant, locked. With `lock_bindings`, both bindings are locked first (pk order)
     so every writer takes bindings before grants. The grant lock covers only the grant row: a FOR UPDATE
     over the nullable request/access joins is rejected by PostgreSQL."""
@@ -265,25 +276,42 @@ def _own_grant(principal, grant_id, *, lock_bindings=False):
         raise NotFound('not_found')
     if lock_bindings:
         _lock(probe.principal_id, probe.delegate_id)
+    if not lock:
+        return probe
     return SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user', 'request', 'access',
         'supersedes').filter(pk=probe.pk).select_for_update(of=('self',)).get()
 
 
+def _chain_ids(grant_id):
+    ids, head = [grant_id], grant_id
+    while True:
+        nxt = SigningGrant.objects.filter(supersedes_id=head).values_list('pk', flat=True).first()
+        if nxt is None:
+            return ids
+        ids.append(nxt)
+        head = nxt
+
+
 def revoke_grant(principal, grant_id, *, via):
-    """Only the grant's principal; idempotent. Anyone else gets 404."""
+    """Only the grant's principal; idempotent. Anyone else gets 404.
+
+    A renewed grant is superseded, so revoking it revokes the authority it became: the whole renewal chain is
+    locked in primary-key order (the order bindings.void_grants uses) and every live row in it is revoked."""
     with transaction.atomic():
-        grant = _own_grant(principal, grant_id)
-        now = timezone.now()
-        head = grant
-        # A grant that was renewed is superseded: revoking it means revoking the authority it became.
+        probe = _own_grant(principal, grant_id, lock=False)
+        ids = _chain_ids(probe.pk)
         while True:
-            if not head.revoked_at:
-                _void(head, 'principal', now, actor=(principal.login, via))
-            successor = SigningGrant.objects.select_for_update(of=('self',)).select_related(
-                'principal__send_user', 'delegate__send_user', 'request', 'access', 'supersedes').filter(supersedes=head).first()
-            if successor is None:
-                return head
-            head = successor
+            rows = {g.pk: g for g in SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user',
+                'request', 'access', 'supersedes').filter(pk__in=ids).order_by('pk').select_for_update(of=('self',))}
+            more = _chain_ids(ids[-1])
+            if len(more) == 1:
+                break
+            ids += more[1:]                                      # a renewal committed meanwhile: lock it too
+        now = timezone.now()
+        for pk in ids:
+            if not rows[pk].revoked_at:
+                _void(rows[pk], 'principal', now, actor=(principal.login, via))
+        return rows[ids[-1]]
 
 
 def renew_grant(principal, grant_id, *, via, expires_at=None, idempotency_key=None):
@@ -292,6 +320,10 @@ def renew_grant(principal, grant_id, *, via, expires_at=None, idempotency_key=No
         old = _own_grant(principal, grant_id, lock_bindings=True)
         successor = SigningGrant.objects.filter(supersedes=old).first()
         if successor:
+            same = (successor.scope.get('requested_expires_at') == _terms(expires_at)
+                    and (idempotency_key is None or successor.idempotency_key == idempotency_key))
+            if not same:
+                raise GrantError('idempotency_conflict')
             return successor, False
         now = timezone.now()
         if old.revoked_at:
@@ -318,11 +350,20 @@ def renew_grant(principal, grant_id, *, via, expires_at=None, idempotency_key=No
         return grant, True
 
 
+def settle(grants):
+    """Run the validity check over a list of grants in primary-key order, so lazy invalidation writes take their
+    row locks in the same order as bindings.void_grants (one order, no deadlock between a read and an offboarding)."""
+    now = timezone.now()
+    for grant in sorted(grants, key=lambda g: g.pk):
+        grant_is_valid(grant, now)
+    return grants
+
+
 def own_grants(binding):
     """Grants the caller gave and received (never superseded rows), newest first."""
     base = SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user', 'request', 'supersedes') \
         .filter(board_id=binding.board_id).exclude(revoked_reason='superseded').order_by('-created_at', '-pk')
-    return base.filter(principal=binding), base.filter(delegate=binding)
+    return settle(list(base.filter(principal=binding))), settle(list(base.filter(delegate=binding)))
 
 
 def audit_rows(request, board):
@@ -333,7 +374,7 @@ def audit_rows(request, board):
         .filter(board_id=board)
     if not manager:
         grants = grants.filter(Q(principal=binding) | Q(delegate=binding))
-    grants = list(grants.order_by('-created_at', '-pk')[:AUDIT_LIMIT])
+    grants = settle(list(grants.order_by('-created_at', '-pk')[:AUDIT_LIMIT]))
     events = list(GrantEvent.objects.select_related('grant').filter(board_id=board, grant__in=grants)
                   .order_by('-at', '-pk')[:AUDIT_LIMIT])
     return {'scope': 'board' if manager else 'own', 'board': board,
