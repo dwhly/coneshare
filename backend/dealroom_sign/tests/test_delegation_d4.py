@@ -193,6 +193,15 @@ def test_untrusted_and_no_eku_tokens_hold_publication(dw, tsa, mode):
     nothing_filed(dw.slots[DAN].workflow_id)
 
 
+def test_send_requires_the_timestamping_eku_itself_not_only_pyhanko(tsa):
+    """pyHanko also refuses a TSA leaf without the EKU (the no_eku case above); Send's own check is the second layer."""
+    from asn1crypto import pem, x509 as ax
+    from cryptography.hazmat.primitives import serialization
+    good = ax.Certificate.load(pem.unarmor((tsa.good.dir / 'tsa.pem').read_bytes())[2])
+    bare = ax.Certificate.load(tsa.no_eku_leaf[1].public_bytes(serialization.Encoding.DER))
+    assert timestamps._timestamping(good) is True and timestamps._timestamping(bare) is False
+
+
 def test_a_certificate_changed_after_stamping_is_refused(dw, tsa):
     pdf = cert.render(cert.build_data(*(lambda op: (op.access.workflow, {'sealed_pdf': [('x', 'a' * 64)], 'certificate': 'b' * 64, 'audit': 'c' * 64}))(signed_op(dw))))
     stamped = timestamps.stamp(pdf)
