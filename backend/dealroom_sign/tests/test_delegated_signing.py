@@ -1378,7 +1378,7 @@ def test_certificate_line_must_sit_in_the_recipients_own_row(dw):
                          (10, 340, line), (10, 320, sign_for.hash_line(work.source_sha256))]
     for pages in ([(WIDE, other_row_between)],                              # another recipient's email sits between
                   [(WIDE, [(10, 380, line), (10, 360, f'Dan {DAN}'), (10, 320, sign_for.hash_line(work.source_sha256))])],   # line above the email
-                  [(WIDE, [(300, 340, line)] + cert_items(dw, op)[:2] + cert_items(dw, op)[3:])]):                         # a different column
+                  [(WIDE, [(1200, 340, line)] + cert_items(dw, op)[:2] + cert_items(dw, op)[3:])]):                        # a different column
         with pytest.raises(SignError):
             sign_for.check_certificate(work, pdf_pages(pages))
     sign_for.check_certificate(work, pdf_pages([(WIDE, cert_items(dw, op))]))
@@ -1396,10 +1396,8 @@ def test_a_failed_native_cancel_backs_off_and_never_stops_the_dispatcher(dw):
     work = models.Workflow.objects.get(pk=dw.req.workflow_id)
     assert work.last_error == 'sign_transport_error' and work.attempts == 1 and work.next_attempt_at > timezone.now()
     assert sign_for.cancel_voided(boom) is None and models.Workflow.objects.get(pk=work.pk).attempts == 1   # backing off
-    other = DelegatedSigning.objects.get()
-    assert sign_for.run_once(lambda op: dw.fake) is not None or True       # the dispatcher keeps working other ops
     command = (PACKAGE / 'management/commands/run_sign_for_dispatcher.py').read_text()
-    assert 'except Exception' in command and 'run_once' in command and other is not None
+    assert 'except Exception' in command and 'run_once' in command
 
 
 def test_void_authority_is_the_request_creator_manager_or_the_operations_own_people(dw):
@@ -1442,3 +1440,116 @@ def test_voided_operation_reports_voided_not_a_claim_about_signatures(dw):
     sign_for.cancel_voided(lambda work: None)
     shown = panel(dw).data['operation']
     assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'voided'}
+
+
+def second_request_op(dw):
+    """A second, unrelated request with its own operation, signed through the real decide/advance path."""
+    from dealroom_sign.tests.test_delegation_grants import make_request
+    req2, slots2 = make_request(dw, 'fixture', 'Second NDA', [DAN, 'outside@example.test'])
+    other = FakeNative(dw)
+    other.access, other.work = slots2[DAN], slots2[DAN].workflow
+    other.work.item_ids = ['item']
+    original = sign_for.fetch_snapshot
+    sign_for.fetch_snapshot = lambda access: (other if access.pk == slots2[DAN].pk else dw.fake).envelope()
+    try:
+        url2 = f'{PREFIX}/requests/{req2.pk}/signers/{slots2[DAN].pk}/sign-for'
+        r = post(url2, {'values': {'f-title': 'Head of Ops'}, 'disclosure_hash': get(url2, login=BECKI).data['disclosure']['hash'],
+                        'client': {}, 'idempotency_key': 'second'}, login=BECKI)
+        assert r.status_code == 202, r.data
+    finally:
+        sign_for.fetch_snapshot = original
+    return other, slots2
+
+
+def test_committed_void_stops_forward_dispatch_but_not_other_requests(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['create_marks'] = 'lose'
+    first = run(dw)
+    assert first.state == 'fenced' and first.error == 'create_unconfirmed'
+    other, slots2 = second_request_op(dw)
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    dw.fake.create_marks(sign_for._mark_specs(first))                        # the lost create turns out to have committed
+    for index, mark in enumerate(m for m in dw.fake.fields if m['id'].startswith('m')):
+        mark['fieldMeta']['label'] = first.plan['marks'][index]['label']
+    boom = lambda work: (_ for _ in ()).throw(SignError('sign_transport_error', uncertain=True))
+    writes = len(dw.fake.writes)
+    factory = lambda op: other if op.access_id == slots2[DAN].pk else dw.fake
+    for _ in range(8):
+        sign_for.cancel_voided(boom)
+        sign_for.run_once(factory)
+    states = {op.access_id: op.state for op in DelegatedSigning.objects.all()}
+    assert states[slots2[DAN].pk] == 'signed'                                 # the unrelated request still completes
+    assert states[dw.slots[DAN].pk] == 'fenced' and len(dw.fake.writes) == writes   # nothing new was written after Void
+    assert not dw.fake.writes_of('complete') and not dw.fake.writes_of('sign_field')
+    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided'}   # shown at once
+
+
+def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['complete'] = 'lose'
+    op = run(dw)
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    dw.fake.status = 'CANCELLED'                                              # the cancel went through, its response was lost
+    assert sign_for.advance(op, dw.fake).error == 'voided'
+    assert panel(dw).data['operation']['reason'] == 'voided'
+
+
+def test_a_voided_request_cannot_be_signed_for(dw):
+    grant_to_becki(dw)
+    hash_ = panel(dw).data['disclosure']['hash']
+    sign_for.void_workflow(dw.slots[DAN].workflow)
+    r = sign(dw, hash_=hash_)
+    assert r.status_code == 409 and r.data['code'] == 'not_delegable' and dw.fake.writes == []
+
+
+def test_deadline_is_rechecked_after_the_last_read_and_before_finish(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    real_read = dw.fake.read
+    state = {'n': 0}
+    def slow_read():
+        state['n'] += 1
+        out = real_read()
+        if out and state['n'] == 99:
+            pass
+        return out
+    dw.fake.read = slow_read
+    original = sign_for._expired
+    calls = []
+    def expires_on_the_complete_check(op):
+        calls.append(op.step)
+        return op.step == 'complete'                                       # the check made after the secondaryId read
+    sign_for._expired = expires_on_the_complete_check
+    try:
+        op = run(dw)
+    finally:
+        sign_for._expired = original
+    assert op.state == 'fenced' and op.error == 'deadline_exceeded' and not dw.fake.writes_of('complete')
+
+
+def test_equal_timestamp_conflicting_mutations_are_not_a_confirmation(dw):
+    when = timezone.now().isoformat()
+    field = {'secondaryId': 'sec-f-sig'}
+    mine = {'type': 'DOCUMENT_FIELD_INSERTED', 'createdAt': when, 'data': {'fieldId': 'sec-f-sig', 'recipientId': 100, 'field': {'type': 'SIGNATURE', 'data': 'Dan'}}}
+    theirs = {'type': 'DOCUMENT_FIELD_INSERTED', 'createdAt': when, 'data': {'fieldId': 'sec-f-sig', 'recipientId': 100, 'field': {'type': 'SIGNATURE', 'data': 'Other'}}}
+    since = timezone.now() - timedelta(minutes=1)
+    assert sign_for._insert_audit([mine], field, 'Dan', since, 100) is True
+    assert sign_for._insert_audit([mine, theirs], field, 'Dan', since, 100) is False
+    assert sign_for._insert_audit([theirs, mine], field, 'Dan', since, 100) is False        # order never decides
+
+
+def test_certificate_attribution_is_bound_whole_to_the_recipients_row(dw):
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    sha = sign_for.hash_line(work.source_sha256)
+    impostor = line[:30] + ' someone else entirely'
+    swapped = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 340, impostor),
+               (10, 330, 'Outside outside@example.test'), (10, 310, line), (10, 290, sha)]
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf_pages([(WIDE, swapped)]))            # exact line sits under Outside, a lookalike under Dan
+    split = [(10, 380, 'Certificate of Completion'), (10, 360, f'Dan {DAN}'), (10, 346, line[:60]), (10, 334, line[60:]),
+             (10, 320, 'Outside outside@example.test'), (10, 290, sha)]
+    sign_for.check_certificate(work, pdf_pages([(WIDE, split)]))                   # a wrapped line is compared whole

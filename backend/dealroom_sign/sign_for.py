@@ -329,6 +329,11 @@ class NativeGateway:
 
     def __init__(self, access, ip='', ua=''):
         self.access, self.ip, self.ua = access, ip, ua
+        self.budget = 10.0
+
+    def set_budget(self, seconds):
+        """Native calls never wait longer than what is left of the operation's total budget."""
+        self.budget = min(10.0, float(seconds))
 
     def _client(self):
         return Documenso(SignCredential.objects.get(owner=self.access.workflow.owner, enabled=True))
@@ -363,7 +368,7 @@ class NativeGateway:
             headers['X-Forwarded-For'] = self.ip
         try:
             response = httpx.post(settings.SIGN_RECIPIENT_INTERNAL_URL.rstrip('/') + '/api/trpc/' + name,
-                                  json={'json': payload}, headers=headers, timeout=10, follow_redirects=False)
+                                  json={'json': payload}, headers=headers, timeout=self.budget, follow_redirects=False)
         except httpx.TransportError:
             raise SignError('sign_transport_error', uncertain=True) from None
         if response.status_code >= 500:
@@ -476,10 +481,13 @@ def op_view(op, can_void=False):
     mapping = {'decided': 'signing', 'staging': 'signing', 'completing': 'signing', 'signed': 'signed',
                'failed': 'failed', 'fenced': 'finishing', 'paused': 'finishing', 'terminal': 'failed'}
     out = {'state': mapping[op.state], 'op_id': str(op.pk)}
-    if op.state in ('failed', 'terminal'):
+    voided = op.state not in ('signed', 'failed') and op.access.workflow.voided_at is not None
+    if voided:                                          # a committed Void is shown at once, before the native cancel lands
+        out.update(state='failed', reason='voided')
+    elif op.state in ('failed', 'terminal'):
         out['reason'] = op.error or ('request_ended' if op.state == 'terminal' else 'failed')
-    stalled = op.state == 'fenced' and op.fenced_at and timezone.now() - op.fenced_at >= FENCE_ATTENTION
-    if stalled or op.state == 'paused':
+    stalled = not voided and op.state == 'fenced' and op.fenced_at and timezone.now() - op.fenced_at >= FENCE_ATTENTION
+    if stalled or (op.state == 'paused' and not voided):
         out.update(needs_attention=True, paused=op.state == 'paused', can_void=can_void)
     return out
 
@@ -610,6 +618,8 @@ def decide(row, access, delegate_binding, *, values, disclosure_hash, pages_view
         grant = matching_grant(principal, delegate, locked_access, now, lock=True)
         if grant is None:
             raise _denial(principal, delegate, now)
+        if Workflow.objects.filter(pk=locked_access.workflow_id, voided_at__isnull=False).exists():
+            raise SignForError('not_delegable', 'This request was voided.')
         if fence_for(locked_access) is not None:
             raise SignForError('slot_busy', 'slot_busy')
         if access_state(locked_access) != 'welcome':
@@ -709,12 +719,20 @@ def _insert_audit(audit, field, value, since, recipient_id):
         at = instant(row.get('createdAt'))
         if str(data.get('fieldId')) != str(secondary) or (since is not None and (at is None or at < since)):
             continue
-        if latest is None or (at, index) >= (latest[0], latest[1]):
-            latest = (at, index, row)
-    if latest is None or latest[2].get('type') != 'DOCUMENT_FIELD_INSERTED':
+        if latest is None or at > latest[0]:
+            latest = (at, [row])
+        elif at == latest[0]:
+            latest[1].append(row)                      # same instant: the native order is not authoritative
+    if latest is None:
         return False
-    data = latest[2].get('data') or {}
-    return (data.get('field') or {}).get('data') == value and str(data.get('recipientId')) == str(recipient_id)
+    outcomes = {(r.get('type'), json.dumps((r.get('data') or {}).get('field'), sort_keys=True), str((r.get('data') or {}).get('recipientId')))
+                for r in latest[1]}
+    if len(outcomes) != 1:
+        return False                                   # conflicting mutations share the latest timestamp
+    row = latest[1][0]
+    data = row.get('data') or {}
+    return (row.get('type') == 'DOCUMENT_FIELD_INSERTED' and (data.get('field') or {}).get('data') == value
+            and str(data.get('recipientId')) == str(recipient_id))
 
 
 def _completed_audit(audit, recipient_id, since):
@@ -757,12 +775,15 @@ def advance(op, gateway=None):
         return op
     _touch(op)
     now = timezone.now()
+    if hasattr(gateway, 'set_budget'):
+        gateway.set_budget(max(1.0, DEADLINE_SECONDS - (now - op.dispatched_at).total_seconds()) if op.dispatched_at else DEADLINE_SECONDS)
     try:
         envelope = gateway.read()
     except SignError:
         return op                                      # nothing to learn; try again next cycle
+    voided = op.access.workflow.voided_at is not None
     if envelope.get('status') in ('REJECTED', 'CANCELLED'):
-        _set(op, state='terminal', error='request_ended', completed_at=now)
+        _set(op, state='terminal', error='voided' if voided else 'request_ended', completed_at=now)
         _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
         return op
     recipient = _recipient(envelope, op.access) or {}
@@ -778,6 +799,10 @@ def advance(op, gateway=None):
             _fact(op, 'signer.delegation_fenced', {'reason': 'slot_expired'})
         return op
     if op.state == 'paused':
+        return op
+    if voided:                                          # a committed Void ends all forward dispatch (read-back above still runs)
+        if op.state == 'decided':
+            _set(op, state='terminal', error='voided', completed_at=now)
         return op
     if op.state == 'fenced':
         return _recover_fenced(op, gateway, envelope)
@@ -928,6 +953,8 @@ def _complete(op, gateway):
     _set(op, state='completing', step='complete')
     secondary = (gateway.read().get('secondaryId') or '')
     document_id = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
+    if _expired(op):                                    # the read above may have used the last of the budget
+        return _fence(op, 'deadline_exceeded')
     _set(op, step='complete:dispatched')                # journaled before the call: a restart only reads back
     try:
         gateway.complete(document_id)
@@ -1152,22 +1179,32 @@ def _mark_at(page, mark):
     return any(wanted in _flat(text) and x0 <= px <= x1 and y_low <= py <= y_high for text, px, py in _text_items(page))
 
 
-def _line_in_row(page, op):
-    """The delegate line sits in the recipient's own row: same column as their email, directly below it, with no
-    other email between them (rows are stacked, one recipient per row)."""
+def _row_text(page, op):
+    """The text inside the recipient's own row: the fragments in their column from just below their email down to
+    the next email (the next recipient's row). The delegate line is one text run that may wrap into several
+    fragments, so it is compared whole against this region."""
     items = _text_items(page)
     email = (op.access.email or '').lower()
-    own = [(x, y) for text, x, y in items if email and email in text.lower()]
-    prefix = _flat(certificate_line(op))[:24]
-    lines = [(x, y) for text, x, y in items if _flat(text).startswith(prefix)]
-    for ex, ey in own:
-        for lx, ly in lines:
-            if abs(lx - ex) > 6 or ly > ey:
-                continue
-            others = [1 for text, x, y in items if '@' in text and email not in text.lower() and abs(x - ex) <= 6 and ly < y < ey]
-            if not others:
-                return True
-    return False
+    others = {(r.get('email') or '').lower() for r in op.access.workflow.recipients} - {email, ''}
+    result = []
+    for ex, ey in [(x, y) for text, x, y in items if email and email in text.lower() and not text.startswith('Signed by')]:
+        # another recipient's row starts at an item naming their email (an attribution line that merely mentions an
+        # email is not a row boundary)
+        below = [y for text, x, y in items if abs(x - ex) <= 6 and y < ey and not text.startswith('Signed by')
+                 and any(o in text.lower() for o in others)]
+        floor = max(below) if below else float('-inf')
+        width = float(page.mediabox.width)
+        # one column: from this column's left edge to a third of the page (the other columns of the row start further right)
+        fragments = sorted([(y, x, text) for text, x, y in items if ex - 6 <= x <= ex + 0.34 * width and floor < y < ey],
+                           key=lambda f: (-f[0], f[1]))
+        result.append(_flat(' '.join(text for _, _, text in fragments)))
+    return result
+
+
+def _line_in_row(page, op):
+    squash = lambda text: re.sub(r'\s+', '', text)        # a wrapped run may break anywhere, even inside a word
+    wanted = squash(certificate_line(op))
+    return any(wanted in squash(region) for region in _row_text(page, op))
 
 
 def _certificate_pages_ok(pages, ops, source_sha256):
@@ -1176,7 +1213,7 @@ def _certificate_pages_ok(pages, ops, source_sha256):
     texts = [_flat(p.extract_text()) for p in pages]
     if not any(hash_line(source_sha256) in text for text in texts):
         return False
-    return all(any(_flat(certificate_line(op)) in text and _line_in_row(page, op) for text, page in zip(texts, pages)) for op in ops)
+    return all(any(_line_in_row(page, op) for page in pages) for op in ops)
 
 
 def check_certificate(workflow, certificate_pdf, sealed_pdf=None):

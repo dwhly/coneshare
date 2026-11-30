@@ -110,3 +110,14 @@ Board evidence: the 6th failure in the first full run was `test_sign_prompt.py::
 | 3 | Workflow lock across remote reads (reviewer: acceptable as SHOULD-ADDRESS) | unchanged; needs the Postgres harness and a `reconcile` refactor outside D3 |
 
 Board full-suite evidence: the stock-environment run shows the five known baseline failures (`test_brand_labels`, three `test_cloud_edition`, `test_service`) plus `test_hermes_session_attach::test_abrupt_viewer_cancellation_does_not_end_shared_child`, which passed twice on its own and failed only while the Send suite and the reviewer ran on the same host. The final run is in `evidence/board-head-full.txt`.
+
+**r3: CHANGES-REQUIRED (fixed 2, 9, 14, 15; partial 4, 7, 13, 16, 17; new 18). Folded in the r3 fold commits:**
+
+| # | r3 finding | Fold |
+|---|---|---|
+| 4 | equal-timestamp ties broken by response order | mutations sharing the latest timestamp that disagree are not a confirmation, whatever their order; `test_equal_timestamp_conflicting_mutations_are_not_a_confirmation` |
+| 7 | only a 24-character prefix located in the row | the whole attribution (whitespace-insensitive, since Konva wraps by character) is compared against the text of the recipient's own row region (from their email down to the next recipient's email); `test_certificate_attribution_is_bound_whole_to_the_recipients_row` |
+| 16 | lost cancel response became `request_ended`; Void not shown at once | a committed Void is shown at once as `failed/voided` and `request_ended` is replaced by `voided` when the request was voided; `test_cancellation_seen_after_a_lost_response_keeps_the_void_reason` |
+| 17 | deadline checked before another remote read | re-checked after the last read and before the Finish dispatch; the gateway's HTTP timeout is bounded by the remaining budget; `test_deadline_is_rechecked_after_the_last_read_and_before_finish` |
+| 18 | after a committed Void, forward dispatch continued while the native cancel was backing off | `advance` stops all forward dispatch for a voided workflow (read-back, completion detection and terminal handling continue), `decide` refuses a voided request; `test_committed_void_stops_forward_dispatch_but_not_other_requests`, `test_a_voided_request_cannot_be_signed_for` |
+| 13 | `or True` again; second-slot test bypassed decision/dispatch; board baseline | tautology replaced by a real two-request test; **second-slot progression through the real decide/advance path is still not exercised** (it needs a second delegable principal in the fake native; the writer path is the module's own `_set`) and the Postgres tests remain unwritten; matched board baseline: see `evidence/board-base-full.txt` vs `board-head-full.txt` |
