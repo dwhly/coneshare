@@ -19,6 +19,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import timedelta
 
+import httpx
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
@@ -43,6 +44,7 @@ DEADLINE_SECONDS = 35
 COLUMN_ONE_PERCENT = 30      # render-certificate.ts: columnWidthPercentages = [30, 30, 40]
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
+VOID_IN_FLIGHT = 'signer.delegation_void_in_flight'
 
 _state = threading.local()
 
@@ -325,12 +327,52 @@ def fetch_snapshot(access):
     return envelope
 
 
+class DeadlineTransport(httpx.BaseTransport):
+    """An HTTPX transport that bounds ONE native call by the operation's absolute wall-clock deadline.
+
+    HTTPX timeouts are per phase (connect, each write, each read), so a slow-but-steady peer can keep a call alive
+    long past the budget. Here the whole exchange (connection set-up, upload, response headers and body) runs as
+    one asyncio task cancelled at the deadline: on expiry the connection is closed mid-flight and the call raises
+    `deadline_exceeded` with `uncertain=True` (the peer may already have acted; the caller journals it as an
+    unknown outcome and never re-sends). Every request of a paginated read goes through here against the same
+    deadline. `inner` is an async transport (tests); None means HTTPX's own, with the environment's proxy rules."""
+
+    def __init__(self, gateway):
+        self.gateway, self.inner = gateway, None
+
+    def handle_request(self, request):
+        import asyncio
+        left = self.gateway._remaining()                  # raises deadline_exceeded once the budget is spent
+        body = request.read()
+
+        async def exchange():
+            # HTTPX's own phase timeouts sit just beyond the deadline, so the deadline is what ends the call
+            async with httpx.AsyncClient(transport=self.inner, timeout=httpx.Timeout(left + 1.0), follow_redirects=False,
+                                         trust_env=self.inner is None) as client:
+                outgoing = client.build_request(request.method, request.url, headers=request.headers, content=body)
+                response = await client.send(outgoing, stream=True)
+                try:
+                    raw = b''.join([chunk async for chunk in response.aiter_raw()])
+                finally:
+                    await response.aclose()
+                return response.status_code, response.headers.multi_items(), raw, response.extensions.get('http_version')
+
+        try:
+            status_code, headers, raw, version = asyncio.run(asyncio.wait_for(exchange(), timeout=left))
+        except TimeoutError:
+            raise SignError('deadline_exceeded', uncertain=True) from None
+        extensions = {'http_version': version} if version else {}
+        return httpx.Response(status_code, headers=headers, stream=httpx.ByteStream(raw), request=request, extensions=extensions)
+
+
 class NativeGateway:
-    """The principal's slot as the worker sees it: owner API for marks, the private listener for the slot."""
+    """The principal's slot as the worker sees it: owner API for marks, the private listener for the slot.
+    Every call, on both transports, is bounded by ONE absolute deadline (`DeadlineTransport`)."""
 
     def __init__(self, access, ip='', ua=''):
         self.access, self.ip, self.ua = access, ip, ua
         self.deadline = None
+        self.transport = DeadlineTransport(self)
 
     def set_budget(self, seconds):
         """The operation's remaining total budget, as an absolute deadline every native call is clipped to."""
@@ -348,9 +390,9 @@ class NativeGateway:
         return min(10.0, left)
 
     def _client(self):
-        client = Documenso(SignCredential.objects.get(owner=self.access.workflow.owner, enabled=True))
         import httpx
-        client.http.timeout = httpx.Timeout(self._remaining())      # recomputed for EVERY owner-API call
+        client = Documenso(SignCredential.objects.get(owner=self.access.workflow.owner, enabled=True), transport=self.transport)
+        client.http.timeout = httpx.Timeout(self._remaining())
         return client
 
     def read(self):
@@ -382,8 +424,9 @@ class NativeGateway:
         if self.ip:
             headers['X-Forwarded-For'] = self.ip
         try:
-            response = httpx.post(settings.SIGN_RECIPIENT_INTERNAL_URL.rstrip('/') + '/api/trpc/' + name,
-                                  json={'json': payload}, headers=headers, timeout=self._remaining(), follow_redirects=False)
+            with httpx.Client(transport=self.transport, timeout=httpx.Timeout(self._remaining()), follow_redirects=False) as client:
+                response = client.post(settings.SIGN_RECIPIENT_INTERNAL_URL.rstrip('/') + '/api/trpc/' + name,
+                                       json={'json': payload}, headers=headers)
         except httpx.TransportError:
             raise SignError('sign_transport_error', uncertain=True) from None
         if response.status_code >= 500:
@@ -497,7 +540,10 @@ def op_view(op, can_void=False):
                'failed': 'failed', 'fenced': 'finishing', 'paused': 'finishing', 'terminal': 'failed'}
     out = {'state': mapping[op.state], 'op_id': str(op.pk)}
     voided = op.state not in ('signed', 'failed') and op.access.workflow.voided_at is not None
-    if voided:                                          # a committed Void is shown at once, before the native cancel lands
+    if op.access.workflow.voided_at is not None and _void_in_flight(op):
+        voided = True                                   # Void committed while a write was in flight: needs reconciling
+        out.update(state='failed', reason='voided_in_flight')
+    elif voided:                                        # a committed Void is shown at once, before the native cancel lands
         out.update(state='failed', reason='voided')
     elif op.state in ('failed', 'terminal'):
         out['reason'] = op.error or ('request_ended' if op.state == 'terminal' else 'failed')
@@ -790,6 +836,51 @@ def _stop(op):
     return None
 
 
+def _in_flight(op):
+    """A native write is journaled as dispatched and its outcome is not recorded yet: it may be on the wire."""
+    return op.state in ('staging', 'completing') and (op.step.endswith(':dispatched') or bool((op.plan or {}).get('comp_dispatched')))
+
+
+def _authorize(op, **journal):
+    """The check-then-dispatch boundary of ONE native write, serialised with Void: `void_workflow` takes the same
+    Workflow row lock. Under that lock a committed Void stops the write, a spent budget fences it, and otherwise the
+    call is journaled as dispatched in the SAME transaction. The lock is released before the call is sent (no HTTP
+    under a database lock), so a Void that commits from here on finds the journaled call and reports it in flight
+    (`void_workflow`); it can never commit unseen in between. A row already locked (a Void committing, a
+    reconcile) means: send nothing now, the next cycle comes back. Returns the op to hand back, or None to send."""
+    from django.db import OperationalError
+    expired = False
+    try:
+        with transaction.atomic(), locks_held():
+            locked = Workflow.objects.select_for_update(nowait=True).get(pk=op.access.workflow_id)
+            if locked.voided_at is not None:
+                return op
+            expired = _expired(op)
+            if not expired:
+                DelegatedSigning.objects.filter(pk=op.pk).update(**journal)
+                row = SignatureRequest.objects.filter(workflow_id=op.access.workflow_id).first()
+                if row:
+                    bump(row.pk)
+    except OperationalError:
+        return op
+    if expired:
+        return _fence(op, 'deadline_exceeded')
+    for key, value in journal.items():
+        setattr(op, key, value)
+    return None
+
+
+def _spent(op):
+    """The budget ran out inside a call or its read-back. A journaled write whose answer did not arrive in time is an
+    unknown outcome: fenced as `outcome_unknown`, never re-sent (positive read-back of completion, or Void, only)."""
+    if op.state not in ('staging', 'completing'):
+        return op
+    reason = 'outcome_unknown' if _in_flight(op) else 'deadline_exceeded'
+    _set(op, state='fenced', error=reason, fenced_at=op.fenced_at or timezone.now())
+    _fact(op, 'signer.delegation_fenced', {'reason': reason, 'call': op.step, 'cause': 'deadline_exceeded'})
+    return op
+
+
 def _touch(op):
     """Fair scheduling: an op that was just looked at goes to the back of the queue (no revision bump)."""
     now = timezone.now()
@@ -816,6 +907,15 @@ def advance(op, gateway=None):
         _set(op, state='terminal', error='voided' if voided else 'request_ended', completed_at=now)
         _fact(op, 'signer.delegation_terminal', {'status': envelope.get('status')})
         return op
+    try:
+        return _forward(op, gateway, envelope, voided, now)
+    except SignError as exc:
+        if exc.code != 'deadline_exceeded':
+            raise
+        return _spent(op)
+
+
+def _forward(op, gateway, envelope, voided, now):
     recipient = _recipient(envelope, op.access) or {}
     if recipient.get('signingStatus') == 'SIGNED':
         done = _completed_audit(gateway.audit(), op.access.native_recipient_id, op.dispatched_at)
@@ -837,7 +937,7 @@ def advance(op, gateway=None):
     if op.state == 'fenced':
         return _recover_fenced(op, gateway, envelope)
     if _expired(op) and op.state in ('staging', 'completing'):
-        return _fence(op, 'deadline_exceeded')       # the op's total budget is spent: positive evidence or Void only
+        return _spent(op)                             # the op's total budget is spent: positive evidence or Void only
     if op.state == 'decided':
         _set(op, state='staging', step='marks', dispatched_at=now)
     return _stage(op, gateway, envelope)
@@ -881,9 +981,8 @@ def _stage(op, gateway, envelope):
         return _compensate(op, gateway, op.error or 'compensation')
     # --- step 1: create marks (never re-sent after an ambiguous dispatch) ---
     if op.step == 'marks':
-        if (stopped := _stop(op)) is not None:
+        if (stopped := _authorize(op, step='marks:dispatched')) is not None:
             return stopped
-        _set(op, step='marks:dispatched')
         try:
             ids = gateway.create_marks(_mark_specs(op))
         except SignError as exc:
@@ -903,9 +1002,8 @@ def _stage(op, gateway, envelope):
     for fid, planned in _planned_values(op, marks):
         if fid in op.plan['done']:
             continue
-        if (stopped := _stop(op)) is not None:
+        if (stopped := _authorize(op, step=f'field:{fid}:dispatched')) is not None:
             return stopped
-        _set(op, step=f'field:{fid}:dispatched')
         try:
             gateway.sign_field(fid, planned['type'], planned['value'])
         except SignError as exc:
@@ -983,9 +1081,9 @@ def _complete(op, gateway):
     _set(op, state='completing', step='complete')
     secondary = (gateway.read().get('secondaryId') or '')
     document_id = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
-    if (stopped := _stop(op)) is not None:           # the read above may have used the budget or raced a Void
+    # the read above may have used the budget or raced a Void; journaled before the call: a restart only reads back
+    if (stopped := _authorize(op, step='complete:dispatched')) is not None:
         return stopped
-    _set(op, step='complete:dispatched')                # journaled before the call: a restart only reads back
     try:
         gateway.complete(document_id)
     except SignError as exc:
@@ -1057,7 +1155,8 @@ def _compensate(op, gateway, reason):
                 break
             call = calls[0]
             plan['comp_dispatched'] = list(call)
-            _set(op, plan=plan)                                  # journaled before the native call
+            if (stopped := _authorize(op, plan=plan)) is not None:   # journaled before the native call, Void-serialised
+                return stopped
             kind, fid, field_type = call
             if kind == 'uninsert':
                 gateway.uninsert(fid, field_type)
@@ -1098,15 +1197,27 @@ def void_workflow(workflow):
     """Void: commit `voided_at` under the Workflow lock; the native cancel is the dispatcher's job (`cancel_voided`),
     after this has committed. Returns (voided, reason). A request already published cannot be voided."""
     with transaction.atomic():
-        locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
+        locked = Workflow.objects.select_for_update().get(pk=workflow.pk)   # the dispatcher's boundary lock (`_authorize`)
         if locked.state == 'done':
             return False, 'already_signed'
+        # a write the dispatcher journaled before this lock was ours may still land: never report that Void as clean
+        in_flight = [op for op in DelegatedSigning.objects.select_related('access').filter(
+            access__workflow_id=locked.pk, state__in=('staging', 'completing')) if _in_flight(op)]
         if locked.voided_at is None:
             Workflow.objects.filter(pk=locked.pk).update(voided_at=timezone.now())
+        for op in in_flight:
+            record_private_fact(locked, VOID_IN_FLIGHT, f'void_in_flight:{op.pk}',
+                                {'recipient_id': op.access.native_recipient_id, 'delegation': str(op.pk), 'call': op.step})
         row = SignatureRequest.objects.filter(workflow=locked).first()
         if row:
             bump(row.pk)
-    return True, ''
+    return True, 'in_flight' if in_flight else ''
+
+
+def _void_in_flight(op):
+    from .models import ObservedSignEvent
+    return ObservedSignEvent.objects.filter(workflow_id=op.access.workflow_id, kind=VOID_IN_FLIGHT,
+                                            source_id=f'void_in_flight:{op.pk}').exists()
 
 
 def cancel_voided(cancel=None):
@@ -1134,8 +1245,12 @@ def cancel_voided(cancel=None):
         if row:
             SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
             bump(row.pk)
-        DelegatedSigning.objects.filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE).update(
-            state='terminal', error='voided', completed_at=timezone.now())
+        from .models import ObservedSignEvent
+        reconcile = [s.split(':', 1)[1] for s in ObservedSignEvent.objects.filter(workflow=work, kind=VOID_IN_FLIGHT)
+                     .values_list('source_id', flat=True)]
+        active = DelegatedSigning.objects.filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE)
+        active.filter(pk__in=reconcile).update(state='terminal', error='voided_in_flight', completed_at=timezone.now())
+        active.update(state='terminal', error='voided', completed_at=timezone.now())
     return work
 
 

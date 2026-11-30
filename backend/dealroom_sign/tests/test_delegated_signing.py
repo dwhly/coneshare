@@ -1592,15 +1592,22 @@ def test_each_native_call_is_clipped_to_what_is_left_of_the_budget(dw, monkeypat
     clock['t'] = 1000.0
     gateway.set_budget(35); clock['t'] += 33
     seen = []
-    import httpx
-    monkeypatch.setattr(httpx, 'post', lambda *a, **k: seen.append(k['timeout']) or (_ for _ in ()).throw(httpx.ConnectError('x')))
-    monkeypatch.setattr(sign_for.settings, 'FLEET_PROXY_KEY_FILE', str(PACKAGE / 'migrations/0005_delegated_signing.py'), raising=False)
+    import asyncio
+
+    def wait_for(coro, timeout):                                            # the wall-clock bound of the whole call
+        seen.append(timeout)
+        coro.close()
+        raise TimeoutError
+    monkeypatch.setattr(asyncio, 'wait_for', wait_for)
+    key = PACKAGE / 'tests' / '__init__.py'                                 # any readable one-line file
+    monkeypatch.setattr(sign_for.settings, 'FLEET_PROXY_KEY_FILE', str(key), raising=False)
     monkeypatch.setattr(sign_for.settings, 'SIGN_RECIPIENT_INTERNAL_URL', 'http://127.0.0.1:1', raising=False)
     from dealroom_sign import recipient_proxy
     monkeypatch.setattr(recipient_proxy, 'origin', lambda: 'https://sign.example.test')
-    with pytest.raises(SignError):
+    with pytest.raises(SignError) as late:
         gateway._trpc('x', {})
-    assert seen and abs(seen[0] - 2.0) < 1e-6                               # the transport timeout is the remaining 2 s
+    assert late.value.code == 'deadline_exceeded' and late.value.uncertain
+    assert seen and abs(seen[0] - 2.0) < 1e-6                               # the call's deadline is the remaining 2 s
 
 
 def test_certificate_row_uses_only_the_first_rendered_column(dw):

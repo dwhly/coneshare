@@ -726,4 +726,5 @@ class DelegationVoidView(DelegationView):
         voided, reason = sign_for.void_workflow(row.workflow)
         if not voided:
             raise sign_for.SignForError(reason, reason)
-        return Response({'voided': True})
+        # a write journaled before Void took the lock may still land: say so, never a clean void (r5 #18)
+        return Response({'voided': True, **({'reconciliation': 'pending'} if reason == 'in_flight' else {})})
