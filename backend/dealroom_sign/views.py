@@ -44,7 +44,7 @@ from .requests import (
 )
 from .serializers import (
     GrantCreateSerializer, GrantRenewSerializer, ResolveSerializer, SignForSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
-    SendInputSerializer, SignatureExportInputSerializer, WorkflowSerializer,
+    CandidatesSerializer, SendInputSerializer, SignatureExportInputSerializer, WorkflowSerializer,
 )
 from .storage import source_bytes
 from .validation import digest, validate_recipients
@@ -117,10 +117,15 @@ class SigningEnvelopeViewSet(viewsets.ReadOnlyModelViewSet):
         version = room_version(room, data['version_id'])
         if not SignCredential.objects.filter(owner=request.user, enabled=True).exists():
             raise ValidationError('Configure your per-staff Sign credential first.')
+        bad = delegation.check_designations(data['board_id'], data['recipients'], data.get('doc_type'), data.get('designated_delegates')) \
+            if data.get('designated_delegates') else None
+        if bad:
+            return Response({'code': 'designated_delegate_invalid', 'reason': bad['reason'], 'reason_code': bad['code']}, status=422)
         try:
             workflow = command(owner=request.user, room=room, version=version, recipients=data['recipients'],
                 idempotency_key=data['idempotency_key'], board_id=data.get('board_id'), task_ref=data.get('task_ref'),
-                requester=data.get('requester'), title=data.get('title'), placement=data.get('placement'))
+                requester=data.get('requester'), title=data.get('title'), placement=data.get('placement'),
+                doc_type=data.get('doc_type'), designated_delegates=data.get('designated_delegates'))
         except PlacementRequired as exc:
             return Response(exc.result, status=409)
         return Response(WorkflowSerializer(workflow).data, status=201)
@@ -643,7 +648,7 @@ class DelegationGrantListView(DelegationView):
         grant, created = delegation.create_grant(binding, via=request.board_context['via'],
             delegate_login=data['delegate_login'], scope_kind=scope_kind, expires_at=data.get('expires_at'),
             notify_principal=data['notify_principal'], idempotency_key=data['idempotency_key'],
-            request_row=row, access=access)
+            request_row=row, access=access, doc_types=data.get('doc_types'), counterparties=data.get('counterparties'))
         if created:
             delegation_mail.on_grant(grant, 'grant_created')
         return Response(delegation.serialize(grant), status=201 if created else 200)
@@ -670,6 +675,20 @@ class DelegationGrantRenewView(DelegationView):
         if created:
             delegation_mail.on_grant(grant, 'grant_renewed')
         return Response(delegation.serialize(grant), status=201 if created else 200)
+
+
+class GrantCandidatesView(DelegationView):
+    """D5: who may sign for these principals on a request like this one. A read, so the board's service session (the
+    agent) may ask; it authenticates like every board route and writes nothing. The grant, renew, revoke and sign-for
+    routes stay human-only."""
+
+    @extend_schema(request=CandidatesSerializer, responses={200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT})
+    def post(self, request):
+        binding = getattr(request, 'board_binding', None)
+        if binding is None or not binding.enabled:
+            raise PermissionDenied('forbidden')
+        data = self.body(CandidatesSerializer, request)
+        return Response(delegation.candidates(binding, data))
 
 
 class DelegationAuditView(DelegationView):

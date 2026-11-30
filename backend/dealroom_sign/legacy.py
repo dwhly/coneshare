@@ -5,7 +5,7 @@ from .models import SignatureRequest
 from .requests import board_config
 
 
-def legacy_request(work, board_id, task_ref, *, creator=None, apply=True, requester=None, title=None):
+def legacy_request(work, board_id, task_ref, *, creator=None, apply=True, requester=None, title=None, doc_type=None, designated_delegates=None):
     """Validate even on dry runs; callers own the workflow/import transaction.
 
     The creator FK identifies a Send account. A shared legacy JWT does not verify
@@ -32,15 +32,21 @@ def legacy_request(work, board_id, task_ref, *, creator=None, apply=True, reques
     context = {'identity':'legacy_reported', 'creator_login':None}
     if requester is not None:
         context['requester'] = requester
+    if designated_delegates:
+        context['designated_delegates'] = designated_delegates
     row, _ = SignatureRequest.objects.get_or_create(workflow=work, defaults={
         'board_id':board_id, 'creator':creator, 'title':work.title,
         'kind':'out' if requester is not None or title is not None else 'unknown',
         'task_ref':task_ref, 'room':work.room, 'state':work.state,
-        'source_context':context})
+        'source_context':context, 'doc_type':doc_type})
     # Recheck the winner of a concurrent get_or_create before accepting a replay.
     if row.board_id != board_id or row.task_ref != task_ref:
         raise ValidationError('Existing request mapping conflict.')
     if ((requester is not None and row.source_context.get('requester') != requester)
             or (title is not None and row.title != title)):
         raise ValidationError('Existing sender metadata conflict.')
+    # D5: the document type is set once, by the first creation; a replay may repeat it but never change it.
+    if ((doc_type is not None and row.doc_type != doc_type)
+            or (designated_delegates and row.source_context.get('designated_delegates') != designated_delegates)):
+        raise ValidationError('Existing delegation metadata conflict.')
     return row

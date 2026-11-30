@@ -68,6 +68,15 @@ class TaskReferenceSerializer(StrictInputSerializer):
     title = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
+DOC_TYPE_CHOICES = ('nda', 'order_form', 'contract', 'offer_letter', 'other')
+
+
+class DesignatedDelegateSerializer(StrictInputSerializer):
+    """The sender's \"Becki signs for Dan\" pick (D5). It is revalidated, and it grants nothing."""
+    principal_email = serializers.CharField(max_length=254)
+    delegate_login = serializers.CharField(max_length=254)
+
+
 class SendInputSerializer(StrictInputSerializer):
     room_id = serializers.CharField(max_length=64)
     version_id = serializers.CharField(max_length=64)
@@ -78,6 +87,8 @@ class SendInputSerializer(StrictInputSerializer):
     task_ref = TaskReferenceSerializer(required=False, allow_null=True)
     requester = serializers.JSONField(required=False)
     title = serializers.CharField(max_length=500, required=False)
+    doc_type = serializers.ChoiceField(choices=list(DOC_TYPE_CHOICES), required=False)
+    designated_delegates = DesignatedDelegateSerializer(many=True, required=False, max_length=5)
 
     def validate_requester(self, value):
         try:
@@ -91,7 +102,7 @@ class SendInputSerializer(StrictInputSerializer):
     def validate(self, data):
         if 'task_ref' in data and not data.get('board_id'):
             raise serializers.ValidationError('A task reference requires a board ID.')
-        if any(field in data for field in ('requester', 'title')) and not data.get('board_id'):
+        if any(field in data for field in ('requester', 'title', 'doc_type', 'designated_delegates')) and not data.get('board_id'):
             raise serializers.ValidationError('Sender metadata requires a board ID.')
         return data
 
@@ -120,6 +131,16 @@ class GrantCreateSerializer(StrictInputSerializer):
     expires_at = serializers.DateTimeField(required=False, allow_null=True)
     notify_principal = serializers.BooleanField(default=True)
     idempotency_key = serializers.CharField(min_length=1, max_length=200)
+    doc_types = serializers.ListField(child=serializers.CharField(max_length=40), required=False, max_length=5)        # D5
+    counterparties = serializers.ListField(child=serializers.CharField(max_length=254), required=False, max_length=25)  # D5
+
+
+class CandidatesSerializer(StrictInputSerializer):
+    """D5: the read-only lookup. Everything the board resolved from the draft; nothing here can write."""
+    principal_emails = serializers.ListField(child=serializers.CharField(max_length=254), min_length=1, max_length=5)
+    doc_type = serializers.ChoiceField(choices=list(DOC_TYPE_CHOICES), required=False, allow_null=True)
+    counterparty_emails = serializers.ListField(child=serializers.EmailField(max_length=254), required=False, max_length=25)
+    delegate_login = serializers.CharField(max_length=254, required=False)
 
 
 class SignForSerializer(StrictInputSerializer):

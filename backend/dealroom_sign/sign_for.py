@@ -248,7 +248,7 @@ def signature_page_sizes(access, envelope):
 
 
 def _scope_label(grant):
-    return delegation.SCOPE_LABELS.get(grant.scope_kind, grant.scope_kind)
+    return delegation.scope_label(grant)
 
 
 def build_plan(*, op_id, access, row, envelope, principal, delegate, grant, values, via, sizes, preview=False):
@@ -692,14 +692,17 @@ def op_view(op, can_void=False):
 
 
 def matching_grant(principal, delegate, access, now, *, lock=False):
-    """Most specific valid grant: this request's one-off, then standing `all`; newest first."""
+    """Most specific valid grant that covers this slot: its one-off, then a document-type or counterparty grant, then
+    standing `all`; newest first. The request's facts are read fresh on every call."""
     base = SigningGrant.objects.filter(principal=principal, delegate=delegate, revoked_at__isnull=True,
                                        expires_at__gt=now, board_id=principal.board_id)
     if lock:
         base = base.select_for_update(of=('self',))
-    for grant in list(base.filter(scope_kind='request', access=access).order_by('-created_at', '-pk')) + \
-            list(base.filter(scope_kind='all').order_by('-created_at', '-pk')):
-        if delegation.grant_is_valid(grant, now):
+    facts = delegation.request_facts(access)
+    newest = ('-created_at', '-pk')
+    for grant in list(base.filter(scope_kind='request', access=access).order_by(*newest)) + \
+            list(base.filter(scope_kind__in=delegation.SCOPED).order_by(*newest)) + list(base.filter(scope_kind='all').order_by(*newest)):
+        if delegation.grant_is_valid(grant, now) and delegation.grant_covers(grant, access, facts):
             return grant
     return None
 
@@ -721,8 +724,11 @@ def panel(request, row, access, delegate):
                 'blocked': None if latest else ({'code': code, 'reason': reason} if holder else {'code': 'no_grant', 'reason': 'no_grant'}),
                 **({'operation': op_view(latest, can_void)} if latest else {})}
     if grant is None:
+        scoped = delegation.live_scoped_kinds(principal, delegate, now)
+        none = {'code': 'out_of_scope', 'reason': delegation.out_of_scope_reason(principal, delegate, scoped, to_you=True)} if scoped \
+            else {'code': 'no_grant', 'reason': 'no_grant'}
         return {'principal': stub, 'grant': None, 'fields': [], 'mark_text': '', 'disclosure': None,
-                'blocked': None if latest else {'code': 'no_grant', 'reason': 'no_grant'},
+                'blocked': None if latest else none,
                 **({'operation': op_view(latest, can_void)} if latest else {})}
     pname = display_name(principal)
     blocked = None
@@ -772,7 +778,10 @@ def record_review_view(access, delegate):
 
 
 def _denial(principal, delegate, now):
-    """Why no grant applies: revoked (including voided by a binding change), expired, or never given."""
+    """Why no grant applies: it does not cover this request, revoked (including voided by a binding change), expired, or never given."""
+    kinds = delegation.live_scoped_kinds(principal, delegate, now)
+    if kinds:
+        return SignForError('out_of_scope', delegation.out_of_scope_reason(principal, delegate, kinds, to_you=True))
     ever = SigningGrant.objects.filter(principal=principal, delegate=delegate, board_id=principal.board_id)
     if ever.filter(revoked_at__isnull=False).exists() or ever.filter(expires_at__gt=now).exists():
         return SignForError('revoked', 'revoked')
@@ -1763,6 +1772,7 @@ def notify_slot_open(access, envelope):
     now = timezone.now()
     grants = SigningGrant.objects.select_related('delegate__send_user').filter(
         principal=principal, revoked_at__isnull=True, expires_at__gt=now, board_id=row.board_id)
-    delegates = {g.delegate_id: g.delegate for g in grants if g.scope_kind == 'all' or g.access_id == access.pk}
+    facts = delegation.request_facts(access)
+    delegates = {g.delegate_id: g.delegate for g in grants if delegation.grant_covers(g, access, facts)}
     from . import delegation_mail
     delegation_mail.on_slot_open(access, row, principal, list(delegates.values()))

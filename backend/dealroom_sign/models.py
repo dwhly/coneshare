@@ -141,6 +141,9 @@ class SignatureRequest(models.Model):
     audit_as_of = models.DateTimeField(null=True, default=None)
     # D3: request-wide, monotonic; bumped with every delegation decision and op state change.
     delegation_revision = models.PositiveBigIntegerField(default=0)
+    # D5: set once by the human sender; null matches only `all` and `request` grants.
+    doc_type = models.CharField(max_length=16, null=True, blank=True, default=None,
+        choices=[('nda', 'NDA'), ('order_form', 'Order form'), ('contract', 'Contract'), ('offer_letter', 'Offer letter'), ('other', 'Other')])
 
     class Meta:
         indexes = [models.Index(fields=['board_id', 'state', 'created_at'], name='sign_request_board_state')]
@@ -255,8 +258,9 @@ class SigningGrant(models.Model):
     delegate = models.ForeignKey(BoardStaffBinding, on_delete=models.PROTECT, related_name='grants_received')
     principal_epoch = models.PositiveBigIntegerField()
     delegate_epoch = models.PositiveBigIntegerField()
-    # D1 accepts 'all' and 'request'; the column stays wide enough for 'doc_types'/'counterparties' (D5).
-    scope_kind = models.CharField(max_length=24, choices=[('all', 'All requests'), ('request', 'Only this request')])
+    # D5 adds 'doc_types' and 'counterparties'; their lists live in `scope` (v:1) and are as immutable as the row.
+    scope_kind = models.CharField(max_length=24, choices=[('all', 'All requests'), ('request', 'Only this request'),
+                                                          ('doc_types', 'Only these document types'), ('counterparties', 'Only these counterparties')])
     scope = models.JSONField(default=dict)
     request = models.ForeignKey(SignatureRequest, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
     access = models.ForeignKey(SignerAccess, null=True, blank=True, on_delete=models.PROTECT, related_name='+')

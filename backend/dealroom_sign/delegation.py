@@ -5,6 +5,7 @@ D1 only stores and shows grants: nothing here signs, sends mail or touches Sign.
 Grant events are board-scoped (`GrantEvent`); they are never written to the organisation-wide
 `dealroom.Activity`.
 """
+import re
 import secrets
 from datetime import timedelta, timezone as dt_timezone
 
@@ -17,7 +18,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from .board_auth import HUMAN_VIAS
 from .counterparty import access_state
-from .models import BoardStaffBinding, GrantEvent, SigningGrant
+from .models import BoardStaffBinding, GrantEvent, SignatureRequest, SigningGrant, Workflow
 from .requests import scoped_request
 
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -25,8 +26,12 @@ DEFAULT_TERM = timedelta(days=365)       # "12 months"
 MAX_TERM = timedelta(days=366)
 ENDED_REQUEST_STATES = {'done', 'cancelled', 'declined', 'failed', 'quarantined'}
 SCOPE_LABELS = {'all': 'All requests', 'request': 'Only this request'}
-D1_SCOPES = {'all', 'request'}
-LATER_SCOPES = {'doc_types', 'counterparties'}
+DOC_TYPES = {'nda': 'NDA', 'order_form': 'Order form', 'contract': 'Contract', 'offer_letter': 'Offer letter', 'other': 'Other'}
+SCOPED = ('doc_types', 'counterparties')          # D5: the grant lists what it covers
+ALL_SCOPES = {'all', 'request', *SCOPED}
+MAX_COUNTERPARTIES = 25
+MAX_PRINCIPALS = 5
+EMAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
 AUDIT_LIMIT = 500
 
 
@@ -84,6 +89,26 @@ def _void(grant, reason, now, actor=('system', 'binding')):
     return bool(updated)
 
 
+def _sound(grant):
+    """Both bindings enabled at the snapshot epochs and both Send users active staff (no write)."""
+    bindings = {b.pk: b for b in BoardStaffBinding.objects.select_related('send_user').filter(
+        pk__in=[grant.principal_id, grant.delegate_id])}
+    principal, delegate = bindings.get(grant.principal_id), bindings.get(grant.delegate_id)
+    return (principal is not None and delegate is not None
+            and principal.board_id == delegate.board_id == grant.board_id
+            and principal.authority_epoch == grant.principal_epoch
+            and delegate.authority_epoch == grant.delegate_epoch
+            and _usable(principal) and _usable(delegate))
+
+
+def grant_is_live(grant, now=None):
+    """The same predicate as `grant_is_valid`, but it never writes: the read-only lookup uses this one."""
+    now = now or timezone.now()
+    if grant.revoked_at or not _sound(grant) or now >= grant.expires_at:
+        return False
+    return not (grant.scope_kind == 'request' and not slot_is_open(grant.access, grant.request))
+
+
 def grant_is_valid(grant, now=None):
     """EDD S3: unrevoked, unexpired, both bindings enabled at the snapshot epochs, both Send users active staff.
 
@@ -94,22 +119,10 @@ def grant_is_valid(grant, now=None):
     now = now or timezone.now()
     if grant.revoked_at:
         return False
-    bindings = {b.pk: b for b in BoardStaffBinding.objects.select_related('send_user').filter(
-        pk__in=[grant.principal_id, grant.delegate_id])}
-    principal, delegate = bindings.get(grant.principal_id), bindings.get(grant.delegate_id)
-    sound = (principal is not None and delegate is not None
-             and principal.board_id == delegate.board_id == grant.board_id
-             and principal.authority_epoch == grant.principal_epoch
-             and delegate.authority_epoch == grant.delegate_epoch
-             and _usable(principal) and _usable(delegate))
-    if not sound:
+    if not _sound(grant):
         _void(grant, 'binding_changed', now)
         return False
-    if now >= grant.expires_at:
-        return False
-    if grant.scope_kind == 'request' and not slot_is_open(grant.access, grant.request):
-        return False
-    return True
+    return grant_is_live(grant, now)
 
 
 def status_of(grant, now=None):
@@ -121,6 +134,71 @@ def status_of(grant, now=None):
     return 'expired' if now >= grant.expires_at else 'active'
 
 
+def grant_scope(grant):
+    """(doc_types | None, counterparties | None), each a clean sorted list or None. Anything malformed is None."""
+    scope = grant.scope if isinstance(grant.scope, dict) else {}
+    out = []
+    for key in SCOPED:
+        value = scope.get(key)
+        ok = isinstance(value, list) and value and all(isinstance(v, str) and v for v in value)
+        out.append(sorted(set(value)) if ok else None)
+    return out[0] if grant.scope_kind == 'doc_types' else None, out[1] if grant.scope_kind == 'counterparties' else None
+
+
+def scope_label(grant):
+    types, parties = grant_scope(grant)
+    if grant.scope_kind == 'doc_types':
+        return 'Only these document types: ' + ', '.join(DOC_TYPES.get(t, t) for t in types) if types else 'Limited scope'
+    if grant.scope_kind == 'counterparties':
+        return 'Only these counterparties: ' + ', '.join(parties) if parties else 'Limited scope'
+    return SCOPE_LABELS.get(grant.scope_kind, grant.scope_kind)
+
+
+def scope_covers(kind, scope, doc_type, outside):
+    """The one reading of a scoped grant. Fails closed: a missing, empty or malformed list covers nothing."""
+    listed = scope.get(kind) if isinstance(scope, dict) else None
+    if not (isinstance(listed, list) and listed and all(isinstance(v, str) and v for v in listed)):
+        return False
+    if kind == 'doc_types':
+        return bool(doc_type) and doc_type in listed
+    if kind == 'counterparties':
+        return bool(outside) and set(outside) <= set(listed)
+    return False
+
+
+def board_emails(board):
+    return {e.strip().lower() for e in BoardStaffBinding.objects.filter(board_id=board, enabled=True).values_list('signer_email', flat=True) if e}
+
+
+def outside_of(board, emails):
+    """Outside signers: the signing emails that are not an enabled board person."""
+    return {e.strip().lower() for e in emails if isinstance(e, str) and e.strip()} - board_emails(board)
+
+
+def request_facts(access):
+    """The request's document type and outside signers, read fresh from the database (never from a cached row)."""
+    if access.request_id is None:
+        return None, set()
+    row = SignatureRequest.objects.filter(pk=access.request_id).values_list('doc_type', 'board_id').first()
+    recipients = Workflow.objects.filter(pk=access.workflow_id).values_list('recipients', flat=True).first() or []
+    if row is None:
+        return None, set()
+    signing = [r.get('email', '') for r in recipients if isinstance(r, dict) and r.get('role', 'SIGNER') != 'CC']
+    return row[0], outside_of(row[1], signing)
+
+
+def grant_covers(grant, access, facts=None):
+    """Does this grant reach this slot? Every path that offers, invites or uses a grant asks this and nothing else."""
+    if grant.scope_kind == 'all':
+        return True
+    if grant.scope_kind == 'request':
+        return grant.access_id == access.pk
+    if grant.scope_kind in SCOPED:
+        doc_type, outside = facts if facts is not None else request_facts(access)
+        return scope_covers(grant.scope_kind, grant.scope, doc_type, outside)
+    return False
+
+
 def serialize(grant, now=None, valid=None):
     """Plain read. Pass `valid` from settle() so listing never writes in display order; with no `valid`
     (a single grant just written by this request) the check runs here."""
@@ -130,7 +208,8 @@ def serialize(grant, now=None, valid=None):
     out = {
         'id': str(grant.pk), 'public_id': grant.public_id, 'board': grant.board_id,
         'principal': _display(grant.principal), 'delegate': _display(grant.delegate),
-        'scope_kind': grant.scope_kind, 'scope_label': SCOPE_LABELS.get(grant.scope_kind, grant.scope_kind),
+        'scope_kind': grant.scope_kind, 'scope_label': scope_label(grant),
+        'doc_types': grant_scope(grant)[0], 'counterparties': grant_scope(grant)[1],
         'request_id': str(grant.request_id) if grant.request_id else None,
         'signer_id': str(grant.access_id) if grant.access_id else None,
         'request_title': grant.request.title if grant.request_id else None,
@@ -166,9 +245,33 @@ def _terms(expires_at):
     return expires_at.astimezone(dt_timezone.utc).isoformat() if expires_at else None
 
 
-def _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify):
-    """An idempotent replay must repeat the complete request, consent terms included."""
+def normalise_scope(scope_kind, doc_types=None, counterparties=None):
+    """The scope lists of a create request, cleaned and sorted; a list that does not belong to the kind is refused."""
+    if scope_kind not in ALL_SCOPES:
+        raise GrantError('bad_request')
+    lists = {'doc_types': doc_types, 'counterparties': counterparties}
+    if any(v is not None for k, v in lists.items() if k != scope_kind):
+        raise GrantError('bad_request')
+    if scope_kind not in SCOPED:
+        return {}
+    values = lists[scope_kind]
+    if not isinstance(values, list) or not values or not all(isinstance(v, str) for v in values):
+        raise GrantError('bad_request')
+    if scope_kind == 'doc_types':
+        cleaned = {v.strip().lower() for v in values}
+        if not cleaned <= set(DOC_TYPES):
+            raise GrantError('bad_request')
+    else:
+        cleaned = {v.strip().lower() for v in values}
+        if len(cleaned) > MAX_COUNTERPARTIES or not all(len(v) <= 254 and EMAIL.fullmatch(v) for v in cleaned):
+            raise GrantError('bad_request')
+    return {scope_kind: sorted(cleaned)}
+
+
+def _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify, listed=None):
+    """An idempotent replay must repeat the complete request, consent terms and scope lists included."""
     return (existing.delegate_id == delegate.pk and existing.scope_kind == scope_kind
+            and all(existing.scope.get(k) == (listed or {}).get(k) for k in SCOPED)
             and existing.request_id == (request_row.pk if request_row else None)
             and existing.access_id == (access.pk if access else None)
             and existing.notify_principal == notify
@@ -203,11 +306,10 @@ def own_slot(request, row, human):
 
 
 def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, notify_principal, idempotency_key,
-                 request_row=None, access=None):
+                 request_row=None, access=None, doc_types=None, counterparties=None):
     """Create one grant for `principal` (always the verified context binding). Returns (grant, created)."""
     now = timezone.now()
-    if scope_kind not in D1_SCOPES:
-        raise GrantError('unsupported_scope' if scope_kind in LATER_SCOPES else 'bad_request')
+    listed = normalise_scope(scope_kind, doc_types, counterparties)
     delegate_login = (delegate_login or '').strip().lower()
     with transaction.atomic():
         dgt = BoardStaffBinding.objects.filter(board_id=principal.board_id, login=delegate_login).first()
@@ -232,7 +334,7 @@ def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, noti
                 raise GrantError('delegate_disabled')
         existing = SigningGrant.objects.filter(principal=me, idempotency_key=idempotency_key).first()
         if existing:
-            if not (dgt and _same_request(existing, dgt, scope_kind, request_row, access, expires_at, notify_principal)):
+            if not (dgt and _same_request(existing, dgt, scope_kind, request_row, access, expires_at, notify_principal, listed)):
                 raise GrantError('idempotency_conflict')
             return existing, False
         if delegate_login == me.login or (dgt and dgt.pk == me.pk):
@@ -245,14 +347,14 @@ def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, noti
         expires = _resolve_expiry(expires_at, now)
         if access is not None:
             expires = min(expires, access.signing_expires_at)        # a one-off never outlives its slot
-        scope = {'v': 1, 'requested_expires_at': _terms(expires_at)}
+        scope = {'v': 1, 'requested_expires_at': _terms(expires_at), **listed}
         try:
             with transaction.atomic():
                 grant = _insert(me, delegate, via, scope_kind, scope, request_row, access, expires,
                                 notify_principal, idempotency_key, now)
         except IntegrityError:
             existing = SigningGrant.objects.filter(principal=me, idempotency_key=idempotency_key).first()
-            if existing and _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify_principal):
+            if existing and _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify_principal, listed):
                 return existing, False
             raise
         _event(grant, 'created', me.login, via, {'delegate': delegate.login, 'scope_kind': scope_kind,
@@ -349,7 +451,8 @@ def renew_grant(principal, grant_id, *, via, expires_at=None, idempotency_key=No
         if SigningGrant.objects.filter(principal=me, idempotency_key=key).exists():
             raise GrantError('idempotency_conflict')
         _void(old, 'superseded', now, actor=(me.login, via))
-        grant = _insert(me, delegate, via, old.scope_kind, {'v': 1, 'requested_expires_at': _terms(expires_at)}, old.request, old.access, expires,
+        kept = {k: old.scope[k] for k in SCOPED if k in old.scope}            # a renewal never changes what the grant covers
+        grant = _insert(me, delegate, via, old.scope_kind, {'v': 1, 'requested_expires_at': _terms(expires_at), **kept}, old.request, old.access, expires,
                         old.notify_principal, key, now, supersedes=old)
         _event(grant, 'renewed', me.login, via, {'supersedes': old.public_id, 'expires_at': expires.isoformat()}, now)
         return grant, True
@@ -413,8 +516,132 @@ def signable_slots(request, row, human):
         if not slot_is_open(access, row):
             continue
         email = (access.email or '').strip().lower()
+        facts = request_facts(access)
         for grant in grants:
-            if (grant.principal.signer_email or '').strip().lower() == email and (grant.scope_kind == 'all' or grant.access_id == access.pk):
+            if (grant.principal.signer_email or '').strip().lower() == email and grant_covers(grant, access, facts):
                 out.append({'signer_id': str(access.pk), 'principal': _display(grant.principal)['name'], 'grant': grant.public_id})
                 break
     return out
+
+
+# ---------------------------------------------------------------- D5: the read-only lookup and the sender's pick
+
+def _name(binding):
+    return _display(binding)['name']
+
+
+def _first(name):
+    return name.split()[0] if name else name
+
+
+def out_of_scope_reason(principal, delegate, kinds, to_you=False):
+    """\"Dan's grant to you doesn't cover this document type.\" The words follow what the live grants list."""
+    what = ' or '.join(w for k, w in (('doc_types', 'this document type'), ('counterparties', 'these counterparties')) if k in kinds)
+    return f"{_first(_name(principal))}'s grant to {'you' if to_you else _first(_name(delegate))} doesn't cover {what or 'this request'}."
+
+
+def live_scoped_kinds(principal, delegate, now):
+    """Kinds of the principal's live, valid scoped grants to this delegate. Pure reads."""
+    grants = SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user').filter(
+        principal=principal, delegate=delegate, board_id=principal.board_id, revoked_at__isnull=True,
+        expires_at__gt=now).exclude(scope_kind__in=('all', 'request'))        # anything narrower than `all`, even a kind this build does not know
+    return {g.scope_kind for g in grants if grant_is_live(g, now)}
+
+
+def pick_for(principal, delegate, doc_type, outside, now):
+    """Can `delegate` sign for `principal` on a request with these facts? A pure read (no lazy revocation).
+
+    -> {allowed, code, reason, grant?} with code ok | no_grant | revoked | expired | out_of_scope."""
+    ever = SigningGrant.objects.filter(principal=principal, delegate=delegate, board_id=principal.board_id)
+    live = [g for g in ever.select_related('principal__send_user', 'delegate__send_user').filter(
+        revoked_at__isnull=True, expires_at__gt=now).exclude(scope_kind='request').order_by('-created_at', '-pk') if grant_is_live(g, now)]
+    for grant in sorted(live, key=lambda g: g.scope_kind == 'all'):                   # scoped first; stable, so newest first within a rank
+        if grant.scope_kind == 'all' or scope_covers(grant.scope_kind, grant.scope, doc_type, outside):
+            return {'allowed': True, 'code': 'ok', 'reason': '', 'grant': grant}
+    kinds = {g.scope_kind for g in live if g.scope_kind != 'all'}
+    if kinds:
+        return {'allowed': False, 'code': 'out_of_scope', 'reason': out_of_scope_reason(principal, delegate, kinds)}
+    if ever.filter(revoked_at__isnull=False).exists() or ever.filter(expires_at__gt=now).exists():
+        code = 'revoked'
+    elif ever.exists():
+        code = 'expired'
+    else:
+        code = 'no_grant'
+    reason = {'no_grant': "{p} hasn't delegated to {d}.", 'revoked': "{p}'s authority for {d} was withdrawn.",
+              'expired': "{p}'s authority for {d} has expired."}[code]
+    return {'allowed': False, 'code': code, 'reason': reason.format(p=_first(_name(principal)), d=_first(_name(delegate)))}
+
+
+def principal_bindings(board, emails):
+    """{email: binding} for the emails that are exactly one enabled, usable board person; anyone else is not a principal."""
+    out = {}
+    for email in dict.fromkeys(e.strip().lower() for e in emails):
+        rows = list(BoardStaffBinding.objects.select_related('send_user').filter(board_id=board, enabled=True, signer_email__iexact=email))
+        if len(rows) == 1 and _usable(rows[0]):
+            out[email] = rows[0]
+    return out
+
+
+def candidates(binding, data):
+    """The agent's and the sender's read: who may sign for these principals on a request like this one.
+
+    Names and public grant IDs only. It writes nothing (no grant, event, mail or lazy revocation)."""
+    now = timezone.now()
+    board, doc_type = binding.board_id, data.get('doc_type')
+    outside = outside_of(board, data.get('counterparty_emails') or [])
+    principals = principal_bindings(board, data['principal_emails'])
+    out, picks = [], []
+    delegate = None
+    if data.get('delegate_login'):
+        delegate = BoardStaffBinding.objects.select_related('send_user').filter(
+            board_id=board, login=data['delegate_login'].strip().lower(), enabled=True).first()
+    for email, principal in principals.items():
+        seen = set()
+        grants = SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user').filter(
+            principal=principal, board_id=board, revoked_at__isnull=True, expires_at__gt=now).exclude(scope_kind='request')
+        ranked = sorted(grants, key=lambda g: (g.scope_kind == 'all', -g.created_at.timestamp()))   # scoped first, newest first
+        for grant in ranked:
+            if grant.delegate_id in seen or not grant_is_live(grant, now):
+                continue
+            if grant.scope_kind == 'all' or scope_covers(grant.scope_kind, grant.scope, doc_type, outside):
+                seen.add(grant.delegate_id)
+                out.append({'principal': _name(principal), 'principal_email': email, 'delegate': _name(grant.delegate),
+                            'delegate_login': grant.delegate.login, 'grant_public_id': grant.public_id,
+                            'scope_label': scope_label(grant)})
+        if data.get('delegate_login'):
+            picks.append(_pick_entry(principal, email, delegate, data['delegate_login'].strip().lower(), doc_type, outside, now))
+    return {'candidates': out, **({'picks': picks} if data.get('delegate_login') else {})}
+
+
+def _pick_entry(principal, email, delegate, login, doc_type, outside, now):
+    if delegate is None or delegate.pk == principal.pk:
+        verdict = {'allowed': False, 'code': 'no_grant', 'reason': f"{_first(_name(principal))} hasn't delegated to {login}."}
+    else:
+        verdict = pick_for(principal, delegate, doc_type, outside, now)
+    entry = {'principal_email': email, 'delegate_login': login, **{k: verdict[k] for k in ('allowed', 'code', 'reason')}}
+    if verdict.get('grant') is not None:
+        entry['grant_public_id'] = verdict['grant'].public_id
+    return entry
+
+
+def check_designations(board, recipients, doc_type, designated):
+    """Revalidate the sender's \"Becki signs for Dan\" picks against the request's real signers. None, or the first failure
+    `{code, reason, principal_email, delegate_login}`. A designation grants nothing: signing decides again."""
+    now = timezone.now()
+    signing = {r.get('email', '').strip().lower() for r in recipients if r.get('role', 'SIGNER') != 'CC'}
+    outside = outside_of(board, signing)
+    seen = set()
+    for item in designated or []:
+        email, login = item['principal_email'].strip().lower(), item['delegate_login'].strip().lower()
+        base = {'principal_email': email, 'delegate_login': login}
+        if (email, login) in seen:
+            return {'code': 'duplicate', 'reason': 'The same pick was made twice.', **base}
+        seen.add((email, login))
+        principal = principal_bindings(board, [email]).get(email)
+        if principal is None or email not in signing:
+            return {'code': 'not_a_signer', 'reason': f'{email} is not a board signer on this request.', **base}
+        delegate = BoardStaffBinding.objects.select_related('send_user').filter(board_id=board, login=login, enabled=True).first()
+        verdict = _pick_entry(principal, email, delegate, login, doc_type, outside, now)
+        if not verdict['allowed']:
+            return {'code': verdict['code'], 'reason': verdict['reason'], **base}
+    return None

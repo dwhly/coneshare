@@ -51,7 +51,7 @@ def record_private_fact(workflow, kind, source_id, data=None):
 
 
 def command(*, owner, room, version, recipients, idempotency_key, purpose='room_document',
-            member=None, policy=None, board_id=None, task_ref=None, requester=None, title=None, placement=None):
+            member=None, policy=None, board_id=None, task_ref=None, requester=None, title=None, placement=None, doc_type=None, designated_delegates=None):
     automatic = placement == 'auto' or (placement is None and isinstance(recipients, list) and all(not r.get('fields') for r in recipients))
     if automatic and purpose != 'room_document':
         raise ValidationError('Automatic placement is limited to document sends.')
@@ -67,6 +67,14 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
         if title is not None:
             title = clean_title(title)
             metadata['title'] = title
+    if doc_type is not None or designated_delegates:
+        if not board_id or purpose != 'room_document':
+            raise ValidationError('Delegation metadata requires a board document request.')
+        if doc_type is not None:
+            metadata['doc_type'] = doc_type
+        if designated_delegates:
+            metadata['designated_delegates'] = sorted(({'principal_email': d['principal_email'].strip().lower(), 'delegate_login': d['delegate_login'].strip().lower()}
+                                                        for d in designated_delegates), key=lambda d: (d['principal_email'], d['delegate_login']))
     existing = Workflow.objects.filter(owner=owner, idempotency_key=idempotency_key).first()
     if existing:
         normalized = validate_recipients(recipients, None, page_count=500, automatic=automatic)
@@ -80,7 +88,8 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
             raise ValidationError('Idempotency key already used with different inputs.')
         if board_id:
             with transaction.atomic():
-                legacy_request(existing, board_id, task_ref, requester=requester, title=title)
+                legacy_request(existing, board_id, task_ref, requester=requester, title=title,
+                               doc_type=doc_type, designated_delegates=metadata.get('designated_delegates'))
         return existing
     pdf = source_bytes(version)
     recipients = validate_recipients(recipients, pdf, automatic=automatic)
@@ -118,7 +127,8 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
         if workflow.request_sha256 != fingerprint:
             raise ValidationError('Idempotency key already used with different inputs.')
         if board_id:
-            legacy_request(workflow, board_id, task_ref, requester=requester, title=title)
+            legacy_request(workflow, board_id, task_ref, requester=requester, title=title,
+                           doc_type=doc_type, designated_delegates=metadata.get('designated_delegates'))
         if created and analysis:
             record_fact(workflow, 'placement.resolved', 'placement:' + workflow.source_sha256,
                         {'source_sha256': workflow.source_sha256, 'recipients_sha256': request_digest(recipients),

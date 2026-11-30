@@ -108,6 +108,9 @@ def classify(view, method):
         entry.update(widens_access=False, human_only_kinds=['partial', 'audit', 'evidence_report', 'history_evidence', 'delegation_certificate'])
     if name == 'SigningEnvelopeViewSet' and action == 'create':
         entry['reason'] = 'Staff envelope send; API keys cannot supply board_id or task_ref. Board-originated rows require the board transport; API-key sends retain human approval.'
+    if name == 'GrantCandidatesView':
+        # D5: a POST only because the lookup takes a body. It reads and writes nothing (no grant, event or mail).
+        entry.update(tier='read_only', widens_access=False)
     if name == 'LogoutView':
         entry['human_only'] = True
     if name == 'PreferencesView':
