@@ -64,7 +64,7 @@ def register(mcp):
     for entry in json.loads(Path(__file__).with_name('dealroom_tools.json').read_text()):
         if entry['operation_id'] in {
             'dealroom_sign_SignaturePageListView_endpoint_get', 'dealroom_sign_SignaturePageView_endpoint_get'
-        } or entry['operation_id'].startswith(('dealroom_sign_DelegationGrant', 'dealroom_sign_DelegationAudit')):
+        }:
             policy = 'Verified human board session required.'
         elif entry['human_only']:
             policy = 'Human staff JWT required.'

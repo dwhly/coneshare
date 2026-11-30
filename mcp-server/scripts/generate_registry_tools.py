@@ -31,6 +31,8 @@ for path, methods in schema['paths'].items():
         if oid not in registry:
             raise RuntimeError(f'OpenAPI operation not in registry: {oid}')
         entry=registry[oid]
+        if '/dealroom-sign/delegation/' in path:
+            continue  # grants are a verified human's own act (PRD R9): no MCP/agent tool is generated for them
         recipient = '/dealroom/recipient/' in path or ('/links/' in path and ('render-page' in path or 'download-file' in path))
         if entry['boundary']!='staff' and not recipient and '/dealroom/brand/' not in path:
             continue

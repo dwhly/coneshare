@@ -25,8 +25,8 @@ def create_binding(board_id, login, **fields):
 def void_grants(binding_ids, *, reason='binding_changed', actor=SYSTEM_ACTOR, now=None):
     """Revoke every unrevoked grant touching these bindings and write the event for each."""
     now = now or timezone.now()
-    rows = list(SigningGrant.objects.select_for_update().filter(
-        Q(principal_id__in=binding_ids) | Q(delegate_id__in=binding_ids), revoked_at__isnull=True))
+    rows = list(SigningGrant.objects.filter(Q(principal_id__in=binding_ids) | Q(delegate_id__in=binding_ids),
+        revoked_at__isnull=True).order_by('pk').select_for_update())
     for grant in rows:
         updated = SigningGrant.objects.filter(pk=grant.pk, revoked_at__isnull=True).update(
             revoked_at=now, revoked_login=actor[0], revoked_reason=reason)
@@ -36,7 +36,13 @@ def void_grants(binding_ids, *, reason='binding_changed', actor=SYSTEM_ACTOR, no
     return len(rows)
 
 
-def update_binding(board_id, login, **changes):
+def lock_board_bindings(board_id):
+    """Take every binding lock of a board up front, in primary-key order. Writers that touch several bindings
+    (the importer) call this first so they agree with grant writers on one lock order: bindings, then grants."""
+    return list(BoardStaffBinding.objects.filter(board_id=board_id).order_by('pk').select_for_update())
+
+
+def update_binding(board_id, login, /, **changes):
     changes = dict(changes)
     if 'send_user' in changes:
         changes['send_user_id'] = changes.pop('send_user').pk
@@ -44,7 +50,7 @@ def update_binding(board_id, login, **changes):
     if unknown:
         raise ValueError(f'Unsupported binding change: {sorted(unknown)}')
     with transaction.atomic():
-        binding = BoardStaffBinding.objects.select_for_update().get(board_id=board_id, login=login)
+        binding = BoardStaffBinding.objects.filter(board_id=board_id, login=login).select_for_update().get()
         changed = {k: v for k, v in changes.items() if getattr(binding, k) != v}
         if not changed:
             return binding

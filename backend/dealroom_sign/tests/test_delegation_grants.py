@@ -80,7 +80,7 @@ def make_request(world, board, title, signers):
                                           kind='out', state='awaiting_signature')
     slots = {}
     for i, email in enumerate(signers):
-        slots[email] = SignerAccess.objects.create(workflow=work, request=req, revision='r1',
+        slots[email] = SignerAccess.objects.create(workflow=work, request=req, revision='1',
             native_recipient_id=str(100 + i), native_token='tok', capability_hash=uuid.uuid4().hex * 2,
             alternate_hash=uuid.uuid4().hex * 2, email=email, name=email.split('@')[0].title(),
             released_at=timezone.now(), signing_expires_at=timezone.now() + timedelta(days=30))
@@ -463,22 +463,27 @@ def test_only_update_binding_writes_bindings():
 
 
 def test_deactivated_send_user_fails_grant_predicate(world):
+    # dan (principal) -> becki (delegate); each side deactivated on its own, then reactivated
     for who in ('becki', 'dan'):
-        gid = give(login='dan@example.test' if who == 'becki' else 'becki@example.test',
-                   delegate='becki@example.test' if who == 'becki' else 'dan@example.test').data['id']
+        gid = give().data['id']
         assert active(gid)
         user = world.users[who]
         user.is_active = False
         user.save()
-        assert not active(gid)
+        assert not active(gid), who
+        assert models.SigningGrant.objects.get(pk=gid).revoked_reason == 'binding_changed'
         user.is_active = True
         user.save()
-        assert not active(gid)                                    # and it does not come back
-    gid = give(delegate='ivy@example.test').data['id']
-    ivy = world.users['ivy']
-    ivy.is_staff = False
-    ivy.save()
-    assert not active(gid)
+        assert not active(gid), who                               # and it does not come back
+        assert models.SigningGrant.objects.get(pk=gid).revoked_at
+        models.SigningGrant.objects.filter(pk=gid).update(idempotency_key='retired-' + who)   # test-only: free the slot
+    # Send staff status is part of the predicate too, for either side
+    for who in ('ivy', 'dan'):
+        gid = give(delegate='ivy@example.test') .data['id'] if who == 'ivy' else give(delegate='becki@example.test').data['id']
+        user = world.users[who]
+        user.is_staff = False
+        user.save()
+        assert not active(gid), who
 
 
 def test_expired_grant_fails_predicate_without_revoking(world):
@@ -578,18 +583,17 @@ def test_registry_tool_parity_delegation():
     tools = {x['operation_id']: x for x in json.loads((root / 'mcp-server/coneshare_mcp/dealroom_tools.json').read_text())}
     for oid in OPS:
         assert tool_map[oid].endswith('not-agent-callable'), oid
-        assert tools[oid]['human_only'] is True
-    # The MCP registration describes every one of them as human-session only and exposes no agent write.
+        assert oid not in tools, f'an MCP tool exists for the human-only operation {oid}'
+    assert not [t for t in tools.values() if '/delegation/' in t['path']]
+    # The registration step exposes nothing for them either (it only registers generated tools).
     source = root / 'mcp-server/coneshare_mcp/dealroom.py'
     register = next(n for n in ast.parse(source.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'register')
     scope = {'json': json, 'Path': Path, '__file__': str(source), 'RegistryTool': lambda **kw: SimpleNamespace(**kw)}
     exec(compile(ast.Module(body=[register], type_ignores=[]), str(source), 'exec'), scope)
     mcp = Mock()
     scope['register'](mcp)
-    described = {c.args[0].endpoint['operation_id']: c.args[0].description for c in mcp.add_tool.call_args_list}
-    for oid in OPS:
-        assert 'verified human board session' in described[oid].lower(), oid
-        assert 'JWT' not in described[oid]
+    exposed = {c.args[0].endpoint['operation_id'] for c in mcp.add_tool.call_args_list}
+    assert not exposed & set(OPS) and not [o for o in exposed if 'Delegation' in o]
     # no delegation operation is open to the agent tier by registry classification
     assert not [o for o in reg if 'Delegation' in o and o not in OPS]
 
@@ -606,3 +610,124 @@ def test_request_detail_offers_only_the_callers_own_open_slot(world):
     mine.completed_at = timezone.now()
     mine.save()
     assert get(path).data['own_slot'] is None                                        # a signed slot cannot be delegated
+
+
+def test_renew_after_deactivation_voids_durably_and_answers_200(world):
+    gid = give().data['id']
+    becki = world.users['becki']
+    becki.is_active = False
+    becki.save()
+    r = post(GRANTS + f'/{gid}/renew', {})
+    assert r.status_code == 200 and r.data['status'] == 'revoked' and r.data['revoked_reason'] == 'binding_changed'
+    becki.is_active = True
+    becki.save()
+    assert not active(gid)                                         # the void was committed, not rolled back
+    assert models.SigningGrant.objects.count() == 1
+    assert get(GRANTS).data['given'][0]['status'] == 'revoked'
+
+
+def test_revoking_a_renewed_grant_revokes_the_authority_it_became(world):
+    old = give().data
+    new = post(GRANTS + f"/{old['id']}/renew", {}).data
+    r = post(GRANTS + f"/{old['id']}/revoke")                        # a stale Revoke click on the superseded row
+    assert r.status_code == 200 and r.data['id'] == new['id'] and r.data['status'] == 'revoked'
+    assert not active(new['id'])
+    assert models.SigningGrant.objects.get(pk=new['id']).revoked_reason == 'principal'
+    assert post(GRANTS + f"/{old['id']}/revoke").status_code == 200   # still idempotent
+
+
+def test_replay_must_repeat_the_complete_terms(world):
+    now = timezone.now()
+    first = give(key='terms', expires_at=(now + timedelta(days=300)).isoformat(), notify_principal=True)
+    assert first.status_code == 201
+    same = give(key='terms', expires_at=(now + timedelta(days=300)).isoformat(), notify_principal=True)
+    assert same.status_code == 200 and same.data['id'] == first.data['id']
+    for changed in ({'expires_at': (now + timedelta(days=1)).isoformat()}, {'notify_principal': False}, {'expires_at': None}):
+        clash = give(key='terms', **{'expires_at': (now + timedelta(days=300)).isoformat(), 'notify_principal': True, **changed})
+        assert clash.status_code == 422 and clash.data['reason'] == 'idempotency_conflict', changed
+    assert models.SigningGrant.objects.count() == 1
+
+
+def test_one_off_follows_slot_liveness_and_never_outlives_the_slot(world):
+    from dealroom_sign.delegation import grant_is_valid
+    mine = world.slots['dan@example.test']
+    base = {'delegate_login': 'becki@example.test', 'scope_kind': 'request', 'request_id': str(world.req.pk), 'signer_id': str(mine.pk)}
+    mine.signing_expires_at = timezone.now() + timedelta(days=3)
+    mine.save()
+    ok = post(GRANTS, {**base, 'idempotency_key': 'a'})
+    assert ok.status_code == 201
+    assert models.SigningGrant.objects.get().expires_at <= mine.signing_expires_at          # capped at the slot deadline
+    assert get(PREFIX + f'/requests/{world.req.pk}').data['own_slot']['signer_id'] == str(mine.pk)
+    # the slot link expires: the grant is no longer valid, listed as ended, and nothing new can be made for it
+    mine.signing_expires_at = timezone.now() - timedelta(seconds=1)
+    mine.save()
+    assert not grant_is_valid(models.SigningGrant.objects.get(), timezone.now())
+    assert get(GRANTS).data['given'][0]['status'] == 'ended'
+    assert get(PREFIX + f'/requests/{world.req.pk}').data['own_slot'] is None
+    r = post(GRANTS, {**base, 'idempotency_key': 'b'})
+    assert r.status_code == 422 and r.data['reason'] == 'slot_closed'
+    assert post(GRANTS + f"/{models.SigningGrant.objects.get().pk}/renew", {}).data['reason'] == 'not_renewable'
+    # a newer request revision obsoletes the old slot as well
+    mine.signing_expires_at = timezone.now() + timedelta(days=3)
+    mine.revision = 'old'
+    mine.save()
+    assert get(GRANTS).data['given'][0]['status'] == 'ended'
+    assert post(GRANTS, {**base, 'idempotency_key': 'c'}).data['reason'] == 'slot_closed'
+
+
+def test_update_binding_can_rename_a_login_and_grants_stay_void(world):
+    from dealroom_sign.bindings import update_binding
+    gid = give().data['id']
+    update_binding('fixture', 'becki@example.test', login='becki.new@example.test')
+    b = models.BoardStaffBinding.objects.get(pk=world.b['becki'].pk)
+    assert b.login == 'becki.new@example.test' and b.authority_epoch == 2 and not active(gid)
+    update_binding('fixture', 'becki.new@example.test', login='becki@example.test')
+    assert not active(gid)
+
+
+def test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins(world, tmp_path):
+    """SQLite ignores row locks, so record the lock requests: one global order (bindings by pk, then grants),
+    and a grant lock never covers the nullable request/access joins (PostgreSQL refuses FOR UPDATE there)."""
+    from django.db.models.query import QuerySet
+    log = []
+    original = QuerySet.select_for_update
+
+    def spy(self, *args, **kwargs):
+        log.append((self.model.__name__, kwargs.get('of'), str(self.query)))
+        return original(self, *args, **kwargs)
+
+    one_off = post(GRANTS, {'delegate_login': 'becki@example.test', 'scope_kind': 'request', 'request_id': str(world.req.pk),
+                            'signer_id': str(world.slots['dan@example.test'].pk), 'idempotency_key': 'oo'}).data
+    standing = give(delegate='ivy@example.test').data
+
+    def sequence(action):
+        log.clear()
+        with patch.object(QuerySet, 'select_for_update', spy):
+            action()
+        return list(log)
+
+    def check(seq, what, relock=False):
+        models_ = [m for m, _, _ in seq]
+        if 'SigningGrant' in models_ and 'BoardStaffBinding' in models_:
+            assert models_.index('BoardStaffBinding') < models_.index('SigningGrant'), (what, models_)
+            if not relock:                                         # nothing re-takes a binding after a grant lock
+                assert max(i for i, m in enumerate(models_) if m == 'BoardStaffBinding') < models_.index('SigningGrant'), (what, models_)
+        for model, of, sql in seq:
+            if model == 'BoardStaffBinding' and '"login" =' not in sql:        # a multi-row lock must be ordered
+                assert 'ORDER BY' in sql, (what, sql)
+            if model == 'SigningGrant' and 'JOIN' in sql:              # joined lock: restricted to the grant row
+                assert of == ('self',), (what, of)
+
+    seq = sequence(lambda: post(GRANTS + f"/{one_off['id']}/renew", {}))
+    check(seq, 'renew one-off'); assert [m for m, _, _ in seq][0] == 'BoardStaffBinding'
+    seq = sequence(lambda: post(GRANTS + f"/{standing['id']}/revoke"))
+    check(seq, 'revoke standing'); assert seq and all(m == 'SigningGrant' for m, _, _ in seq)
+    seq = sequence(lambda: give(delegate='mgr@example.test'))
+    check(seq, 'create'); assert [m for m, _, _ in seq] == ['BoardStaffBinding']
+    path = tmp_path / 'm.json'
+    path.write_text(json.dumps({'board_id': 'fixture', 'requests': [], 'bindings': [
+        {'login': f'{n}@example.test', 'send_user_id': world.users[n].pk, 'signer_email': f'{n}@example.test', 'role': r, 'enabled': n != 'ivy'}
+        for n, r in [('dan', 'writer'), ('becki', 'writer'), ('mgr', 'manager'), ('ivy', 'reader')]]}))
+    seq = sequence(lambda: call_command('import_board_sign', manifest=str(path), apply=True))
+    check(seq, 'import', relock=True); first = seq[0]
+    assert first[0] == 'BoardStaffBinding' and 'board_id' in first[2] and 'ORDER BY' in first[2], first      # whole board, up front

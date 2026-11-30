@@ -6,7 +6,7 @@ Grant events are board-scoped (`GrantEvent`); they are never written to the orga
 `dealroom.Activity`.
 """
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
@@ -16,6 +16,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from .board_auth import HUMAN_VIAS
+from .counterparty import access_state
 from .models import BoardStaffBinding, GrantEvent, SigningGrant
 from .requests import scoped_request
 
@@ -61,6 +62,13 @@ def _event(grant, kind, actor_login, via, data=None, at=None):
                                      via=via, at=at or timezone.now(), data=data or {})
 
 
+def slot_is_open(access, request_row):
+    """The one liveness rule for a one-off's slot: the signing link is still usable (not signed, withdrawn,
+    expired, superseded by a newer revision or declined) and the request has not ended."""
+    return bool(access is not None and request_row is not None and request_row.state not in ENDED_REQUEST_STATES
+                and access_state(access) == 'welcome')
+
+
 def _usable(binding):
     user = binding.send_user
     return bool(binding.enabled and user.is_active and user.is_staff)
@@ -99,11 +107,8 @@ def grant_is_valid(grant, now=None):
         return False
     if now >= grant.expires_at:
         return False
-    if grant.scope_kind == 'request':
-        access, req = grant.access, grant.request
-        if (access is None or req is None or access.completed_at or access.revoked_at
-                or req.state in ENDED_REQUEST_STATES):
-            return False
+    if grant.scope_kind == 'request' and not slot_is_open(grant.access, grant.request):
+        return False
     return True
 
 
@@ -111,10 +116,8 @@ def status_of(grant, now=None):
     now = now or timezone.now()
     if grant.revoked_at:
         return 'revoked'
-    if grant.scope_kind == 'request':
-        access, req = grant.access, grant.request
-        if access and (access.completed_at or access.revoked_at) or req and req.state in ENDED_REQUEST_STATES:
-            return 'ended'
+    if grant.scope_kind == 'request' and not slot_is_open(grant.access, grant.request):
+        return 'ended'
     return 'expired' if now >= grant.expires_at else 'active'
 
 
@@ -148,14 +151,23 @@ def _resolve_expiry(expires_at, now):
 
 
 def _lock(*pks):
-    rows = BoardStaffBinding.objects.select_for_update().select_related('send_user').filter(pk__in=pks).order_by('pk')
+    # One global lock order: bindings by primary key first, grants afterwards (bindings.update_binding agrees).
+    rows = BoardStaffBinding.objects.select_related('send_user').filter(pk__in=pks).order_by('pk').select_for_update()
     return {b.pk: b for b in rows}
 
 
-def _same_request(existing, delegate, scope_kind, request_row, access):
+def _terms(expires_at):
+    """The requested expiry exactly as asked (None = the default), normalised to UTC for comparison."""
+    return expires_at.astimezone(dt_timezone.utc).isoformat() if expires_at else None
+
+
+def _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify):
+    """An idempotent replay must repeat the complete request, consent terms included."""
     return (existing.delegate_id == delegate.pk and existing.scope_kind == scope_kind
             and existing.request_id == (request_row.pk if request_row else None)
-            and existing.access_id == (access.pk if access else None))
+            and existing.access_id == (access.pk if access else None)
+            and existing.notify_principal == notify
+            and existing.scope.get('requested_expires_at') == _terms(expires_at))
 
 
 def resolve_one_off(request, principal, request_id, signer_id):
@@ -166,7 +178,7 @@ def resolve_one_off(request, principal, request_id, signer_id):
         raise NotFound('not_found')
     if (access.email or '').strip().lower() != (principal.signer_email or '').strip().lower():
         raise GrantError('not_your_slot')
-    if access.completed_at or access.revoked_at or row.state in ENDED_REQUEST_STATES:
+    if not slot_is_open(access, row):
         raise GrantError('slot_closed')
     return row, access
 
@@ -181,7 +193,7 @@ def own_slot(request, row, human):
         return None
     mine = (binding.signer_email or '').strip().lower()
     access = next((a for a in row.workflow.signer_accesses.all()
-                   if (a.email or '').strip().lower() == mine and not a.completed_at and not a.revoked_at), None)
+                   if (a.email or '').strip().lower() == mine and slot_is_open(a, row)), None)
     return {'signer_id': str(access.pk), 'email': access.email} if access and mine else None
 
 
@@ -200,7 +212,7 @@ def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, noti
             raise PermissionDenied('forbidden')
         existing = SigningGrant.objects.filter(principal=me, idempotency_key=idempotency_key).first()
         if existing:
-            if not (dgt and _same_request(existing, dgt, scope_kind, request_row, access)):
+            if not (dgt and _same_request(existing, dgt, scope_kind, request_row, access, expires_at, notify_principal)):
                 raise GrantError('idempotency_conflict')
             return existing, False
         if delegate_login == me.login or (dgt and dgt.pk == me.pk):
@@ -211,14 +223,16 @@ def create_grant(principal, *, via, delegate_login, scope_kind, expires_at, noti
         if not _usable(delegate):
             raise GrantError('delegate_disabled')
         expires = _resolve_expiry(expires_at, now)
-        scope = {'v': 1}
+        if access is not None:
+            expires = min(expires, access.signing_expires_at)        # a one-off never outlives its slot
+        scope = {'v': 1, 'requested_expires_at': _terms(expires_at)}
         try:
             with transaction.atomic():
                 grant = _insert(me, delegate, via, scope_kind, scope, request_row, access, expires,
                                 notify_principal, idempotency_key, now)
         except IntegrityError:
             existing = SigningGrant.objects.filter(principal=me, idempotency_key=idempotency_key).first()
-            if existing and _same_request(existing, delegate, scope_kind, request_row, access):
+            if existing and _same_request(existing, delegate, scope_kind, request_row, access, expires_at, notify_principal):
                 return existing, False
             raise
         _event(grant, 'created', me.login, via, {'delegate': delegate.login, 'scope_kind': scope_kind,
@@ -240,12 +254,19 @@ def _insert(principal, delegate, via, scope_kind, scope, request_row, access, ex
     raise GrantError('bad_request')
 
 
-def _own_grant(principal, grant_id):
+def _own_grant(principal, grant_id, *, lock_bindings=False):
+    """The principal's own grant, locked. With `lock_bindings`, both bindings are locked first (pk order)
+    so every writer takes bindings before grants. The grant lock covers only the grant row: a FOR UPDATE
+    over the nullable request/access joins is rejected by PostgreSQL."""
     try:
-        return SigningGrant.objects.select_for_update().select_related('principal__send_user', 'delegate__send_user',
-            'request', 'access').get(pk=grant_id, principal_id=principal.pk, board_id=principal.board_id)
+        probe = SigningGrant.objects.only('pk', 'principal_id', 'delegate_id').get(
+            pk=grant_id, principal_id=principal.pk, board_id=principal.board_id)
     except (SigningGrant.DoesNotExist, DjangoValidationError, ValueError, TypeError):
         raise NotFound('not_found')
+    if lock_bindings:
+        _lock(probe.principal_id, probe.delegate_id)
+    return SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user', 'request', 'access',
+        'supersedes').filter(pk=probe.pk).select_for_update(of=('self',)).get()
 
 
 def revoke_grant(principal, grant_id, *, via):
@@ -253,35 +274,45 @@ def revoke_grant(principal, grant_id, *, via):
     with transaction.atomic():
         grant = _own_grant(principal, grant_id)
         now = timezone.now()
-        if not grant.revoked_at:
-            _void(grant, 'principal', now, actor=(principal.login, via))
-        return grant
+        head = grant
+        # A grant that was renewed is superseded: revoking it means revoking the authority it became.
+        while True:
+            if not head.revoked_at:
+                _void(head, 'principal', now, actor=(principal.login, via))
+            successor = SigningGrant.objects.select_for_update(of=('self',)).select_related(
+                'principal__send_user', 'delegate__send_user', 'request', 'access', 'supersedes').filter(supersedes=head).first()
+            if successor is None:
+                return head
+            head = successor
 
 
 def renew_grant(principal, grant_id, *, via, expires_at=None, idempotency_key=None):
     """A new row; the old one is revoked `superseded` in the same transaction. Returns (grant, created)."""
     with transaction.atomic():
-        old = _own_grant(principal, grant_id)
+        old = _own_grant(principal, grant_id, lock_bindings=True)
         successor = SigningGrant.objects.filter(supersedes=old).first()
         if successor:
             return successor, False
         now = timezone.now()
         if old.revoked_at:
             raise GrantError('not_renewable')
-        locked = _lock(old.principal_id, old.delegate_id)
-        me, delegate = locked.get(old.principal_id), locked.get(old.delegate_id)
-        if me is None or delegate is None or not _usable(me):
+        # Observing a changed binding or user voids the grant for good. That write must commit, so this is
+        # answered with the (now revoked) grant and a 200, never an error: Dealroom rolls back error responses.
+        if not grant_is_valid(old, now) and old.revoked_at:
+            return old, False
+        me, delegate = old.principal, old.delegate
+        if not _usable(me) or not _usable(delegate):
             raise PermissionDenied('forbidden')
-        if not _usable(delegate):
-            raise GrantError('delegate_disabled')
         if old.scope_kind == 'request' and status_of(old, now) == 'ended':
             raise GrantError('not_renewable')
         expires = _resolve_expiry(expires_at, now)
+        if old.access is not None:
+            expires = min(expires, old.access.signing_expires_at)
         key = idempotency_key or f'renew:{old.public_id}'
         if SigningGrant.objects.filter(principal=me, idempotency_key=key).exists():
             raise GrantError('idempotency_conflict')
         _void(old, 'superseded', now, actor=(me.login, via))
-        grant = _insert(me, delegate, via, old.scope_kind, old.scope, old.request, old.access, expires,
+        grant = _insert(me, delegate, via, old.scope_kind, {'v': 1, 'requested_expires_at': _terms(expires_at)}, old.request, old.access, expires,
                         old.notify_principal, key, now, supersedes=old)
         _event(grant, 'renewed', me.login, via, {'supersedes': old.public_id, 'expires_at': expires.isoformat()}, now)
         return grant, True

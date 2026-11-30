@@ -7,7 +7,7 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from core.models import User
-from dealroom_sign.bindings import create_binding, update_binding
+from dealroom_sign.bindings import create_binding, lock_board_bindings, update_binding
 from dealroom_sign.client import Documenso
 from dealroom_sign.evidence import refresh_audit, snapshot_fields
 from dealroom_sign.legacy import legacy_request
@@ -66,6 +66,9 @@ class Command(BaseCommand):
                 self.stdout.write('Would disable (missing from the manifest): ' + ', '.join(omitted))
             return
         with transaction.atomic():
+            lock_board_bindings(board)
+            omitted = sorted(BoardStaffBinding.objects.filter(board_id=board, enabled=True)
+                             .exclude(login__in=list(bindings)).values_list('login', flat=True))
             for login, (item, user) in bindings.items():
                 fields = {'send_user': user, 'signer_email': item['signer_email'], 'role': item['role'], 'enabled': item['enabled']}
                 if BoardStaffBinding.objects.filter(board_id=board, login=login).exists():
