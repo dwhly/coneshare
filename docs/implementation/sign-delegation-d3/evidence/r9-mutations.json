@@ -1,0 +1,108 @@
+[
+ {
+  "mutation": "T1 first-dispatch cutoff not re-derived",
+  "sqlite": [
+   "1 failed, 180 passed in 41.50s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_the_first_dispatch_never_hands_the_gateway_a_later_cutoff_than_it_journals"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6e40017b"
+ },
+ {
+  "mutation": "T2 a CANCELLED read settles an unsigned in-flight Finish at once",
+  "sqlite": [
+   "1 failed, 182 passed in 50.86s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_a_cancelled_read_with_an_unsigned_recipient_keeps_reading_back"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "a93d2cfa"
+ },
+ {
+  "mutation": "T3 reconcile read-back without backoff",
+  "sqlite": [
+   "1 failed, 180 passed in 42.37s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_reconciliation_backs_off_and_ends_after_its_window"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6e40017b"
+ },
+ {
+  "mutation": "T4a attribution matched as a substring of a run",
+  "sqlite": [
+   "183 passed in 51.55s"
+  ],
+  "sqlite_failed": [],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "a93d2cfa",
+  "note": "equivalent mutant: a run that merely contains the line is not masked (T4b), so the delegate address inside it is a row start and the line can never sit inside the principal row; substring and equality give the same verdict"
+ },
+ {
+  "mutation": "T4b runs containing a line masked whole",
+  "sqlite": [
+   "1 failed, 182 passed in 53.69s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_an_address_in_a_run_that_also_holds_a_line_still_starts_a_row"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "a93d2cfa"
+ },
+ {
+  "mutation": "T5 Void retry after the cancel not authorised from the facts",
+  "sqlite": [
+   "2 failed, 179 passed in 43.89s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_a_retried_void_after_the_cancel_returns_the_pending_result",
+   "test_delegated_signing.py::test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6e40017b"
+ },
+ {
+  "mutation": "T6 unexpected mounted transport skipped",
+  "sqlite": [
+   "1 failed, 180 passed in 47.65s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r9.py::test_an_unexpected_mounted_transport_is_refused_before_sending"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true,
+  "commit": "6e40017b"
+ },
+ {
+  "mutation": "T7 outcome commit waits on a busy row",
+  "sqlite": [
+   "181 passed in 50.29s"
+  ],
+  "sqlite_failed": [],
+  "pg": [
+   "1 failed, 4 passed in 53.49s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing"
+  ],
+  "restored_git_clean": true,
+  "commit": "6e40017b"
+ }
+]

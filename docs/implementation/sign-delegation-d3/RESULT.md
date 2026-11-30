@@ -188,3 +188,18 @@ Suites on `98bc4aca`: Send non-placement (35 files) **811 passed, 3 skipped (the
 Mutation (`evidence/r8-mutations.json`): 20 new guards (S1-S20; frozen copies of `20391c4a`, and `6bbf23fc` for S14, S19, S20), each removed alone fails a named test (S7 also on PostgreSQL), each restored with a clean `git status`. The r7 transport, journal and lock guards (R1-R13, R21-R28 in `evidence/r7-mutations.json`) are unchanged code; the r7 certificate guards were replaced by S12-S20.
 
 Suites on `6bbf23fc`: Send non-placement (36 files) **828 passed, 4 skipped (the PostgreSQL file), 0 failed** (`evidence/r8-send-nonplacement-6bbf23fc.txt`); the D3 Send set on PostgreSQL **217 passed** (`evidence/r8-green-pg-6bbf23fc.txt`). Board and Sign unchanged since r6 (`2c3a47f`, `d32e5b4e7`).
+
+**r8 (final round of the r6-r8 cap): CHANGES-REQUIRED.** Fixed per the reviewer: 24, 27, 28, 30, 31, 34, 35. Partial: 17, 18, 21-23, 25, 26, 29, 32, 33, 36. New: 37-39 MAJOR, 40-42 SHOULD-ADDRESS. The review loop stops here (cap reached); the r8 findings were folded afterwards and are **not reviewed**:
+
+| # | r8 finding | Fold (Send `6e40017b`, `a93d2cfa`; unreviewed) |
+|---|---|---|
+| 37 | a fresh op handed the gateway a later cutoff than it journaled | the first dispatch journals `dispatched_at` from a fresh clock and re-derives the gateway cutoff from it before any write |
+| 38 | a CANCELLED read settled an unsigned in-flight Finish | read-back continues past a closed envelope with an unsigned recipient, at most once a minute (`RECONCILE_BACKOFF`), for `RECONCILE_WINDOW` (15 min) after the cancel; settled `reconciled` with nothing found only after that |
+| 39 | attribution inside another recipient's name run accepted | an attribution run must be exactly one line; a run that merely contains a line is not masked, so its addresses stay row starts |
+| 40 | a Void retry after the cancel got 403/409 | on a voided request, the retry is authorised against the operations the Void-in-flight facts name and returns the pending result |
+| 41 | an unexpected mounted transport bypassed the write guard | any populated mount that is not HTTPX's own transport is refused before sending (`sign_transport_unguarded`); `None` mounts fall back to the guarded pool |
+| 42 | no NOWAIT test for the outcome lock | PostgreSQL test: with the row held elsewhere, recording a completion returns at once, writes nothing, and the retry records it |
+
+New tests fail on `6bbf23fc` (`evidence/r9-red-sqlite-6bbf23fc.txt`: 8 of 8) and pass on head. Mutation (`evidence/r9-mutations.json`): 8 guards removed one at a time, 7 fail a named test (T7 on PostgreSQL); T4a (line matched as a substring) is an equivalent mutant given T4b and is recorded as such. Suites on `a93d2cfa`: Send non-placement (37 files) **836 passed, 5 skipped (the PostgreSQL file), 0 failed**; the D3 Send set on PostgreSQL **226 passed**. Board unchanged since `2c3a47f`, Sign since `d32e5b4e7`.
+
+**Gate 3 status: NOT approved.** The last reviewed verdict is r8 CHANGES-REQUIRED; the r8 MAJORs (37-39) are folded with red-to-green tests and mutation checks but need a further review round before this slice can be called approved. Still not proven: real Konva certificate extraction and the pinned-image end-to-end run (deploy-time).
