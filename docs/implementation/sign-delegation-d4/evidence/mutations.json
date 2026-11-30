@@ -14,7 +14,7 @@
   "file": "dealroom_sign/timestamps.py",
   "killed": true,
   "failed": [
-   "test_untrusted_and_no_eku_tokens_hold_publication[rogue]"
+   "test_untrusted_no_eku_and_wrong_imprint_tokens_hold_publication[rogue]"
   ],
   "restored_clean": true,
   "returncode": 1
@@ -57,7 +57,6 @@
    "test_connection_refused_holds_publication",
    "test_tsa_down_holds_publication_and_nothing_is_mailed[down]",
    "test_tsa_down_holds_publication_and_nothing_is_mailed[garbage]",
-   "test_tsa_down_holds_publication_and_nothing_is_mailed[wrong_imprint]",
    "test_tsa_timeout_holds_publication"
   ],
   "restored_clean": true,
@@ -73,7 +72,9 @@
    "test_seal_requires_valid_tsa_token[none]",
    "test_seal_requires_valid_tsa_token[pin]",
    "test_seal_requires_valid_tsa_token[rogue]",
-   "test_seal_requires_valid_tsa_token[tampered]"
+   "test_seal_requires_valid_tsa_token[tampered]",
+   "test_seal_requires_valid_tsa_token[two_tokens]",
+   "test_seal_requires_valid_tsa_token[wrong_imprint]"
   ],
   "restored_clean": true,
   "returncode": 1
@@ -195,7 +196,8 @@
   "file": "dealroom_sign/counterparty_mail.py",
   "killed": true,
   "failed": [
-   "test_send_effects_record_how_the_copy_went"
+   "test_composers_say_how_the_copy_was_composed",
+   "test_counterparty_send_stores_how_the_copy_went[too_large_552]"
   ],
   "restored_clean": true,
   "returncode": 1
@@ -227,6 +229,99 @@
   "killed": true,
   "failed": [
    "test_preview_switch_publishes_untimestamped_and_says_so"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M23 imprint comparison bypassed: document timestamp integrity and trust ignored",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_untrusted_no_eku_and_wrong_imprint_tokens_hold_publication[wrong_imprint]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M24 imprint comparison bypassed: seal token integrity and trust ignored",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_seal_requires_valid_tsa_token[wrong_imprint]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M25 several signature timestamp tokens allowed",
+  "file": "dealroom_sign/timestamps.py",
+  "killed": true,
+  "failed": [
+   "test_seal_requires_valid_tsa_token[two_tokens]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M26 mail boundary does not require the evidence once a TSA is required",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_copies_of_a_request_filed_untimestamped_are_held_once_a_tsa_is_required"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M27 delegate delivery not stored before the send",
+  "file": "dealroom_sign/delegation_mail.py",
+  "killed": true,
+  "failed": [
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[accepted]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[rejected]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]",
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[unknown]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M28 the 552 re-compose does not store link_only (counterparty)",
+  "file": "dealroom_sign/counterparty_mail.py",
+  "killed": true,
+  "failed": [
+   "test_counterparty_send_stores_how_the_copy_went[too_large_552]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M29 the 552 re-compose does not store link_only (delegate)",
+  "file": "dealroom_sign/delegation_mail.py",
+  "killed": true,
+  "failed": [
+   "test_delegate_send_stores_how_the_copy_went_before_it_is_sent[too_large_552]"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M30 (PostgreSQL) TSA call inside a transaction",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "FAILED dealroom_sign/tests/test_delegation_d4_pg.py::test_void_commits_on_a_second_connection_while_the_tsa_call_is_in_flight"
+  ],
+  "restored_clean": true,
+  "returncode": 1
+ },
+ {
+  "mutation": "M31 (PostgreSQL) voided_at recheck removed from the publication transaction",
+  "file": "dealroom_sign/workflows.py",
+  "killed": true,
+  "failed": [
+   "FAILED dealroom_sign/tests/test_delegation_d4_pg.py::test_void_commits_on_a_second_connection_while_the_tsa_call_is_in_flight"
   ],
   "restored_clean": true,
   "returncode": 1
