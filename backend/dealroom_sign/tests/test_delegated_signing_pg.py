@@ -136,12 +136,13 @@ def test_void_waits_while_a_completion_is_being_recorded(dw, monkeypatch):
     assert DelegatedSigning.objects.get().state == 'signed' and results['void'] == (True, '')
 
 
-def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw):
+def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw, monkeypatch):
     """r8 #42, amended by Gate 3 r1 #1: while another connection holds the Workflow row, recording a completion (a bound
-    row in hand) waits at most LOCK_TIMEOUT, then yields: the dispatch marker stays and no outcome, fact or notice is
+    row in hand) waits EVIDENCE_ATTEMPTS lock timeouts, then yields: the dispatch marker stays and no outcome, fact or notice is
     written; once the row is free the retry records it."""
     from dealroom_sign.models import DelegationEffect
     from dealroom_sign import models
+    monkeypatch.setattr(sign_for, 'EVIDENCE_ATTEMPTS', 1)             # one lock timeout, then yield (the production count retries longer)
     grant_to_becki(dw)
     sign(dw)
     DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())

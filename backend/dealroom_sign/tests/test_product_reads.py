@@ -215,7 +215,7 @@ def test_board_context_via_service_or_dev_is_not_human_staff(base, via):
         assert detail.data['evidence'] == []
         assert '/pages/' not in detail.content.decode()
         assert get(PREFIX+f'/requests/{req.pk}/pages?kind=original', via=via).status_code == 403
-        for kind in ['partial','audit','evidence_report','history_evidence']:
+        for kind in ['partial','audit','evidence_report','history_evidence','delegation_certificate']:
             assert post(export_body(req, kind), via=via).status_code == 403
         upstream.assert_not_called()
 
@@ -308,7 +308,7 @@ def test_export_scope_log_and_checksum(base):
         assert post(export_body(req, 'evidence_report')).status_code == 400
 
 
-@pytest.mark.parametrize('kind', ['partial','audit','evidence_report','history_evidence'])
+@pytest.mark.parametrize('kind', ['partial','audit','evidence_report','history_evidence','delegation_certificate'])
 def test_agent_key_cannot_export_partial_or_audit(base, kind):
     req, _ = product(base); client, _ = agent(base, req)
     with patch('dealroom_sign.client.Documenso.request') as upstream, patch('dealroom_sign.storage.fileserver_client.upload_file') as upload:

@@ -1,0 +1,4 @@
+ +      where <threading.Event at 0x7ec960df1c70: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7ec960df3c50>.go
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended
+1 failed, 23 deselected in 34.94s

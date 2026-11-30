@@ -47,6 +47,7 @@ MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
 REVIEW_CADENCE_MAX = 60                       # minutes: a needs_review op is read at 1, 2, 4 ... 60 min (scheduling only)
 LOCK_TIMEOUT = '3s'
+EVIDENCE_ATTEMPTS = 20                        # evidence in hand retries the Workflow lock this many lock timeouts, then yields
 CLOSED = ('CANCELLED', 'REJECTED', 'COMPLETED')
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
@@ -1000,24 +1001,26 @@ def _under_void_lock(op, commit, wait=False):
     """Run `commit(voided)` in one short transaction holding the Workflow row lock Void takes (NO KEY UPDATE,
     NOWAIT), with `voided` read fresh under it: an outcome and its facts and notices commit entirely before or
     entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it. With
-    `wait` (a bound completion row is in hand: evidence is never dropped) the lock is waited for, up to LOCK_TIMEOUT:
-    the holders (Void, Resolve, a publication) are short transactions."""
+    `wait` (a bound completion row is in hand: evidence is never dropped for a busy row) the lock is waited for, one
+    LOCK_TIMEOUT at a time and up to EVIDENCE_ATTEMPTS times: the holders (Void, Resolve, a publication) are short
+    transactions, and once Resolve commits nothing would poll the row again."""
     from django.db import OperationalError
-    try:
-        with transaction.atomic(), locks_held():
-            if wait and connection.vendor == 'postgresql':
-                with connection.cursor() as cursor:
-                    cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
-            locked = Workflow.objects.select_for_update(nowait=not wait, no_key=True).get(pk=op.access.workflow_id)
-            fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
-            for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
-                setattr(op, name, getattr(fresh, name))
-            commit(locked.voided_at is not None)
-        return True
-    except OperationalError as exc:
-        if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
-            raise
-        return False
+    for _ in range(EVIDENCE_ATTEMPTS if wait else 1):
+        try:
+            with transaction.atomic(), locks_held():
+                if wait and connection.vendor == 'postgresql':
+                    with connection.cursor() as cursor:
+                        cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+                locked = Workflow.objects.select_for_update(nowait=not wait, no_key=True).get(pk=op.access.workflow_id)
+                fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
+                for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
+                    setattr(op, name, getattr(fresh, name))
+                commit(locked.voided_at is not None)
+            return True
+        except OperationalError as exc:
+            if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
+                raise
+    return False
 
 
 def _voided_now(op):

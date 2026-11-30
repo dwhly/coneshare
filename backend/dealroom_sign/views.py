@@ -574,7 +574,7 @@ class SignaturePageView(SignatureProductView):
 
 class SignatureExportView(SignatureProductView):
     @extend_schema(request=SignatureExportInputSerializer, responses={200:OpenApiTypes.BINARY},
-        description='Partial, audit, evidence_report and history_evidence require a verified human board session, even with full-access keys. Original/final/certificate require explicit operation, request and actual filing-room scope. Reports/CSV are reserved and disabled.')
+        description='Partial, audit, evidence_report, history_evidence and delegation_certificate require a verified human board session, even with full-access keys. Original/final/certificate require explicit operation, request and actual filing-room scope. Reports/CSV are reserved and disabled.')
     def post(self, request):
         require_export_actor(request, request.data.get('kind') if isinstance(request.data, dict) else None)
         serializer = SignatureExportInputSerializer(data=request.data)

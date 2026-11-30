@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 
 from dealroom_sign import models, sign_for, workflows
 from dealroom_sign.client import SignError
@@ -373,6 +373,55 @@ def test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended(d
     assert stored.resolution['resolved_by_login'] == DAN and not stored.completion_audit_id        # the resolution itself is untouched
 
 
+def test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended(dw, monkeypatch):
+    """Gate 3 r2 #1: Resolve holds the Workflow lock longer than one lock timeout. The evidence in hand retries until
+    its append commits (the op has left polling once Resolve commits, so nothing would read the row again)."""
+    import time
+    monkeypatch.setattr(sign_for, 'LOCK_TIMEOUT', '1s')
+    op = voided_review(dw)
+    dw.fake._finish()
+    load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+    gateway = Mock()
+    gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+    results = {}
+    park = park_bump(monkeypatch, 'resolve', lambda frame: frame.f_code.co_name == '_set')
+    resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
+    assert park.reached.wait(20), results
+    evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
+    time.sleep(3.5)                                                     # more than three lock timeouts
+    assert evidence.is_alive()                                          # still retrying, the row not discarded
+    park.go.set()
+    settle(resolver, evidence)
+    assert results['resolve'] == 200
+    assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+
+
+def test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held(dw, monkeypatch):
+    """Gate 3 r2 #9: `_set` outside a lock section never waits unboundedly for the revision row (op -> revision)."""
+    import time
+    from django.db import OperationalError
+    monkeypatch.setattr(sign_for, 'LOCK_TIMEOUT', '1s')
+    grant_to_becki(dw)
+    sign(dw)
+    op = DelegatedSigning.objects.select_related('access__workflow').get()
+    park, results = Park(), {}
+
+    def hold_revision():
+        with transaction.atomic():
+            models.SignatureRequest.objects.select_for_update().get(workflow_id=op.access.workflow_id)
+            park.reached.set()
+            park.go.wait(8)
+    holder = in_thread('holder', results, hold_revision)
+    assert park.reached.wait(20), results
+    started = time.monotonic()
+    with pytest.raises(OperationalError):
+        sign_for._set(op, error='probe')
+    waited = time.monotonic() - started
+    park.go.set()
+    settle(holder)
+    assert waited < 4 and DelegatedSigning.objects.get().error != 'probe'
+
+
 def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
     signed_op(dw)
     work, seen = dw.slots[DAN].workflow, {}
@@ -402,5 +451,5 @@ def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
 
 
 for _test in (test_decision_and_void_serialize_on_workflow_lock, test_cancel_and_resolve_do_not_deadlock, test_decision_and_reconcile_provision_do_not_deadlock,
-              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
+              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended, test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
     _test.pytestmark = [*getattr(_test, 'pytestmark', []), *locks]

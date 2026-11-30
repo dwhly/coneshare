@@ -1,0 +1,6 @@
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 10:22:40,167 [WARNING] django.request:253 log_response() - Forbidden: /api/v1/dealroom-sign/exports
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Forbidden: /api/v1/dealroom-sign/exports
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_product_reads.py::test_agent_key_cannot_export_partial_or_audit[delegation_certificate]
