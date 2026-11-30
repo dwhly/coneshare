@@ -44,7 +44,10 @@ def test_a_cancelled_read_with_an_unsigned_recipient_keeps_reading_back(dw):
     """r8 #38: Sign checks PENDING before its completion transaction, which may still commit after the cancel.
     Seeing CANCELLED with the recipient unsigned proves nothing yet."""
     lost_finish_voided_and_cancelled(dw)
+    DelegatedSigning.objects.update(last_attempt_at=None)                  # due now
+    reads = dw.fake.reads
     sign_for.run_once(lambda op: dw.fake)
+    assert dw.fake.reads > reads                                            # it did read: CANCELLED, recipient unsigned
     assert DelegatedSigning.objects.get().step == 'reconcile'               # still unresolved
     dw.fake._finish()                                                       # the in-flight Finish commits now
     DelegatedSigning.objects.update(last_attempt_at=timezone.now() - sign_for.RECONCILE_BACKOFF * 2)
@@ -56,6 +59,7 @@ def test_a_cancelled_read_with_an_unsigned_recipient_keeps_reading_back(dw):
 
 def test_reconciliation_backs_off_and_ends_after_its_window(dw):
     lost_finish_voided_and_cancelled(dw)
+    DelegatedSigning.objects.update(last_attempt_at=None)
     sign_for.run_once(lambda op: dw.fake)
     reads = dw.fake.reads
     sign_for.run_once(lambda op: dw.fake)
@@ -101,3 +105,32 @@ def test_an_unexpected_mounted_transport_is_refused_before_sending(dw):
     proxied = httpx.AsyncClient(mounts={'http://proxied.test': httpx.AsyncHTTPTransport(proxy='http://127.0.0.1:9')})
     sign_for._guard_writes(proxied, time.monotonic() + 5, late)
     assert all(isinstance(t._pool._network_backend, sign_for._WriteGuard) for t in proxied._mounts.values())
+
+
+def test_the_line_inside_a_longer_run_of_the_principals_row_is_not_the_attribution(dw):
+    """The renderer draws the attribution as its own text: the line merely contained in another run is not it."""
+    from dealroom_sign.tests.test_delegated_signing import pdf_pages
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    items = [(40.0, 390, 'Certificate of Completion', 'Helvetica-Bold', 10), (40.0, 370, 'Dan', 'Helvetica-Bold', 10),
+             (40.0, 358, DAN, 'Helvetica', 10), (40.0, 340, f'Authentication Level: {line}', 'Helvetica', 8),
+             (40.0, 40, sign_for.hash_line(work.source_sha256), 'Helvetica', 8)]
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+
+
+def test_an_address_in_a_run_that_also_holds_a_line_still_starts_a_row(dw):
+    """A run carrying an address plus some attribution text sits between the principal's address and his line: it
+    is a row start, so the line is no longer in his row."""
+    from dealroom_sign.tests.test_delegated_signing import pdf_pages
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    line = sign_for.certificate_line(op)
+    items = [(40.0, 390, 'Certificate of Completion', 'Helvetica-Bold', 10), (40.0, 370, 'Dan', 'Helvetica-Bold', 10),
+             (40.0, 358, DAN, 'Helvetica', 10), (40.0, 336, f'eve@example.test {line}', 'Helvetica-Bold', 10),
+             (40.0, 316, line, 'Helvetica', 8), (40.0, 40, sign_for.hash_line(work.source_sha256), 'Helvetica', 8)]
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+    del items[3]
+    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
