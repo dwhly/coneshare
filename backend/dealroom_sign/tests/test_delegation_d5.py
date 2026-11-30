@@ -131,6 +131,19 @@ def test_offers_invites_and_panel_follow_scope(dw):
     assert DelegationEffect.objects.filter(kind='slot_open').count() == 1
 
 
+def test_one_off_grant_covers_only_its_own_slot_in_offers_and_invitations(dw):
+    from dealroom_sign.tests.test_delegation_grants import make_request
+    req2, slots2 = make_request(dw, 'fixture', 'Second NDA', [DAN, OUTSIDE])
+    r = give(delegate=BECKI, login=DAN, scope_kind='request', request_id=str(dw.req.pk), signer_id=str(dw.slots[DAN].pk))
+    assert r.status_code == 201, r.data
+    assert [o['principal'] for o in get(f'{PREFIX}/requests/{dw.req.pk}', login=BECKI).data['sign_for']] == ['Dan']
+    assert get(f'{PREFIX}/requests/{req2.pk}', login=BECKI).data['sign_for'] == []
+    sign_for.notify_slot_open(slots2[DAN], dw.fake.envelope())
+    assert DelegationEffect.objects.filter(kind='slot_open').count() == 0
+    sign_for.notify_slot_open(dw.slots[DAN], dw.fake.envelope())
+    assert DelegationEffect.objects.filter(kind='slot_open').count() == 1
+
+
 # ================================================================ creating scoped grants
 
 def test_create_scoped_grants_and_replay(dw):
