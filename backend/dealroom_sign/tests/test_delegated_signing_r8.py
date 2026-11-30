@@ -260,3 +260,13 @@ def test_a_repeated_void_still_reports_the_pending_write(dw):
     assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
     DelegatedSigning.objects.update(step='fields', error='deadline_exceeded')    # the marker cleared meanwhile
     assert post(VOID.format(dw.req.pk), {}, login=DAN).data == {'voided': True, 'reconciliation': 'pending'}
+
+
+@pytest.mark.parametrize('wrap', [None, ['dan@example.test', '.evil']])
+def test_the_principals_address_continued_is_a_different_address(dw, wrap):
+    """`dan@example.test.evil` (on one line or wrapped) is not Dan's row, even when no other row is his."""
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    bad = certificate(dw, op, [('Evil', f'{DAN}.evil', wrap), ('Outside', 'outside@example.test', None)], line_after=0)
+    with pytest.raises(SignError):
+        sign_for.check_certificate(work, bad)

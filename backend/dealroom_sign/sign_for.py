@@ -1587,10 +1587,9 @@ def _anchors(runs, addresses, masked):
             for i, j in _find_all(text, address):
                 if (i == 0 or text[i - 1] not in _ATEXT) and (j == len(text) or not continues(text, j)):
                     found.append((index, i, j, address))
-        for m in _ADDRESS.finditer(text):               # a sentence's full stop or a dash is not part of it
-            j = m.start() + len(m.group().rstrip('.-'))
-            if j > m.start() + m.group().index('@') + 1 and not any(a[0] == index and a[1] == m.start() and a[2] == j for a in found):
-                found.append((index, m.start(), j, None))
+        for m in _ADDRESS.finditer(text):
+            if not any(a[0] == index and a[1] == m.start() and a[2] == m.end() for a in found):
+                found.append((index, m.start(), m.end(), None))
     return sorted(found)
 
 
