@@ -5,7 +5,7 @@ Three cases, anything else stops the deploy with a message naming the failing ch
 * fresh: no `0005_delegated_signing` record, and no D3 table, shared-table column, index, constraint or marker
   exists, empty or not (nothing adopts remnants);
 * installed: a 0005 record, and the live D3 schema equals `d3_schema_amend1.json` exactly (columns, constraints,
-  index validity, uniqueness and predicate) plus the `d3_schema_revision=amend-1` marker;
+  index validity, uniqueness and predicate) plus the `d3_schema_revision=amend-1-evidence` marker;
 * inconsistent: everything else. The command never runs migrate, never fakes a record and never adopts remnants."""
 import json
 from pathlib import Path
@@ -15,8 +15,8 @@ from django.db import connections
 
 SNAPSHOT = Path(__file__).resolve().parents[2] / 'd3_schema_amend1.json'
 MIGRATION = '0005_delegated_signing'
-MARKER = 'd3_schema_revision=amend-1'
-TABLES = ('dealroom_sign_delegatedsigning', 'dealroom_sign_delegationeffect')
+MARKER = 'd3_schema_revision=amend-1-evidence'
+TABLES = ('dealroom_sign_delegatedsigning', 'dealroom_sign_delegationeffect', 'dealroom_sign_delegationevidence')
 SHARED = (('dealroom_sign_signaturerequest', 'delegation_revision'), ('dealroom_sign_signeraccess', 'principal_write_at'),
           ('dealroom_sign_workflow', 'voided_at'))
 SQL_COLUMNS = """SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid)

@@ -6,7 +6,7 @@ import uuid
 from django.db import migrations, models
 
 
-MARKER = 'd3_schema_revision=amend-1'
+MARKER = 'd3_schema_revision=amend-1-evidence'
 TABLE = 'dealroom_sign_delegatedsigning'
 
 
@@ -58,6 +58,20 @@ class Migration(migrations.Migration):
             ],
             options={
                 'constraints': [models.UniqueConstraint(fields=('kind', 'target_email', 'source_id'), name='sign_delegation_effect')],
+            },
+        ),
+        migrations.CreateModel(
+            name='DelegationEvidence',
+            fields=[
+                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                ('op_id', models.UUIDField(db_index=True)),
+                ('audit_id', models.CharField(max_length=100)),
+                ('audit_at', models.CharField(blank=True, max_length=40)),
+                ('recorded_at', models.DateTimeField(default=django.utils.timezone.now)),
+                ('applied_at', models.DateTimeField(blank=True, null=True)),
+            ],
+            options={
+                'constraints': [models.UniqueConstraint(fields=('op_id', 'audit_id'), name='sign_delegation_evidence_once')],
             },
         ),
         migrations.CreateModel(

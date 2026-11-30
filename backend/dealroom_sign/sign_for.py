@@ -34,7 +34,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from . import delegation
 from .client import Documenso, SignError
 from .counterparty import access_state
-from .models import (BoardStaffBinding, DelegatedSigning, SignatureRequest, SignCredential,
+from .models import (BoardStaffBinding, DelegatedSigning, DelegationEvidence, SignatureRequest, SignCredential,
                      SignerAccess, SigningGrant, Workflow)
 from .requests import board_config
 
@@ -47,7 +47,6 @@ MAX_ATTESTATION = 1024
 DEADLINE_SECONDS = 35
 REVIEW_CADENCE_MAX = 60                       # minutes: a needs_review op is read at 1, 2, 4 ... 60 min (scheduling only)
 LOCK_TIMEOUT = '3s'
-EVIDENCE_ATTEMPTS = 20                        # evidence in hand retries the Workflow lock this many lock timeouts, then yields
 CLOSED = ('CANCELLED', 'REJECTED', 'COMPLETED')
 SIGNIN_LABEL = {'tailscale': 'Board sign-in (Tailscale)', 'cloudflare': 'Board sign-in (Cloudflare Access)'}
 AUTH_LABEL = 'Board sign-in (Tailscale), authorized delegate'
@@ -997,29 +996,23 @@ def _expired(op):
     return bool(op.dispatched_at and timezone.now() - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS))
 
 
-def _under_void_lock(op, commit, wait=False):
+def _under_void_lock(op, commit):
     """Run `commit(voided)` in one short transaction holding the Workflow row lock Void takes (NO KEY UPDATE,
     NOWAIT), with `voided` read fresh under it: an outcome and its facts and notices commit entirely before or
-    entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it. With
-    `wait` (a bound completion row is in hand: evidence is never dropped for a busy row) the lock is waited for, one
-    LOCK_TIMEOUT at a time and up to EVIDENCE_ATTEMPTS times: the holders (Void, Resolve, a publication) are short
-    transactions, and once Resolve commits nothing would poll the row again."""
+    entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it, and
+    completion evidence is never waited for here: it is persisted first and `settle_evidence` applies it later."""
     from django.db import OperationalError
-    for _ in range(EVIDENCE_ATTEMPTS if wait else 1):
-        try:
-            with transaction.atomic(), locks_held():
-                if wait and connection.vendor == 'postgresql':
-                    with connection.cursor() as cursor:
-                        cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
-                locked = Workflow.objects.select_for_update(nowait=not wait, no_key=True).get(pk=op.access.workflow_id)
-                fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
-                for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
-                    setattr(op, name, getattr(fresh, name))
-                commit(locked.voided_at is not None)
-            return True
-        except OperationalError as exc:
-            if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
-                raise
+    try:
+        with transaction.atomic(), locks_held():
+            locked = Workflow.objects.select_for_update(nowait=True, no_key=True).get(pk=op.access.workflow_id)
+            fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
+            for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
+                setattr(op, name, getattr(fresh, name))
+            commit(locked.voided_at is not None)
+        return True
+    except OperationalError as exc:
+        if getattr(exc.__cause__, 'sqlstate', None) != '55P03':
+            raise
     return False
 
 
@@ -1355,23 +1348,52 @@ def _after_complete(op, gateway):
 
 
 def _signed(op, row):
-    """Record a native completion (`row`: its bound audit row). Decided and written under the Void lock: a Void commits
-    entirely before (then this is the evidence exit) or entirely after (then the signing was complete before it)."""
+    """Record a native completion (`row`: its bound audit row). The evidence is persisted first, without the Workflow
+    lock (append-only, idempotent on the audit row id); it is then applied under the Void lock if that is free now, else
+    by `settle_evidence` on a later dispatcher pass. A Void commits entirely before (the evidence exit) or after."""
     row = row if isinstance(row, dict) else {'id': row}
-    def commit(voided):
-        if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
-            return _append_after_resolution(op, row)
-        if op.state not in DelegatedSigning.ACTIVE:
-            return
-        if voided or _voided_now(op):
-            return _completed_after_void(op, row)
+    persist_evidence(op, row)
+    _settle(op, row)
+    return op
+
+
+def persist_evidence(op, row):
+    """Append-only, keyed by op, idempotent on the Sign audit row id. No Workflow or op lock is taken (no FK, so the
+    insert never waits on a row Resolve holds), and it commits before any attempt to apply it."""
+    DelegationEvidence.objects.bulk_create([DelegationEvidence(op_id=op.pk, audit_id=str(row['id']), audit_at=_audit_at(row))],
+                                           ignore_conflicts=True)
+
+
+def _settle(op, row):
+    """Apply the persisted evidence under the normal lock order if the Workflow row is free now (one NOWAIT try)."""
+    _under_void_lock(op, lambda voided: _apply_evidence(op, row, voided))
+
+
+def _apply_evidence(op, row, voided):
+    """Under the Workflow and op locks: apply the pending evidence exactly once (`applied_at` in the same transaction)."""
+    evidence = DelegationEvidence.objects.filter(op_id=op.pk, audit_id=str(row['id']), applied_at__isnull=True).first()
+    if evidence is None:
+        return
+    if op.state == 'terminal' and (op.resolution or {}).get('resolved_at') or op.state not in DelegatedSigning.ACTIVE:
+        if op.completion_audit_id != str(row['id']):
+            _append_after_resolution(op, row)               # a resolution or an ended op never loses it: it shows in the history
+    elif voided or op.state == 'needs_review' or _voided_now(op):
+        _completed_after_void(op, row)
+    else:
         _set(op, state='signed', completion_audit_id=str(row['id']), completion_audit_at=_audit_at(row),
              completed_at=timezone.now(), error='')
         _fact(op, 'signer.delegated_completed', {'audit_id': str(row['id'])})
         from . import delegation_mail
         delegation_mail.on_signed(op)
-    _under_void_lock(op, commit, wait=True)
-    return op
+    DelegationEvidence.objects.filter(pk=evidence.pk).update(applied_at=timezone.now())
+
+
+def settle_evidence():
+    """Dispatcher pass: apply persisted evidence that no earlier attempt could (the lock was busy). One NOWAIT try each."""
+    for ev in list(DelegationEvidence.objects.filter(applied_at__isnull=True).order_by('recorded_at', 'pk')[:20]):
+        op = DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').filter(pk=ev.op_id).first()
+        if op is not None:
+            _settle(op, {'id': ev.audit_id, 'createdAt': ev.audit_at})
 
 
 def _completed_after_void(op, row):
@@ -1437,18 +1459,21 @@ def _review(op, gateway):
     except SignError:
         pass
 
+    if row:
+        persist_evidence(op, row)                       # first, without the Workflow lock
+
     def commit(voided):
-        if op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
-            return _append_after_resolution(op, row) if row else None
+        if row and op.state == 'terminal' and (op.resolution or {}).get('resolved_at'):
+            return _apply_evidence(op, row, voided)
         if op.state != 'needs_review':
             return
         record_closure(op, envelope, started)
         _note_read(op, envelope, started, row)
         if row:
-            _completed_after_void(op, row)
+            _apply_evidence(op, row, voided)
         else:
             _set(op, resolution=op.resolution)
-    _under_void_lock(op, commit, wait=row is not None)
+    _under_void_lock(op, commit)
     return op
 
 
@@ -1536,6 +1561,7 @@ def next_op():
 
 def run_once(gateway_factory=None):
     """The dispatcher body: one op, one cycle. The command loops over this."""
+    settle_evidence()
     cancel_voided()
     op = next_op()
     if op is None:
@@ -1631,7 +1657,8 @@ def delegation_evidence(workflow):
         except SignError:
             continue
         if row:
-            _under_void_lock(op, lambda voided: _append_after_resolution(op, row), wait=True)
+            persist_evidence(op, row)
+            _settle(op, row)
 
 
 def clean_reason(text):

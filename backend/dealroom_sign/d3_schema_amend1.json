@@ -225,6 +225,48 @@
    null
   ],
   [
+   "dealroom_sign_delegationevidence",
+   "applied_at",
+   "timestamp with time zone",
+   false,
+   null
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "audit_at",
+   "character varying(40)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "audit_id",
+   "character varying(100)",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "op_id",
+   "uuid",
+   true,
+   null
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "recorded_at",
+   "timestamp with time zone",
+   true,
+   null
+  ],
+  [
    "dealroom_sign_signaturerequest",
    "delegation_revision",
    "bigint",
@@ -294,6 +336,18 @@
    "sign_delegation_effect",
    "u",
    "UNIQUE (kind, target_email, source_id)"
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "dealroom_sign_delegationevidence_pkey",
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "sign_delegation_evidence_once",
+   "u",
+   "UNIQUE (op_id, audit_id)"
   ],
   [
    "dealroom_sign_signaturerequest",
@@ -435,7 +489,38 @@
     "source_id"
    ],
    "CREATE UNIQUE INDEX sign_delegation_effect ON public.dealroom_sign_delegationeffect USING btree (kind, target_email, source_id)"
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "dealroom_sign_delegationevidence_op_id_ae429637",
+   true,
+   false,
+   [
+    "op_id"
+   ],
+   "CREATE INDEX dealroom_sign_delegationevidence_op_id_ae429637 ON public.dealroom_sign_delegationevidence USING btree (op_id)"
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "dealroom_sign_delegationevidence_pkey",
+   true,
+   true,
+   [
+    "id"
+   ],
+   "CREATE UNIQUE INDEX dealroom_sign_delegationevidence_pkey ON public.dealroom_sign_delegationevidence USING btree (id)"
+  ],
+  [
+   "dealroom_sign_delegationevidence",
+   "sign_delegation_evidence_once",
+   true,
+   true,
+   [
+    "op_id",
+    "audit_id"
+   ],
+   "CREATE UNIQUE INDEX sign_delegation_evidence_once ON public.dealroom_sign_delegationevidence USING btree (op_id, audit_id)"
   ]
  ],
- "marker": "d3_schema_revision=amend-1"
+ "marker": "d3_schema_revision=amend-1-evidence"
 }

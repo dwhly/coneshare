@@ -335,6 +335,20 @@ class DelegatedSigning(models.Model):
         ]
 
 
+class DelegationEvidence(models.Model):
+    """D3: a bound Sign completion row, persisted before anything is applied (append-only; `applied_at` is the only
+    later write). No foreign keys: the insert takes no lock on the Workflow or op row, so Resolve cannot delay it."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    op_id = models.UUIDField(db_index=True)
+    audit_id = models.CharField(max_length=100)
+    audit_at = models.CharField(max_length=40, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now)
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['op_id', 'audit_id'], name='sign_delegation_evidence_once')]
+
+
 class DelegationEffect(models.Model):
     """D3: grant- or signing-keyed mail, delivered by the same worker code as CounterpartyEffect."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

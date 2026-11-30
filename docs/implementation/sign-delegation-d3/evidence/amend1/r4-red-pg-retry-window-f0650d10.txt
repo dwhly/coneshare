@@ -1,0 +1,45 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-605a-4e2f-8bd1-f9473ce913d8)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7f96f370b320>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f96f402d2e0>
+
+    def test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once(dw, monkeypatch):
+        """Gate 3 r3 (r1 #1): Resolve holds the Workflow lock longer than any retry window and then commits. The evidence
+        survives and is applied exactly once, whichever pass sees it, however many passes run."""
+        import time
+        monkeypatch.setattr(sign_for, 'LOCK_TIMEOUT', '200ms')
+        monkeypatch.setattr(sign_for, 'EVIDENCE_ATTEMPTS', 3, raising=False)         # the old retry window: 3 x 200 ms
+        op = voided_review(dw)
+        dw.fake._finish()
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+        gateway = Mock()
+        gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+        results = {}
+        park = park_bump(monkeypatch, 'resolve', lambda frame: frame.f_code.co_name == '_set')
+        resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
+        assert park.reached.wait(20), results
+        evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
+        time.sleep(2.0)                                                     # well past the retry window
+        park.go.set()
+        settle(resolver, evidence)
+        assert results['resolve'] == 200
+        for _ in range(3):
+            sign_for.run_once()
+        appended = ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution')
+>       assert appended.count() == 1
+E       assert 0 == 1
+E        +  where 0 = <bound method QuerySet.count of <QuerySet []>>()
+E        +    where <bound method QuerySet.count of <QuerySet []>> = <QuerySet []>.count
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:426: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P1ECY1RWMGSDWVHYKEZ8TJ
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P1EJ516MQKE8WMSQVE1AC8
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once
+1 failed, 26 deselected in 22.95s

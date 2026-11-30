@@ -1,0 +1,55 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_ test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass __
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-3764-4ecf-8977-ed78fd9f0f09)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7716abf11d30>)
+
+    def test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass(dw):
+        op = _completing(dw)
+        row = {'id': 'audit-1', 'createdAt': '2026-11-30T10:00:00+00:00'}
+        with patch.object(sign_for, '_under_void_lock', return_value=False):          # the Workflow row is busy
+            sign_for._signed(op, row)
+>       evidence = models.DelegationEvidence.objects.get()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'DelegationEvidence'. Did you mean: 'DelegationEffect'?
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:696: AttributeError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P19RR6BRHJTYC79H37VCKG
+_ test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-52d8-44b3-8da6-f0e88ce685aa)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7716aab148f0>)
+
+    def test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history(dw):
+        op = voided_review(dw)
+        dw.fake._finish()
+        gateway = Mock()
+        gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+        with patch.object(sign_for, '_under_void_lock', return_value=False):          # Resolve holds the lock for longer than any wait
+            sign_for._review(DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(), gateway)
+>       assert models.DelegationEvidence.objects.filter(applied_at__isnull=True).count() == 1
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'DelegationEvidence'. Did you mean: 'DelegationEffect'?
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:717: AttributeError
+_______ test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown ________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-de31-438f-ad0a-dd242c605f30)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7716aa9c7050>)
+
+    def test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown(dw):
+        """An op already `failed` or voided-terminal when the row arrives: the evidence is appended to its history, not dropped."""
+        op = _completing(dw)
+        DelegatedSigning.objects.update(state='terminal', error='voided')
+        sign_for._signed(DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(), {'id': 'audit-9'})
+>       assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = <bound method QuerySet.count of <QuerySet []>>()
+E        +    where <bound method QuerySet.count of <QuerySet []>> = <QuerySet []>.count
+E        +      where <QuerySet []> = <bound method QuerySet.filter of <django.db.models.manager.Manager object at 0x7716aab14a70>>(kind='signer.delegation_completed_after_resolution')
+E        +        where <bound method QuerySet.filter of <django.db.models.manager.Manager object at 0x7716aab14a70>> = <django.db.models.manager.Manager object at 0x7716aab14a70>.filter
+E        +          where <django.db.models.manager.Manager object at 0x7716aab14a70> = ObservedSignEvent.objects
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:734: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown

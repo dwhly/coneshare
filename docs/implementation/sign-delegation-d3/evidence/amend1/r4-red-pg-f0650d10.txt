@@ -1,0 +1,609 @@
+.FEEFF                                                                   [100%]
+==================================== ERRORS ====================================
+_ ERROR at teardown of test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended _
+
+self = <django.db.backends.utils.CursorWrapper object at 0x7bebb43cd370>
+sql = 'TRUNCATE "documents_folder", "dealroom_sign_signersession", "filerequests_securitythreatevent", "sharelinks_qnamessag..., "dealroom_sign_observedsignevent", "auth_permission", "core_user_groups", "filerequests_uploadedfile", "auth_group";'
+params = None
+ignored_wrapper_args = (False, {'connection': <DatabaseWrapper vendor='postgresql' alias='default'>, 'cursor': <django.db.backends.utils.CursorWrapper object at 0x7bebb43cd370>})
+
+    def _execute(self, sql, params, *ignored_wrapper_args):
+        # Raise a warning during app initialization (stored_app_configs is only
+        # ever set during testing).
+        if not apps.ready and not apps.stored_app_configs:
+            warnings.warn(self.APPS_NOT_READY_WARNING_MSG, category=RuntimeWarning)
+        self.db.validate_no_broken_transaction()
+        with self.db.wrap_database_errors:
+            if params is None:
+                # params default might be backend specific.
+>               return self.cursor.execute(sql)
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <django.db.backends.postgresql.base.Cursor [closed] [IDLE] (host=127.0.0.1 port=55491 user=d3 database=test_d3) at 0x7bebb4cc9a90>
+query = 'TRUNCATE "documents_folder", "dealroom_sign_signersession", "filerequests_securitythreatevent", "sharelinks_qnamessag..., "dealroom_sign_observedsignevent", "auth_permission", "core_user_groups", "filerequests_uploadedfile", "auth_group";'
+params = None
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool | None = None,
+    ) -> Self:
+        """
+        Execute a query or command to the database.
+        """
+        try:
+            with self._conn.lock:
+                self._conn.wait(
+                    self._execute_gen(query, params, prepare=prepare, binary=binary)
+                )
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.DeadlockDetected: deadlock detected
+E           DETAIL:  Process 3257 waits for AccessExclusiveLock on relation 362972 of database 361505; blocked by process 3259.
+E           Process 3259 waits for AccessShareLock on relation 363095 of database 361505; blocked by process 3257.
+E           HINT:  See server log for query details.
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/psycopg/cursor.py:97: DeadlockDetected
+
+The above exception was the direct cause of the following exception:
+
+self = <django.core.management.commands.flush.Command object at 0x7bebb70550a0>
+options = {'allow_cascade': False, 'database': 'default', 'force_color': False, 'inhibit_post_migrate': False, ...}
+database = 'default'
+connection = <DatabaseWrapper vendor='postgresql' alias='default'>
+verbosity = 0, interactive = False, reset_sequences = False
+allow_cascade = False, inhibit_post_migrate = False
+
+        def handle(self, **options):
+            database = options["database"]
+            connection = connections[database]
+            verbosity = options["verbosity"]
+            interactive = options["interactive"]
+            # The following are stealth options used by Django's internals.
+            reset_sequences = options.get("reset_sequences", True)
+            allow_cascade = options.get("allow_cascade", False)
+            inhibit_post_migrate = options.get("inhibit_post_migrate", False)
+    
+            self.style = no_style()
+    
+            # Import the 'management' module within each installed app, to register
+            # dispatcher events.
+            for app_config in apps.get_app_configs():
+                try:
+                    import_module(".management", app_config.name)
+                except ImportError:
+                    pass
+    
+            sql_list = sql_flush(
+                self.style,
+                connection,
+                reset_sequences=reset_sequences,
+                allow_cascade=allow_cascade,
+            )
+    
+            if interactive:
+                confirm = input("""You have requested a flush of the database.
+    This will IRREVERSIBLY DESTROY all data currently in the "%s" database,
+    and return each table to an empty state.
+    Are you sure you want to do this?
+    
+        Type 'yes' to continue, or 'no' to cancel: """ % connection.settings_dict["NAME"])
+            else:
+                confirm = "yes"
+    
+            if confirm == "yes":
+                try:
+>                   connection.ops.execute_sql_flush(sql_list)
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/commands/flush.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/base/operations.py:473: in execute_sql_flush
+    cursor.execute(sql)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:79: in execute
+    return self._execute_with_wrappers(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:92: in _execute_with_wrappers
+    return executor(sql, params, many, context)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:100: in _execute
+    with self.db.wrap_database_errors:
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/utils.py:91: in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:103: in _execute
+    return self.cursor.execute(sql)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <django.db.backends.postgresql.base.Cursor [closed] [IDLE] (host=127.0.0.1 port=55491 user=d3 database=test_d3) at 0x7bebb4cc9a90>
+query = 'TRUNCATE "documents_folder", "dealroom_sign_signersession", "filerequests_securitythreatevent", "sharelinks_qnamessag..., "dealroom_sign_observedsignevent", "auth_permission", "core_user_groups", "filerequests_uploadedfile", "auth_group";'
+params = None
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool | None = None,
+    ) -> Self:
+        """
+        Execute a query or command to the database.
+        """
+        try:
+            with self._conn.lock:
+                self._conn.wait(
+                    self._execute_gen(query, params, prepare=prepare, binary=binary)
+                )
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           django.db.utils.OperationalError: deadlock detected
+E           DETAIL:  Process 3257 waits for AccessExclusiveLock on relation 362972 of database 361505; blocked by process 3259.
+E           Process 3259 waits for AccessShareLock on relation 363095 of database 361505; blocked by process 3257.
+E           HINT:  See server log for query details.
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/psycopg/cursor.py:97: OperationalError
+
+The above exception was the direct cause of the following exception:
+
+request = <SubRequest '_django_db_helper' for <Function test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended>>
+django_db_setup = None
+django_db_blocker = <pytest_django.plugin.DjangoDbBlocker object at 0x7bebbf6f0320>
+
+    @pytest.fixture()
+    def _django_db_helper(
+        request: pytest.FixtureRequest,
+        django_db_setup: None,
+        django_db_blocker: DjangoDbBlocker,
+    ) -> Generator[None, None, None]:
+        from django import VERSION
+    
+        if is_django_unittest(request):
+            yield
+            return
+    
+        marker = request.node.get_closest_marker("django_db")
+        if marker:
+            (
+                transactional,
+                reset_sequences,
+                databases,
+                serialized_rollback,
+                available_apps,
+            ) = validate_django_db(marker)
+        else:
+            (
+                transactional,
+                reset_sequences,
+                databases,
+                serialized_rollback,
+                available_apps,
+            ) = False, False, None, False, None
+    
+        transactional = (
+            transactional
+            or reset_sequences
+            or ("transactional_db" in request.fixturenames or "live_server" in request.fixturenames)
+        )
+        reset_sequences = reset_sequences or ("django_db_reset_sequences" in request.fixturenames)
+        serialized_rollback = serialized_rollback or (
+            "django_db_serialized_rollback" in request.fixturenames
+        )
+    
+        django_db_blocker.unblock()
+    
+        import django.db
+        import django.test
+    
+        if transactional:
+            test_case_class = django.test.TransactionTestCase
+        else:
+            test_case_class = django.test.TestCase
+    
+        _reset_sequences = reset_sequences
+        _serialized_rollback = serialized_rollback
+        _databases = databases
+        _available_apps = available_apps
+    
+        class PytestDjangoTestCase(test_case_class):  # type: ignore[misc,valid-type]
+            reset_sequences = _reset_sequences
+            serialized_rollback = _serialized_rollback
+            if _databases is not None:
+                databases = _databases
+            if _available_apps is not None:
+                available_apps = _available_apps
+    
+            # For non-transactional tests, skip executing `django.test.TestCase`'s
+            # `setUpClass`/`tearDownClass`, only execute the super class ones.
+            #
+            # `TestCase`'s class setup manages the `setUpTestData`/class-level
+            # transaction functionality. We don't use it; instead we (will) offer
+            # our own alternatives. So it only adds overhead, and does some things
+            # which conflict with our (planned) functionality, particularly, it
+            # closes all database connections in `tearDownClass` which inhibits
+            # wrapping tests in higher-scoped transactions.
+            #
+            # It's possible a new version of Django will add some unrelated
+            # functionality to these methods, in which case skipping them completely
+            # would not be desirable. Let's cross that bridge when we get there...
+            if not transactional:
+    
+                @classmethod
+                def setUpClass(cls) -> None:
+                    super(django.test.TestCase, cls).setUpClass()
+                    if VERSION < (4, 1):
+                        django.db.transaction.Atomic._ensure_durability = False
+    
+                @classmethod
+                def tearDownClass(cls) -> None:
+                    if VERSION < (4, 1):
+                        django.db.transaction.Atomic._ensure_durability = True
+                    super(django.test.TestCase, cls).tearDownClass()
+    
+        PytestDjangoTestCase.setUpClass()
+    
+        test_case = PytestDjangoTestCase(methodName="__init__")
+        test_case._pre_setup()
+    
+        yield
+    
+>       test_case._post_teardown()
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/pytest_django/fixtures.py:254: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/test/testcases.py:1231: in _post_teardown
+    self._fixture_teardown()
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/test/testcases.py:1266: in _fixture_teardown
+    call_command(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/__init__.py:194: in call_command
+    return command.execute(*args, **defaults)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/base.py:464: in execute
+    output = self.handle(*args, **options)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <django.core.management.commands.flush.Command object at 0x7bebb70550a0>
+options = {'allow_cascade': False, 'database': 'default', 'force_color': False, 'inhibit_post_migrate': False, ...}
+database = 'default'
+connection = <DatabaseWrapper vendor='postgresql' alias='default'>
+verbosity = 0, interactive = False, reset_sequences = False
+allow_cascade = False, inhibit_post_migrate = False
+
+        def handle(self, **options):
+            database = options["database"]
+            connection = connections[database]
+            verbosity = options["verbosity"]
+            interactive = options["interactive"]
+            # The following are stealth options used by Django's internals.
+            reset_sequences = options.get("reset_sequences", True)
+            allow_cascade = options.get("allow_cascade", False)
+            inhibit_post_migrate = options.get("inhibit_post_migrate", False)
+    
+            self.style = no_style()
+    
+            # Import the 'management' module within each installed app, to register
+            # dispatcher events.
+            for app_config in apps.get_app_configs():
+                try:
+                    import_module(".management", app_config.name)
+                except ImportError:
+                    pass
+    
+            sql_list = sql_flush(
+                self.style,
+                connection,
+                reset_sequences=reset_sequences,
+                allow_cascade=allow_cascade,
+            )
+    
+            if interactive:
+                confirm = input("""You have requested a flush of the database.
+    This will IRREVERSIBLY DESTROY all data currently in the "%s" database,
+    and return each table to an empty state.
+    Are you sure you want to do this?
+    
+        Type 'yes' to continue, or 'no' to cancel: """ % connection.settings_dict["NAME"])
+            else:
+                confirm = "yes"
+    
+            if confirm == "yes":
+                try:
+                    connection.ops.execute_sql_flush(sql_list)
+                except Exception as exc:
+>                   raise CommandError(
+                        "Database %s couldn't be flushed. Possible reasons:\n"
+                        "  * The database isn't running or isn't configured correctly.\n"
+                        "  * At least one of the expected database tables doesn't exist.\n"
+                        "  * The SQL was invalid.\n"
+                        "Hint: Look at the output of 'django-admin sqlflush'. "
+                        "That's the SQL this command wasn't able to run."
+                        % (connection.settings_dict["NAME"],)
+                    ) from exc
+E                   django.core.management.base.CommandError: Database test_d3 couldn't be flushed. Possible reasons:
+E                     * The database isn't running or isn't configured correctly.
+E                     * At least one of the expected database tables doesn't exist.
+E                     * The SQL was invalid.
+E                   Hint: Look at the output of 'django-admin sqlflush'. That's the SQL this command wasn't able to run.
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/management/commands/flush.py:73: CommandError
+--------------------------- Captured stdout teardown ---------------------------
+2026-11-30 10:53:34,255 [ERROR] django.request:253 log_response() - Internal Server Error: /api/v1/dealroom-sign/requests/95163ad5-9bd6-4738-872f-42e1275f8bad/delegations/bef4d764-e202-4291-97ce-3abf9caca02c/resolve
+Traceback (most recent call last):
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom/hooks.py", line 102, in dispatch
+    response = original_dispatch(self, request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/views.py", line 599, in handle_exception
+    response = super().handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/views.py", line 744, in post
+    op, _ = sign_for.resolve(request, row, binding, op_id, data['reason'], data['reviewed_read_id'], request.board_context['via'])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/sign_for.py", line 1673, in resolve
+    _set(locked, state='terminal', error='resolved', completed_at=now, resolution=res)
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/sign_for.py", line 896, in _set
+    bump(row.pk)
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/tests/test_delegated_signing_pg.py", line 36, in bump
+    assert park.go.wait(20)
+AssertionError: assert False
+ +  where False = <bound method Event.wait of <threading.Event at 0x7bebb4d5e000: unset>>(20)
+ +    where <bound method Event.wait of <threading.Event at 0x7bebb4d5e000: unset>> = <threading.Event at 0x7bebb4d5e000: unset>.wait
+ +      where <threading.Event at 0x7bebb4d5e000: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7bebb4d755b0>.go
+---------------------------- Captured log teardown -----------------------------
+ERROR    django.request:log.py:253 Internal Server Error: /api/v1/dealroom-sign/requests/95163ad5-9bd6-4738-872f-42e1275f8bad/delegations/bef4d764-e202-4291-97ce-3abf9caca02c/resolve
+Traceback (most recent call last):
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom/hooks.py", line 102, in dispatch
+    response = original_dispatch(self, request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/views.py", line 599, in handle_exception
+    response = super().handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/root/work/sign-product/send-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/views.py", line 744, in post
+    op, _ = sign_for.resolve(request, row, binding, op_id, data['reason'], data['reviewed_read_id'], request.board_context['via'])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/sign_for.py", line 1673, in resolve
+    _set(locked, state='terminal', error='resolved', completed_at=now, resolution=res)
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/sign_for.py", line 896, in _set
+    bump(row.pk)
+  File "/root/worktrees/send-delegation-d3/backend/dealroom_sign/tests/test_delegated_signing_pg.py", line 36, in bump
+    assert park.go.wait(20)
+AssertionError: assert False
+ +  where False = <bound method Event.wait of <threading.Event at 0x7bebb4d5e000: unset>>(20)
+ +    where <bound method Event.wait of <threading.Event at 0x7bebb4d5e000: unset>> = <threading.Event at 0x7bebb4d5e000: unset>.wait
+ +      where <threading.Event at 0x7bebb4d5e000: unset> = <dealroom_sign.tests.test_delegated_signing_pg.Park object at 0x7bebb4d755b0>.go
+_ ERROR at setup of test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once _
+
+self = <django.db.backends.utils.CursorWrapper object at 0x7bebb6a9a420>
+sql = 'INSERT INTO "core_user" ("password", "last_login", "is_superuser", "username", "is_staff", "is_active", "date_joined"...ze", "custom_file_size_quota_mb", "email") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
+params = ('md5$DtLaxpsrMefq0EmKLqygh4$340bd4d6acb72212f39b025073f2b882', None, False, 'owner@example.test', True, True, ...)
+ignored_wrapper_args = (False, {'connection': <DatabaseWrapper vendor='postgresql' alias='default'>, 'cursor': <django.db.backends.utils.CursorWrapper object at 0x7bebb6a9a420>})
+
+    def _execute(self, sql, params, *ignored_wrapper_args):
+        # Raise a warning during app initialization (stored_app_configs is only
+        # ever set during testing).
+        if not apps.ready and not apps.stored_app_configs:
+            warnings.warn(self.APPS_NOT_READY_WARNING_MSG, category=RuntimeWarning)
+        self.db.validate_no_broken_transaction()
+        with self.db.wrap_database_errors:
+            if params is None:
+                # params default might be backend specific.
+                return self.cursor.execute(sql)
+            else:
+>               return self.cursor.execute(sql, params)
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <django.db.backends.postgresql.base.Cursor [closed] [IDLE] (host=127.0.0.1 port=55491 user=d3 database=test_d3) at 0x7bebb4cc8110>
+query = 'INSERT INTO "core_user" ("password", "last_login", "is_superuser", "username", "is_staff", "is_active", "date_joined"...ze", "custom_file_size_quota_mb", "email") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
+params = ('md5$DtLaxpsrMefq0EmKLqygh4$340bd4d6acb72212f39b025073f2b882', None, False, 'owner@example.test', True, True, ...)
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool | None = None,
+    ) -> Self:
+        """
+        Execute a query or command to the database.
+        """
+        try:
+            with self._conn.lock:
+                self._conn.wait(
+                    self._execute_gen(query, params, prepare=prepare, binary=binary)
+                )
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "core_user_username_key"
+E           DETAIL:  Key (username)=(owner@example.test) already exists.
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/psycopg/cursor.py:97: UniqueViolation
+
+The above exception was the direct cause of the following exception:
+
+settings = <pytest_django.fixtures.SettingsWrapper object at 0x7bebb6add580>
+
+    @pytest.fixture
+    def world(settings):
+        settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+        settings.CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+        settings.BOARD_SIGN_PROXY_KEY = KEY
+        org = Organization.objects.create(name='Fixture Organisation')
+>       owner = new_user(org, 'owner@example.test')
+
+dealroom_sign/tests/test_delegation_grants.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dealroom_sign/tests/test_delegation_grants.py:69: in new_user
+    return User.objects.create_user(username=name, email=name, password='x', organization=org,
+core/managers.py:25: in create_user
+    return super().create_user(username, email, password, **extra_fields)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/contrib/auth/models.py:175: in create_user
+    return self._create_user(username, email, password, **extra_fields)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/contrib/auth/models.py:163: in _create_user
+    user.save(using=self._db)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/contrib/auth/base_user.py:65: in save
+    super().save(*args, **kwargs)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/base.py:902: in save
+    self.save_base(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/base.py:1008: in save_base
+    updated = self._save_table(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/base.py:1169: in _save_table
+    results = self._do_insert(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/base.py:1210: in _do_insert
+    return manager._insert(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/manager.py:87: in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/query.py:1873: in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/sql/compiler.py:1882: in execute_sql
+    cursor.execute(sql, params)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:79: in execute
+    return self._execute_with_wrappers(
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:92: in _execute_with_wrappers
+    return executor(sql, params, many, context)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:100: in _execute
+    with self.db.wrap_database_errors:
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/utils.py:91: in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/backends/utils.py:105: in _execute
+    return self.cursor.execute(sql, params)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <django.db.backends.postgresql.base.Cursor [closed] [IDLE] (host=127.0.0.1 port=55491 user=d3 database=test_d3) at 0x7bebb4cc8110>
+query = 'INSERT INTO "core_user" ("password", "last_login", "is_superuser", "username", "is_staff", "is_active", "date_joined"...ze", "custom_file_size_quota_mb", "email") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
+params = ('md5$DtLaxpsrMefq0EmKLqygh4$340bd4d6acb72212f39b025073f2b882', None, False, 'owner@example.test', True, True, ...)
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool | None = None,
+    ) -> Self:
+        """
+        Execute a query or command to the database.
+        """
+        try:
+            with self._conn.lock:
+                self._conn.wait(
+                    self._execute_gen(query, params, prepare=prepare, binary=binary)
+                )
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           django.db.utils.IntegrityError: duplicate key value violates unique constraint "core_user_username_key"
+E           DETAIL:  Key (username)=(owner@example.test) already exists.
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/psycopg/cursor.py:97: IntegrityError
+=================================== FAILURES ===================================
+_ test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d214-491f-b9d0-811989e10dce)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bebb4d09a60>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bebb4d4f7d0>
+
+    def test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended(dw, monkeypatch):
+        """B4, the other order: a bound completion row is in hand while Resolve holds the Workflow lock. The evidence is
+        persisted at once (no Workflow lock, nothing waits) and appended by the next dispatcher pass after Resolve commits."""
+        op = voided_review(dw)
+        dw.fake._finish()
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+        gateway = Mock()
+        gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+        results = {}
+        park = park_bump(monkeypatch, 'resolve', lambda frame: frame.f_code.co_name == '_set')
+        resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
+        assert park.reached.wait(20), results
+        evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
+        evidence.join(5)
+>       assert not evidence.is_alive()                                      # it did not wait for the lock
+E       assert not True
+E        +  where True = <bound method Thread.is_alive of <Thread(evidence, started daemon 136252280694464)>>()
+E        +    where <bound method Thread.is_alive of <Thread(evidence, started daemon 136252280694464)>> = <Thread(evidence, started daemon 136252280694464)>.is_alive
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:393: AssertionError
+_______________ test_two_passes_apply_one_piece_of_evidence_once _______________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-51b4-49b3-8efd-0f5c61dd6704)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bebb4d5e3c0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7bebb4d75070>
+
+    def test_two_passes_apply_one_piece_of_evidence_once(dw, monkeypatch):
+        """Two dispatcher passes at the same instant: the lock is taken NOWAIT and `applied_at` is set in the applying
+        transaction, so the fact and the notice are written once."""
+        grant_to_becki(dw)
+        sign(dw)
+        DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+        op = DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get()
+>       sign_for.persist_evidence(op, {'id': 'audit-1', 'createdAt': '2026-11-30T10:00:00+00:00'})
+E       AttributeError: module 'dealroom_sign.sign_for' has no attribute 'persist_evidence'
+
+dealroom_sign/tests/test_delegated_signing_amend1_pg.py:437: AttributeError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P1DG7GTWDRN8R2MG9MSHZG
+__ test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it __
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8b1f-402a-bfbc-7ec20fa4932e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7bebb4d5f230>)
+
+    def test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it(dw):
+        """r8 #42, restated by the evidence record: while another connection holds the Workflow row, recording a completion
+        (a bound row in hand) takes no wait: the evidence is persisted, the dispatch marker stays and no outcome, fact or
+        notice is written; once the row is free the next dispatcher pass applies it, once."""
+>       from dealroom_sign.models import DelegationEffect, DelegationEvidence
+E       ImportError: cannot import name 'DelegationEvidence' from 'dealroom_sign.models' (/root/worktrees/send-delegation-d3/backend/dealroom_sign/models.py)
+
+dealroom_sign/tests/test_delegated_signing_pg.py:143: ImportError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8P1DHHBZ29N33YBFBH3HJ29
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended
+FAILED dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_two_passes_apply_one_piece_of_evidence_once
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it
+ERROR dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended
+ERROR dealroom_sign/tests/test_delegated_signing_amend1_pg.py::test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once
+3 failed, 1 passed, 26 deselected, 2 errors in 43.62s

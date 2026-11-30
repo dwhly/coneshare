@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.db import connection, transaction
+from django.utils import timezone
 
 from dealroom_sign import models, sign_for, workflows
 from dealroom_sign.client import SignError
@@ -375,9 +376,9 @@ def test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_w
     assert models.Workflow.objects.get(pk=dw.slots[DAN].workflow.pk).state == 'cancelled'
 
 
-def test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended(dw, monkeypatch):
-    """B4, the other order: a bound completion row is in hand while Resolve holds the Workflow lock. The evidence waits,
-    then is appended after the resolution commits; it is never dropped for a busy row."""
+def test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended(dw, monkeypatch):
+    """B4, the other order: a bound completion row is in hand while Resolve holds the Workflow lock. The evidence is
+    persisted at once (no Workflow lock, nothing waits) and appended by the next dispatcher pass after Resolve commits."""
     op = voided_review(dw)
     dw.fake._finish()
     load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
@@ -388,21 +389,23 @@ def test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended(d
     resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
     assert park.reached.wait(20), results
     evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
-    evidence.join(1.0)
-    assert evidence.is_alive()                                          # waiting for the lock, not discarding the row
+    evidence.join(5)
+    assert not evidence.is_alive()                                      # it did not wait for the lock
     park.go.set()
-    settle(resolver, evidence)
+    settle(resolver)
+    sign_for.run_once()                                                 # the next dispatcher pass
     stored = DelegatedSigning.objects.get()
     assert results['resolve'] == 200 and (stored.state, stored.error) == ('terminal', 'resolved')
     assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
     assert stored.resolution['resolved_by_login'] == DAN and not stored.completion_audit_id        # the resolution itself is untouched
 
 
-def test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended(dw, monkeypatch):
-    """Gate 3 r2 #1: Resolve holds the Workflow lock longer than one lock timeout. The evidence in hand retries until
-    its append commits (the op has left polling once Resolve commits, so nothing would read the row again)."""
+def test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once(dw, monkeypatch):
+    """Gate 3 r3 (r1 #1): Resolve holds the Workflow lock longer than any retry window and then commits. The evidence
+    survives and is applied exactly once, whichever pass sees it, however many passes run."""
     import time
-    monkeypatch.setattr(sign_for, 'LOCK_TIMEOUT', '1s')
+    monkeypatch.setattr(sign_for, 'LOCK_TIMEOUT', '200ms')
+    monkeypatch.setattr(sign_for, 'EVIDENCE_ATTEMPTS', 3, raising=False)         # the old retry window: 3 x 200 ms
     op = voided_review(dw)
     dw.fake._finish()
     load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
@@ -413,12 +416,32 @@ def test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended(dw, monkeypa
     resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
     assert park.reached.wait(20), results
     evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
-    time.sleep(3.5)                                                     # more than three lock timeouts
-    assert evidence.is_alive()                                          # still retrying, the row not discarded
+    time.sleep(2.0)                                                     # well past the retry window
     park.go.set()
     settle(resolver, evidence)
     assert results['resolve'] == 200
-    assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+    for _ in range(3):
+        sign_for.run_once()
+    appended = ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution')
+    assert appended.count() == 1
+    assert models.DelegationEvidence.objects.count() == 1 and models.DelegationEvidence.objects.get().applied_at is not None
+
+
+def test_two_passes_apply_one_piece_of_evidence_once(dw, monkeypatch):
+    """Two dispatcher passes at the same instant: the lock is taken NOWAIT and `applied_at` is set in the applying
+    transaction, so the fact and the notice are written once."""
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+    op = DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get()
+    sign_for.persist_evidence(op, {'id': 'audit-1', 'createdAt': '2026-11-30T10:00:00+00:00'})
+    results = {}
+    threads = [in_thread(f'pass{i}', results, lambda: sign_for.run_once()) for i in range(2)]
+    settle(*threads)
+    assert not any(isinstance(v, BaseException) for v in results.values()), results
+    sign_for.run_once()
+    assert ObservedSignEvent.objects.filter(kind='signer.delegated_completed').count() == 1
+    assert DelegatedSigning.objects.get().state == 'signed'
 
 
 def test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held(dw, monkeypatch):
@@ -476,5 +499,5 @@ def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
 
 
 for _test in (test_decision_and_void_serialize_on_workflow_lock, test_cancel_and_resolve_do_not_deadlock, test_decision_and_reconcile_provision_do_not_deadlock,
-              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_write, test_evidence_in_hand_outlasts_one_lock_timeout_and_is_appended, test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
+              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_while_resolve_holds_the_lock_is_persisted_then_appended, test_resolve_holding_the_lock_past_the_retry_window_then_commit_keeps_evidence_applied_once, test_two_passes_apply_one_piece_of_evidence_once, test_cancel_takes_the_op_rows_before_the_revision_row_against_a_dispatcher_write, test_dispatcher_state_write_is_bounded_when_the_revision_row_is_held, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
     _test.pytestmark = [*getattr(_test, 'pytestmark', []), *locks]

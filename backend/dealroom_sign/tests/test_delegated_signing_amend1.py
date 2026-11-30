@@ -677,3 +677,59 @@ def test_review_items_carry_the_outcome_so_a_cancelled_item_is_not_called_comple
     sign_for.cancel_voided(lambda work: dw.fake.envelope())
     item = [i for i in post(VOID.format(dw.req.pk), {}, login=DAN).data['review']]
     assert [(i['state'], i['outcome']) for i in item] == [('terminal', 'voided')] and item[0]['call'].endswith(':dispatched')
+
+
+# ---------------------------------------------------------------- completion evidence is persisted, then applied once
+
+def _completing(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+    return DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get()
+
+
+def test_evidence_is_persisted_before_the_lock_and_applied_once_by_a_later_pass(dw):
+    op = _completing(dw)
+    row = {'id': 'audit-1', 'createdAt': '2026-11-30T10:00:00+00:00'}
+    with patch.object(sign_for, '_under_void_lock', return_value=False):          # the Workflow row is busy
+        sign_for._signed(op, row)
+    evidence = models.DelegationEvidence.objects.get()
+    assert (evidence.op_id, evidence.audit_id, evidence.applied_at) == (op.pk, 'audit-1', None)
+    assert DelegatedSigning.objects.get().state == 'completing'
+    sign_for.run_once()                                                          # the next dispatcher pass
+    stored = DelegatedSigning.objects.get()
+    assert (stored.state, stored.completion_audit_id) == ('signed', 'audit-1') and models.DelegationEvidence.objects.get().applied_at
+    for _ in range(2):                                                           # never applied twice
+        sign_for.run_once()
+        sign_for._signed(DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(), row)
+    assert models.DelegationEvidence.objects.count() == 1
+    assert ObservedSignEvent.objects.filter(kind='signer.delegated_completed').count() == 1
+    assert DelegationEffect.objects.filter(kind='delegated_signed').count() == 1
+
+
+def test_persisted_evidence_survives_a_resolve_that_commits_first_and_shows_in_history(dw):
+    op = voided_review(dw)
+    dw.fake._finish()
+    gateway = Mock()
+    gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+    with patch.object(sign_for, '_under_void_lock', return_value=False):          # Resolve holds the lock for longer than any wait
+        sign_for._review(DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(), gateway)
+    assert models.DelegationEvidence.objects.filter(applied_at__isnull=True).count() == 1
+    assert resolve(dw, op).status_code == 200                                    # Resolve commits first
+    assert not ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').exists()
+    for _ in range(3):
+        sign_for.run_once()
+    stored = DelegatedSigning.objects.get()
+    assert (stored.state, stored.error) == ('terminal', 'resolved') and stored.resolution['reason'] == REASON and not stored.completion_audit_id
+    assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+    assert models.DelegationEvidence.objects.get().applied_at is not None
+    assert DelegationEffect.objects.filter(kind='review_evidence', target_email=DAN).count() == 1
+
+
+def test_evidence_for_an_op_that_ended_without_it_is_kept_and_shown(dw):
+    """An op already `failed` or voided-terminal when the row arrives: the evidence is appended to its history, not dropped."""
+    op = _completing(dw)
+    DelegatedSigning.objects.update(state='terminal', error='voided')
+    sign_for._signed(DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(), {'id': 'audit-9'})
+    assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+    assert models.DelegationEvidence.objects.get().applied_at is not None and DelegatedSigning.objects.get().state == 'terminal'

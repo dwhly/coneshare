@@ -136,13 +136,12 @@ def test_void_waits_while_a_completion_is_being_recorded(dw, monkeypatch):
     assert DelegatedSigning.objects.get().state == 'signed' and results['void'] == (True, '')
 
 
-def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw, monkeypatch):
-    """r8 #42, amended by Gate 3 r1 #1: while another connection holds the Workflow row, recording a completion (a bound
-    row in hand) waits EVIDENCE_ATTEMPTS lock timeouts, then yields: the dispatch marker stays and no outcome, fact or notice is
-    written; once the row is free the retry records it."""
-    from dealroom_sign.models import DelegationEffect
+def test_a_busy_workflow_row_persists_the_evidence_and_a_later_pass_applies_it(dw):
+    """r8 #42, restated by the evidence record: while another connection holds the Workflow row, recording a completion
+    (a bound row in hand) takes no wait: the evidence is persisted, the dispatch marker stays and no outcome, fact or
+    notice is written; once the row is free the next dispatcher pass applies it, once."""
+    from dealroom_sign.models import DelegationEffect, DelegationEvidence
     from dealroom_sign import models
-    monkeypatch.setattr(sign_for, 'EVIDENCE_ATTEMPTS', 1)             # one lock timeout, then yield (the production count retries longer)
     grant_to_becki(dw)
     sign(dw)
     DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
@@ -158,12 +157,17 @@ def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw, 
     load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
     started = time.monotonic()
     sign_for._signed(load(), 'audit-1')
-    assert 2.5 <= time.monotonic() - started < 8       # waited for the lock (evidence in hand), bounded by LOCK_TIMEOUT
+    assert time.monotonic() - started < 2.5            # no wait for the lock
     stored = DelegatedSigning.objects.get()
     assert stored.state == 'completing' and stored.step == 'complete:dispatched' and not stored.completion_audit_id
     assert not ObservedSignEvent.objects.filter(kind='signer.delegated_completed').exists()
     assert not DelegationEffect.objects.filter(kind='delegated_signed').exists()
+    assert DelegationEvidence.objects.filter(op_id=op_id, audit_id='audit-1', applied_at__isnull=True).count() == 1
     park.go.set()
     holder.join(30)
-    sign_for._signed(load(), 'audit-1')
+    sign_for.settle_evidence()
     assert DelegatedSigning.objects.get().state == 'signed'
+    sign_for.settle_evidence()
+    sign_for._signed(load(), 'audit-1')
+    assert ObservedSignEvent.objects.filter(kind='signer.delegated_completed').count() == 1
+    assert DelegationEvidence.objects.count() == 1
