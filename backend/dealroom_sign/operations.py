@@ -6,7 +6,7 @@ from dealroom import registry
 from dealroom.hooks import human_staff
 from dealroom.models import KeyScope
 
-PROTECTED_KINDS = {'partial', 'audit', 'evidence_report', 'history_evidence'}
+PROTECTED_KINDS = {'partial', 'audit', 'evidence_report', 'history_evidence', 'delegation_certificate'}
 OPERATION = 'dealroom_sign_SignatureExportView_endpoint_post'
 
 

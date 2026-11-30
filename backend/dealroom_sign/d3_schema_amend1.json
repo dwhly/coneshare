@@ -294,6 +294,12 @@
    "sign_delegation_effect",
    "u",
    "UNIQUE (kind, target_email, source_id)"
+  ],
+  [
+   "dealroom_sign_signaturerequest",
+   "dealroom_sign_signaturerequest_delegation_revision_check",
+   "c",
+   "CHECK ((delegation_revision >= 0))"
   ]
  ],
  "indexes": [

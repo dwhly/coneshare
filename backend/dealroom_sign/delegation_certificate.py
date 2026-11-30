@@ -147,9 +147,10 @@ def render(data):
     pdf.setProducer('')
     pdf.setCreator('')
     items = layout(data)
-    pdf.setFont(FONT, SIZE)
-    pdf.drawString(LEFT, TOP + 24, 'Dealroom delegation certificate')
     for number in range(max(i[0] for i in items) + 1):
+        pdf.setFont(FONT, SIZE)                            # showPage() resets the graphics state: every page sets its own font
+        if number == 0:
+            pdf.drawString(LEFT, TOP + 24, 'Dealroom delegation certificate')
         for _, x, y, text in (i for i in items if i[0] == number):
             pdf.drawString(x, y, text)
         pdf.showPage()

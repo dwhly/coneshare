@@ -3,6 +3,7 @@ Fictional data only; the Sign engine is the in-memory fake of `test_delegated_si
 import hashlib
 import io
 import json
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -122,6 +123,51 @@ def test_display_name_lookalike_stays_in_its_own_cell(dw):
     items = cert.layout(forged)
     assert labels(items) == labels(plain)                                              # labels are fixed text, never a name
     assert all(x == cert.VALUE_X for _, x, _, text in items if text.startswith(fake_line[:20]) or 'SHA-256 ' + 'f' in text)
+
+
+def test_every_certificate_page_draws_in_the_pinned_font(dw):
+    """showPage() resets the graphics state: a second page must still use the measured font (cells and Unicode hold)."""
+    from pypdf import PdfReader
+    op, data = op_data(dw)
+    data['slots'][0]['delegate_name'] = 'Zoë Ångström ' + 'ü' * 300
+    data['slots'][0]['client_user_agent'] = 'U' * 512
+    data['slots'] = data['slots'] * 4
+    reader = PdfReader(io.BytesIO(cert.render(data)))
+    assert len(reader.pages) >= 2
+    for page in reader.pages:
+        resources, current, drawn = page['/Resources']['/Font'], None, set()
+        for font, shown in re.findall(r'(/[\w+]+)\s+[\d.]+\s+Tf|(\([^)]*\)\s*Tj|<[0-9A-Fa-f]+>\s*Tj)', page.get_contents().get_data().decode('latin-1')):
+            if font:
+                current = str(resources[font]['/BaseFont'])
+            elif shown:
+                drawn.add(current)                                              # the font in force for each shown string
+        assert drawn and all(name and 'DejaVuSans' in name for name in drawn), drawn
+    assert 'Zoë Ångström' in reader.pages[0].extract_text()
+
+
+def test_certificate_is_human_only_for_exports(dw):
+    from django.core.exceptions import PermissionDenied as _  # noqa: F401
+    from rest_framework.exceptions import PermissionDenied
+    from dealroom_sign import operations
+    assert 'delegation_certificate' in operations.PROTECTED_KINDS
+    with patch('dealroom_sign.operations.human_staff', return_value=False), pytest.raises(PermissionDenied):
+        operations.require_export_actor(Mock(), 'delegation_certificate')
+    with patch('dealroom_sign.operations.human_staff', return_value=True):
+        operations.require_export_actor(Mock(), 'delegation_certificate')
+
+
+def test_publication_never_overwrites_a_workflow_cancelled_meanwhile_without_a_void(dw):
+    """An NDA reset cancels the old workflow without `voided_at`: a reconcile that was generating must not revive it."""
+    signed_op(dw)
+    work = dw.slots[DAN].workflow
+    real = cert.render
+
+    def reset_during_generation(data):
+        models.Workflow.objects.filter(pk=work.pk).update(state='cancelled')
+        return real(data)
+    with patch('dealroom_sign.delegation_certificate.render', side_effect=reset_during_generation):
+        result = publish(dw)
+    assert result.state == 'cancelled' and not ExecutedArtifact.objects.exists()
 
 
 def test_long_values_wrap_untruncated_and_json_is_lossless(dw):
@@ -562,3 +608,70 @@ def test_late_completion_after_resolution_appended_not_rewritten(dw, monkeypatch
     assert after.resolution == before.resolution and (after.state, after.error) == ('terminal', 'resolved') and not after.completion_audit_id
     assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
     assert DelegationEffect.objects.filter(kind='review_evidence', target_email=DAN).count() == 1     # the resolver is told, once
+
+
+def test_resolver_notice_is_scoped_to_the_operations_board(dw):
+    """Bindings are unique by (board, login): a login that exists only on another board is never mailed."""
+    op = voided_review(dw)
+    op.resolution = {**op.resolution, 'resolved_by_login': 'zed@example.test'}           # zed is bound on board `other` only
+    assert delegation_mail.on_evidence_after_resolution(op, 'a1') is None
+    assert not DelegationEffect.objects.filter(kind='review_evidence').exists()
+    op.resolution = {**op.resolution, 'resolved_by_login': DAN}
+    assert delegation_mail.on_evidence_after_resolution(op, 'a2') is not None
+
+
+class FakeSmtp:
+    """A connection for `EmailMessage.send`: advertises SIZE, optionally refuses attachments with 552."""
+    def __init__(self, size='', refuse=False):
+        self.connection = SimpleNamespace(esmtp_features={'size': size} if size else {}, ehlo_or_helo_if_needed=lambda: None)
+        self.refuse, self.sent, self.closed = refuse, [], False
+
+    def open(self):
+        return True
+
+    def close(self):
+        self.closed = True
+
+    def send_messages(self, messages):
+        import smtplib
+        for message in messages:
+            if self.refuse and message.attachments:
+                raise smtplib.SMTPDataError(552, b'too large')
+            self.sent.append(message)
+        return len(messages)
+
+
+@pytest.mark.parametrize('how', ['advertised_size', 'definite_552'])
+def test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit(dw, how):
+    signed_op(dw)
+    work = publish(dw)
+    hashes = [a.sha256 for a in ExecutedArtifact.objects.filter(workflow=work, kind__in=['sealed_pdf', 'certificate', 'delegation_certificate'])]
+    access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
+    effect = delegation_mail.enqueue('delegate_copy', 'becki@example.test', 'smtp-' + how, {
+        'title': 'Mutual NDA', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})
+    smtp = FakeSmtp(size='40000') if how == 'advertised_size' else FakeSmtp(refuse=True)
+    with served(dw)[0], patch('dealroom_sign.delegation_mail.get_connection', return_value=smtp):
+        assert delegation_mail.send(effect.pk)
+    effect.refresh_from_db()
+    assert effect.state == 'succeeded' and len(smtp.sent) == 1 and not smtp.sent[0].attachments and smtp.closed
+    assert all(h in smtp.sent[0].body for h in hashes)
+    # and a server that accepts the package gets the attachments
+    again = delegation_mail.enqueue('delegate_copy', 'becki@example.test', 'smtp-ok-' + how, {
+        'title': 'Mutual NDA', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})
+    open_smtp = FakeSmtp(size='50000000')
+    with served(dw)[0], patch('dealroom_sign.delegation_mail.get_connection', return_value=open_smtp):
+        assert delegation_mail.send(again.pk)
+    assert [a[0] for a in open_smtp.sent[0].attachments][-1] == 'Delegation certificate.pdf'
+
+
+def test_review_items_carry_the_outcome_so_a_cancelled_item_is_not_called_completed(dw):
+    grant_to_becki(dw)
+    sign(dw)
+    dw.fake.fail['sign_field:f-sig'] = 'lose'                  # a field write is lost: fenced, but no Finish was ever sent
+    assert run(dw).state == 'fenced'
+    voided = post(VOID.format(dw.req.pk), {}, login=DAN)
+    assert voided.status_code == 200 and [i['outcome'] for i in voided.data['review']] == ['cancelling']
+    dw.fake.status = 'CANCELLED'
+    sign_for.cancel_voided(lambda work: dw.fake.envelope())
+    item = [i for i in post(VOID.format(dw.req.pk), {}, login=DAN).data['review']]
+    assert [(i['state'], i['outcome']) for i in item] == [('terminal', 'voided')] and item[0]['call'].endswith(':dispatched')

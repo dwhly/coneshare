@@ -72,7 +72,7 @@ def on_signed(op):
 def on_evidence_after_resolution(op, audit_id):
     """Best-effort board notice to the person who resolved the item: Sign later showed a bound completion row."""
     from .models import BoardStaffBinding
-    resolver = BoardStaffBinding.objects.select_related('send_user').filter(login=(op.resolution or {}).get('resolved_by_login')).first()
+    resolver = BoardStaffBinding.objects.select_related('send_user').filter(board_id=op.grant.board_id, login=(op.resolution or {}).get('resolved_by_login')).first()
     if resolver is None:
         return None
     return enqueue('review_evidence', resolver.send_user.email or resolver.login, f'{op.pk}:{audit_id}',
@@ -104,7 +104,7 @@ SUBJECTS = {
 }
 
 
-def compose(effect):
+def compose(effect, *, force_link=False, smtp_size=0):
     data = dict(effect.payload)
     link = board_link(data.get('board', ''))
     subject = SUBJECTS[effect.kind].format(title=data.get('title', ''), principal=data.get('principal', ''),
@@ -123,11 +123,11 @@ def compose(effect):
         from .models import SignerAccess
         files = final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
         message.body += '\n\n' + '\n'.join(f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files)
-        if sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
+        if force_link or sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
             return message
         for name, content in files:
             message.attach(name, content, 'application/pdf')
-        if len(message.message().as_bytes(linesep='\r\n')) > mail_cap():
+        if len(message.message().as_bytes(linesep='\r\n')) > mail_cap(smtp_size):
             message.attachments = []
     return message
 
@@ -140,14 +140,31 @@ def send(effect_id):
         effect.state = 'running'
         effect.save(update_fields=['state', 'updated_at'])
     try:
-        message = compose(effect)
-        message.connection = get_connection(fail_silently=False)
+        connection = get_connection(fail_silently=False)
+        smtp_size = 0
+        if effect.kind == 'delegate_copy':               # the server's advertised SIZE caps the attachments (as for the counterparty copy)
+            connection.open()
+            smtp = getattr(connection, 'connection', None)
+            if smtp:
+                smtp.ehlo_or_helo_if_needed()
+            advertised = (getattr(smtp, 'esmtp_features', {}) or {}).get('size', '')
+            smtp_size = int(advertised) if str(advertised).isdigit() else 0
+        message = compose(effect, smtp_size=smtp_size)
+        message.connection = connection
     except Exception as exc:
         effect.state, effect.last_error = 'pending', ('mail_preparation_' + type(exc).__name__)[:100]
         effect.save(update_fields=['state', 'last_error', 'updated_at'])
         return False
     try:
-        if message.send(fail_silently=False) != 1:
+        try:
+            accepted = message.send(fail_silently=False)
+        except (smtplib.SMTPDataError, smtplib.SMTPSenderRefused) as exc:      # a definite "too large": the link-only copy, once
+            if exc.smtp_code != 552 or not message.attachments:
+                raise
+            message = compose(effect, force_link=True, smtp_size=smtp_size)
+            message.connection = connection
+            accepted = message.send(fail_silently=False)
+        if accepted != 1:
             raise smtplib.SMTPRecipientsRefused({effect.target_email: (550, b'rejected')})
         effect.state, effect.last_error = 'succeeded', ''
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError, ConnectionRefusedError):
@@ -156,6 +173,10 @@ def send(effect_id):
         # Acceptance is unknown: never send again blindly.
         effect.state, effect.last_error = 'delivery_uncertain', 'mail_acceptance_unknown'
     effect.save(update_fields=['state', 'last_error', 'updated_at'])
+    try:
+        connection.close()
+    except Exception:
+        pass
     return True
 
 

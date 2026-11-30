@@ -26,7 +26,9 @@ SQL_COLUMNS = """SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmo
   ORDER BY 1, 2"""
 SQL_CONSTRAINTS = """SELECT c.relname, k.conname, k.contype, pg_get_constraintdef(k.oid) FROM pg_constraint k
   JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-  WHERE n.nspname = current_schema() AND c.relname = ANY(%s) ORDER BY 1, 2"""
+  WHERE n.nspname = current_schema() AND (c.relname = ANY(%s) OR (c.relname = ANY(%s) AND EXISTS (
+    SELECT 1 FROM unnest(k.conkey) u(attnum) JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.attnum
+    WHERE a.attname = ANY(%s)))) ORDER BY 1, 2"""
 SQL_INDEXES = """SELECT t.relname, i.relname, x.indisvalid, x.indisunique,
     ARRAY(SELECT a.attname FROM unnest(x.indkey) WITH ORDINALITY k(attnum, ord) JOIN pg_attribute a
           ON a.attrelid = t.oid AND a.attnum = k.attnum ORDER BY k.ord), pg_get_indexdef(x.indexrelid)
@@ -42,7 +44,7 @@ def snapshot(connection):
     with connection.cursor() as cursor:
         cursor.execute(SQL_COLUMNS.format(shared=shared), [tables])
         columns = [list(r) for r in cursor.fetchall()]
-        cursor.execute(SQL_CONSTRAINTS, [tables])
+        cursor.execute(SQL_CONSTRAINTS, [tables, sorted({t for t, _ in SHARED}), sorted({c for _, c in SHARED})])     # and any check on a D3 column of a shared table
         constraints = [list(r) for r in cursor.fetchall()]
         cursor.execute(SQL_INDEXES, [tables])
         indexes = [[r[0], r[1], r[2], r[3], list(r[4]), r[5]] for r in cursor.fetchall()]

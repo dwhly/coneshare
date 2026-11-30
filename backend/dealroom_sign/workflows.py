@@ -323,7 +323,7 @@ def _reconcile_locked(workflow, client, envelope=None):
                 if fact.get('type') == 'EMAIL_SENT' and fact.get('id'):
                     record_fact(locked, 'native_email.alert', fact['id'])
             return locked
-        if locked.voided_at and locked.state == 'cancelled':   # a Void's native cancel landed while this ran: never overwrite it
+        if locked.state == 'cancelled' and (locked.voided_at or status != 'CANCELLED'):   # a Void's cancel or an NDA reset landed while this ran: never overwrite it
             return locked
         if staged and locked.voided_at:          # Void committed first: nothing is published (EDD §3)
             raise SignError('completed_after_void')

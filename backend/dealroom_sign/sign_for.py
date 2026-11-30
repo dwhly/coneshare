@@ -640,7 +640,9 @@ def review_item(request, row, op, binding, detail=False):
     read = (op.resolution or {}).get('last_read') or {}
     item = {'op_id': str(op.pk), 'principal': op.plan.get('principal'), 'delegate': op.plan.get('delegate'), 'state': op.state,
             'call': (op.resolution or {}).get('call'), 'last_read_at': read.get('started_at'),
-            'can_resolve': bool(can_resolve(request.user, binding, row, op) and resolvable(op, row.workflow))}
+            'can_resolve': bool(can_resolve(request.user, binding, row, op) and resolvable(op, row.workflow)),
+            'outcome': 'needs_review' if op.state == 'needs_review' else 'cancelling' if op.state in DelegatedSigning.ACTIVE
+            else op.error if op.error in ('resolved', 'completed_after_void') else 'voided'}
     if detail:
         item.update(last_read=read, cause=op.resolution.get('cause'), resolution_text=op.resolution.get('text'), closed=op.resolution.get('closed'))
     return item
@@ -883,6 +885,9 @@ def _set(op, **changes):
     journal's read-back recovers whatever was not recorded."""
     with transaction.atomic():
         if not holding_lock():
+            if connection.vendor == 'postgresql':
+                with connection.cursor() as cursor:
+                    cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")       # bounded: the revision row too
             list(DelegatedSigning.objects.select_for_update(nowait=True).filter(pk=op.pk).values_list('pk', flat=True))
         DelegatedSigning.objects.filter(pk=op.pk).update(**changes)
         row = SignatureRequest.objects.filter(workflow_id=op.access.workflow_id).first()
@@ -991,14 +996,19 @@ def _expired(op):
     return bool(op.dispatched_at and timezone.now() - op.dispatched_at > timedelta(seconds=DEADLINE_SECONDS))
 
 
-def _under_void_lock(op, commit):
+def _under_void_lock(op, commit, wait=False):
     """Run `commit(voided)` in one short transaction holding the Workflow row lock Void takes (NO KEY UPDATE,
     NOWAIT), with `voided` read fresh under it: an outcome and its facts and notices commit entirely before or
-    entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it."""
+    entirely after a Void. Returns False (nothing written) if the row is busy; the next cycle re-derives it. With
+    `wait` (a bound completion row is in hand: evidence is never dropped) the lock is waited for, up to LOCK_TIMEOUT:
+    the holders (Void, Resolve, a publication) are short transactions."""
     from django.db import OperationalError
     try:
         with transaction.atomic(), locks_held():
-            locked = Workflow.objects.select_for_update(nowait=True, no_key=True).get(pk=op.access.workflow_id)
+            if wait and connection.vendor == 'postgresql':
+                with connection.cursor() as cursor:
+                    cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+            locked = Workflow.objects.select_for_update(nowait=not wait, no_key=True).get(pk=op.access.workflow_id)
             fresh = DelegatedSigning.objects.select_for_update().get(pk=op.pk)           # then the op row
             for name in ('state', 'step', 'error', 'resolution', 'plan', 'completed_at', 'completion_audit_id'):
                 setattr(op, name, getattr(fresh, name))
@@ -1357,7 +1367,7 @@ def _signed(op, row):
         _fact(op, 'signer.delegated_completed', {'audit_id': str(row['id'])})
         from . import delegation_mail
         delegation_mail.on_signed(op)
-    _under_void_lock(op, commit)
+    _under_void_lock(op, commit, wait=True)
     return op
 
 
@@ -1435,7 +1445,7 @@ def _review(op, gateway):
             _completed_after_void(op, row)
         else:
             _set(op, resolution=op.resolution)
-    _under_void_lock(op, commit)
+    _under_void_lock(op, commit, wait=row is not None)
     return op
 
 
@@ -1584,9 +1594,6 @@ def cancel_voided(cancel=None):
     with transaction.atomic(), locks_held():
         Workflow.objects.select_for_update(no_key=True).get(pk=work.pk)                  # Workflow -> op -> revision
         Workflow.objects.filter(pk=work.pk).update(state='cancelled', last_error='')
-        row = SignatureRequest.objects.filter(workflow=work).first()
-        if row:
-            SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
         for op in DelegatedSigning.objects.select_for_update(of=('self',)).select_related('access__workflow', 'delegate__send_user') \
                 .filter(access__workflow=work, state__in=DelegatedSigning.ACTIVE).order_by('pk'):    # reread under the locks
             call = (op.resolution or {}).get('call')
@@ -1599,7 +1606,9 @@ def cancel_voided(cancel=None):
                 _set(op, state='terminal', error='voided', completed_at=now)
                 if call:
                     _fact(op, 'signer.delegation_terminal', {'status': 'voided', 'unconfirmed_call': call})
+        row = SignatureRequest.objects.filter(workflow=work).first()          # the revision row last
         if row:
+            SignatureRequest.objects.filter(pk=row.pk).update(state='cancelled')
             bump(row.pk)
     return work
 
@@ -1619,7 +1628,7 @@ def delegation_evidence(workflow):
         except SignError:
             continue
         if row:
-            _under_void_lock(op, lambda voided: _append_after_resolution(op, row))
+            _under_void_lock(op, lambda voided: _append_after_resolution(op, row), wait=True)
 
 
 def clean_reason(text):

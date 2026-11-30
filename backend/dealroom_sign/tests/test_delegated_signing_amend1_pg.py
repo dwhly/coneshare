@@ -16,7 +16,7 @@ from django.db import connection
 from dealroom_sign import models, sign_for, workflows
 from dealroom_sign.client import SignError
 from dealroom_sign.management.commands import d3_schema_preflight as pre
-from dealroom_sign.models import DelegatedSigning
+from dealroom_sign.models import DelegatedSigning, ObservedSignEvent
 from dealroom_sign.tests.test_delegated_signing import DAN, PACKAGE, dw, grant_to_becki, run, sign, signed_op, world  # noqa: F401
 from dealroom_sign.tests.test_delegated_signing_amend1 import publish, resolve, voided_review
 from dealroom_sign.tests.test_delegated_signing_pg import Park, in_thread, park_bump
@@ -219,6 +219,20 @@ def test_preflight_rejects_narrowed_active_index_predicate(scratch):
     assert catalog(db) == before
 
 
+@pg
+@pytest.mark.parametrize('change', ['dropped', 'altered'])
+def test_preflight_rejects_a_changed_check_on_a_shared_table_column(scratch, change):
+    db = scratch('applied')
+    check = 'dealroom_sign_signaturerequest_delegation_revision_check'
+    sql(db, f'ALTER TABLE dealroom_sign_signaturerequest DROP CONSTRAINT {check}',
+        *([f'ALTER TABLE dealroom_sign_signaturerequest ADD CONSTRAINT {check} CHECK (delegation_revision >= -5)'] if change == 'altered' else []))
+    before = catalog(db)
+    assert before[1] == 1 and before[0]['marker'] == pre.MARKER
+    done = manage(db, shell=KIT)
+    assert done.returncode != 0 and f'constraint dealroom_sign_signaturerequest.{check}' in done.stderr, (done.stdout, done.stderr[-400:])
+    assert 'Operations to perform' not in done.stdout and catalog(db) == before
+
+
 # ================================================================ lock interleavings
 
 def settle(*threads):
@@ -336,6 +350,29 @@ def test_evidence_and_resolve_race_one_wins(dw, monkeypatch):
     assert results['resolve'] == 409 and (stored.state, stored.error) == ('terminal', 'completed_after_void') and stored.completion_audit_id
 
 
+def test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended(dw, monkeypatch):
+    """B4, the other order: a bound completion row is in hand while Resolve holds the Workflow lock. The evidence waits,
+    then is appended after the resolution commits; it is never dropped for a busy row."""
+    op = voided_review(dw)
+    dw.fake._finish()
+    load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op.pk)
+    gateway = Mock()
+    gateway.read.side_effect, gateway.audit.side_effect = dw.fake.envelope, lambda: list(dw.fake.audit_rows)
+    results = {}
+    park = park_bump(monkeypatch, 'resolve', lambda frame: frame.f_code.co_name == '_set')
+    resolver = in_thread('resolve', results, lambda: resolve(dw, op).status_code)
+    assert park.reached.wait(20), results
+    evidence = in_thread('evidence', results, lambda: sign_for._review(load(), gateway))
+    evidence.join(1.0)
+    assert evidence.is_alive()                                          # waiting for the lock, not discarding the row
+    park.go.set()
+    settle(resolver, evidence)
+    stored = DelegatedSigning.objects.get()
+    assert results['resolve'] == 200 and (stored.state, stored.error) == ('terminal', 'resolved')
+    assert ObservedSignEvent.objects.filter(kind='signer.delegation_completed_after_resolution').count() == 1
+    assert stored.resolution['resolved_by_login'] == DAN and not stored.completion_audit_id        # the resolution itself is untouched
+
+
 def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
     signed_op(dw)
     work, seen = dw.slots[DAN].workflow, {}
@@ -365,5 +402,5 @@ def test_certificate_filed_in_publication_transaction_and_vetoed_by_void(dw):
 
 
 for _test in (test_decision_and_void_serialize_on_workflow_lock, test_cancel_and_resolve_do_not_deadlock, test_decision_and_reconcile_provision_do_not_deadlock,
-              test_evidence_and_resolve_race_one_wins, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
+              test_evidence_and_resolve_race_one_wins, test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended, test_certificate_filed_in_publication_transaction_and_vetoed_by_void):
     _test.pytestmark = [*getattr(_test, 'pytestmark', []), *locks]
