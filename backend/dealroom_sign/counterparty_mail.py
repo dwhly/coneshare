@@ -93,9 +93,7 @@ def final_files(access):
 def audit_entry(access):
     """The audit log is in the manifest but never attached; a link-only message still lists its hash."""
     artifact = next((a for a in manifest(access.workflow) if a.kind == 'audit'), None)
-    if artifact is None:
-        raise SignError('copy_not_ready')
-    return {'name': 'Audit log.pdf', 'size': artifact.size, 'sha256': artifact.sha256}
+    return {'name': 'Audit log.pdf', 'size': artifact.size, 'sha256': artifact.sha256} if artifact else None
 
 
 def mail_cap(smtp_size=0):
@@ -145,7 +143,7 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
     listed = list(data['files'])
     def build(attach):
         data['link_only'] = not invitation and not attach
-        data['files'] = listed + ([audit_entry(access)] if data['link_only'] else [])
+        data['files'] = listed + [e for e in [audit_entry(access)] if e and data['link_only']]
         text = get_template('dealroom_sign/emails/mail.txt').template.render(Context(data, autoescape=False))
         html = render_to_string('dealroom_sign/emails/mail.html', data)
         if len(html.encode()) >= 102*1024:

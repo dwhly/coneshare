@@ -124,7 +124,7 @@ def compose(effect, *, force_link=False, smtp_size=0):
         files = final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
         audit = audit_entry(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
         message.body += '\n\n' + '\n'.join([f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files]
-                                           + [f"{audit['name']} (never attached): SHA-256 {audit['sha256']}"])
+                                           + ([f"{audit['name']} (never attached): SHA-256 {audit['sha256']}"] if audit else []))
         if force_link or sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
             return message
         for name, content in files:

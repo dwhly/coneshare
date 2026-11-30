@@ -1,0 +1,41 @@
+........................................................................ [ 26%]
+........................................................................ [ 53%]
+........................................................................ [ 80%]
+............................F.......................                     [100%]
+=================================== FAILURES ===================================
+___ test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-7671-4d8f-ac94-0758e1cd3614)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x70d0ae0546b0>)
+
+    def test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing(dw):
+        """r8 #42: while another connection holds the Workflow row, recording a completion returns at once, leaves the
+        dispatch marker, and writes no outcome, fact or notice; once the row is free the retry records it."""
+        from dealroom_sign.models import DelegationEffect
+        from dealroom_sign import models
+        grant_to_becki(dw)
+        sign(dw)
+        DelegatedSigning.objects.update(state='completing', step='complete:dispatched', dispatched_at=timezone.now())
+        op_id, work, results, park = DelegatedSigning.objects.get().pk, dw.slots[DAN].workflow, {}, Park()
+    
+        def hold_row():
+            with transaction.atomic():
+                models.Workflow.objects.select_for_update().get(pk=work.pk)
+                park.reached.set()
+                assert park.go.wait(20)
+        holder = in_thread('holder', results, hold_row)
+        assert park.reached.wait(20), results
+        load = lambda: DelegatedSigning.objects.select_related('access__workflow', 'grant', 'delegate__send_user').get(pk=op_id)
+        started = time.monotonic()
+        sign_for._signed(load(), 'audit-1')
+>       assert time.monotonic() - started < 2
+E       assert (828753.482501532 - 828750.471421387) < 2
+E        +  where 828753.482501532 = <built-in function monotonic>()
+E        +    where <built-in function monotonic> = time.monotonic
+
+dealroom_sign/tests/test_delegated_signing_pg.py:159: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8NZ9B19DF43P2XNZKKC4YXS
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_a_busy_workflow_row_makes_the_outcome_commit_yield_without_writing
+1 failed, 267 passed in 220.57s (0:03:40)
