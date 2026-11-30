@@ -1,0 +1,4 @@
+Board full suite, matched runs on a quiet host (no other load), stock environment:
+base 3200f9c  vs  head build/sign-delegation-d3
+failure sets (sorted, identical): test_brand_labels::test_shared_package_has_no_tenant_names, test_cloud_edition x3, test_service::PreviewReadOnlyTests::test_writes_refused_reads_allowed
+`diff` of the two sorted lists: empty. The five known baseline failures, nothing else.

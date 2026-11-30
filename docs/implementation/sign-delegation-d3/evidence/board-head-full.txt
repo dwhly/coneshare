@@ -2,7 +2,7 @@
 F..F.....F.............................................................. [  9%]
 ........................................................................ [ 14%]
 ........................................................................ [ 19%]
-.....................................F.................................. [ 24%]
+........................................................................ [ 24%]
 ............................ssssss........................ssssssssssssss [ 29%]
 ssssssssssssssssssssssssss.............................................. [ 34%]
 ........................................................................ [ 39%]
@@ -30,8 +30,8 @@ ___________________ test_shared_package_has_no_tenant_names ____________________
 >               assert not re.search(r'amforge|\bbtp\b|paducah|greenland|busadmin|\bbfw\b|#fin|Flash (?:MOU|in|pays|timing)', path.read_text(), re.I), path
 E               AssertionError: PosixPath('/root/worktrees/board-delegation-d3/hermes_board/meetings_store.py')
 E               assert not <re.Match object; span=(24588, 24595), match='amforge'>
-E                +  where <re.Match object; span=(24588, 24595), match='amforge'> = <function search at 0x7da76f67aa20>('amforge|\\bbtp\\b|paducah|greenland|busadmin|\\bbfw\\b|#fin|Flash (?:MOU|in|pays|timing)', '"""Meetings (Dan 2026-11-19): the company\'s meeting history in its own Postgres database (schema `meetings`), not No...d: int, user=Depends(me)):\n        return {**db.get(who(user), mid, admin=is_admin(user)), "admin": is_admin(user)}\n', re.IGNORECASE)
-E                +    where <function search at 0x7da76f67aa20> = re.search
+E                +  where <re.Match object; span=(24588, 24595), match='amforge'> = <function search at 0x756533c7aa20>('amforge|\\bbtp\\b|paducah|greenland|busadmin|\\bbfw\\b|#fin|Flash (?:MOU|in|pays|timing)', '"""Meetings (Dan 2026-11-19): the company\'s meeting history in its own Postgres database (schema `meetings`), not No...d: int, user=Depends(me)):\n        return {**db.get(who(user), mid, admin=is_admin(user)), "admin": is_admin(user)}\n', re.IGNORECASE)
+E                +    where <function search at 0x756533c7aa20> = re.search
 E                +    and   '"""Meetings (Dan 2026-11-19): the company\'s meeting history in its own Postgres database (schema `meetings`), not No...d: int, user=Depends(me)):\n        return {**db.get(who(user), mid, admin=is_admin(user)), "admin": is_admin(user)}\n' = read_text()
 E                +      where read_text = PosixPath('/root/worktrees/board-delegation-d3/hermes_board/meetings_store.py').read_text
 E                +    and   re.IGNORECASE = re.I
@@ -83,115 +83,6 @@ E           AssertionError: {'vie[4684 chars]'}, 'cards': {'notion.co:e1': {'id'
 E           Diff is 44076 characters long. Set self.maxDiff to None to see it. : biz-wall
 
 tests/test_cloud_edition.py:284: AssertionError
-__________ test_abrupt_viewer_cancellation_does_not_end_shared_child ___________
-
-fx = namespace(cfg={'audit_log': '/root/.hermes/cache/scratch/pytest-of-root/pytest-62/test_abrupt_viewer_cancellatio0/audi...0>, audit=<function fx.<locals>.<lambda> at 0x7da7689c1580>, writes=[], stops=[(2475009, None)], sizes=[(19, 100, 30)])
-
-    def test_abrupt_viewer_cancellation_does_not_end_shared_child(fx):
-        with fx.client().websocket_connect(ws_url(), headers=ORIGIN) as survivor:
-            ready(survivor)
->           with fx.client().websocket_connect(ws_url(), headers=ORIGIN) as departing:
-
-tests/test_hermes_session_attach.py:609: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-/usr/local/lib/hermes-agent/venv/lib/python3.11/site-packages/starlette/testclient.py:131: in __exit__
-    return self.exit_stack.__exit__(*args)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:601: in __exit__
-    raise exc_details[1]
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:586: in __exit__
-    if cb(*exc_details):
-       ^^^^^^^^^^^^^^^^
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:469: in _exit_wrapper
-    callback(*args, **kwds)
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-
-self = None, timeout = None
-
-    def result(self, timeout=None):
-        """Return the result of the call that the future represents.
-    
-        Args:
-            timeout: The number of seconds to wait for the result if the future
-                isn't done. If None, then there is no limit on the wait time.
-    
-        Returns:
-            The result of the call that the future represents.
-    
-        Raises:
-            CancelledError: If the future was cancelled.
-            TimeoutError: If the future didn't finish executing before the given
-                timeout.
-            Exception: If the call raised then that exception will be raised.
-        """
-        try:
-            with self._condition:
-                if self._state in [CANCELLED, CANCELLED_AND_NOTIFIED]:
-                    raise CancelledError()
-                elif self._state == FINISHED:
-                    return self.__get_result()
-    
-                self._condition.wait(timeout)
-    
-                if self._state in [CANCELLED, CANCELLED_AND_NOTIFIED]:
->                   raise CancelledError()
-E                   concurrent.futures._base.CancelledError
-
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/concurrent/futures/_base.py:454: CancelledError
-
-During handling of the above exception, another exception occurred:
-
-fx = namespace(cfg={'audit_log': '/root/.hermes/cache/scratch/pytest-of-root/pytest-62/test_abrupt_viewer_cancellatio0/audi...0>, audit=<function fx.<locals>.<lambda> at 0x7da7689c1580>, writes=[], stops=[(2475009, None)], sizes=[(19, 100, 30)])
-
-    def test_abrupt_viewer_cancellation_does_not_end_shared_child(fx):
->       with fx.client().websocket_connect(ws_url(), headers=ORIGIN) as survivor:
-
-tests/test_hermes_session_attach.py:607: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-/usr/local/lib/hermes-agent/venv/lib/python3.11/site-packages/starlette/testclient.py:131: in __exit__
-    return self.exit_stack.__exit__(*args)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:601: in __exit__
-    raise exc_details[1]
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:586: in __exit__
-    if cb(*exc_details):
-       ^^^^^^^^^^^^^^^^
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:469: in _exit_wrapper
-    callback(*args, **kwds)
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-
-self = None, timeout = None
-
-    def result(self, timeout=None):
-        """Return the result of the call that the future represents.
-    
-        Args:
-            timeout: The number of seconds to wait for the result if the future
-                isn't done. If None, then there is no limit on the wait time.
-    
-        Returns:
-            The result of the call that the future represents.
-    
-        Raises:
-            CancelledError: If the future was cancelled.
-            TimeoutError: If the future didn't finish executing before the given
-                timeout.
-            Exception: If the call raised then that exception will be raised.
-        """
-        try:
-            with self._condition:
-                if self._state in [CANCELLED, CANCELLED_AND_NOTIFIED]:
-                    raise CancelledError()
-                elif self._state == FINISHED:
-                    return self.__get_result()
-    
-                self._condition.wait(timeout)
-    
-                if self._state in [CANCELLED, CANCELLED_AND_NOTIFIED]:
->                   raise CancelledError()
-E                   concurrent.futures._base.CancelledError
-
-/usr/local/lib/hermes-agent/.hermes-runtime/python/generation-1785633958-482107-859d8c43/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/concurrent/futures/_base.py:454: CancelledError
 ____________ PreviewReadOnlyTests.test_writes_refused_reads_allowed ____________
 
 self = <tests.test_service.PreviewReadOnlyTests testMethod=test_writes_refused_reads_allowed>
@@ -221,5 +112,4 @@ FAILED tests/test_brand_labels.py::test_shared_package_has_no_tenant_names - ...
 FAILED tests/test_cloud_edition.py::CloudEditionTest::test_detail_pages_program_and_epic
 FAILED tests/test_cloud_edition.py::CloudEditionTest::test_function_serves_the_same_endpoints_and_shapes
 FAILED tests/test_cloud_edition.py::CloudEditionTest::test_relay_publishes_the_tailnet_payload
-FAILED tests/test_hermes_session_attach.py::test_abrupt_viewer_cancellation_does_not_end_shared_child
 FAILED tests/test_service.py::PreviewReadOnlyTests::test_writes_refused_reads_allowed
