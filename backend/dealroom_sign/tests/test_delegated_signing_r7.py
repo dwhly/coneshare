@@ -290,3 +290,11 @@ def test_a_delegate_who_is_also_a_recipient_does_not_split_the_principals_row(dw
     items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan {DAN}'), (40.0, 356, line[:50]), (40.0, 346, line[50:]),
              (40.0, 330, 'Becki becki@example.test'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
     sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))
+
+
+def test_a_full_stop_after_the_principals_address_is_not_a_different_address(dw):
+    op = signed_op(dw)
+    work = dw.slots[DAN].workflow
+    items = [(40.0, 390, 'Certificate of Completion'), (40.0, 370, f'Dan ({DAN}).'), (40.0, 356, sign_for.certificate_line(op)),
+             (40.0, 340, 'Outside outside@example.test.'), (40.0, 280, sign_for.hash_line(work.source_sha256))]
+    sign_for.check_certificate(work, pdf_pages([((612.0, 400), items)]))

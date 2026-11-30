@@ -1424,7 +1424,10 @@ def _stream(fragments):
             starts.append(first)
             spaced.append(gap)
             first = gap = False
-        tokens.extend((where[m.start()], where[m.end() - 1] + 1) for m in _ADDRESS.finditer(lowered))
+        for m in _ADDRESS.finditer(lowered):                # a sentence's full stop or a dash is not part of it
+            last = m.start() + len(m.group().rstrip('.-')) - 1
+            if last > m.group().index('@') + m.start():
+                tokens.append((where[m.start()], where[last] + 1))
     return ''.join(chars), starts, spaced, tokens
 
 
