@@ -134,15 +134,25 @@ def status_of(grant, now=None):
     return 'expired' if now >= grant.expires_at else 'active'
 
 
+def stored_scope(kind, scope):
+    """The list a stored scope grants, or None. Strict: version 1, only the kind's own list, no repeats, every entry valid and
+    in the canonical form `normalise_scope` writes. Anything else is damage and grants nothing."""
+    if kind not in SCOPED or not isinstance(scope, dict) or scope.get('v') != 1 or any(k != kind and k in scope for k in SCOPED):
+        return None
+    values = scope.get(kind)
+    if not isinstance(values, list) or not values or len(values) != len(set(map(str, values))):
+        return None
+    if kind == 'doc_types':
+        ok = all(isinstance(v, str) and v in DOC_TYPES for v in values)
+    else:
+        ok = len(values) <= MAX_COUNTERPARTIES and all(isinstance(v, str) and v == v.strip().lower() and len(v) <= 254 and EMAIL.fullmatch(v) for v in values)
+    return sorted(values) if ok else None
+
+
 def grant_scope(grant):
-    """(doc_types | None, counterparties | None), each a clean sorted list or None. Anything malformed is None."""
-    scope = grant.scope if isinstance(grant.scope, dict) else {}
-    out = []
-    for key in SCOPED:
-        value = scope.get(key)
-        ok = isinstance(value, list) and value and all(isinstance(v, str) and v for v in value)
-        out.append(sorted(set(value)) if ok else None)
-    return out[0] if grant.scope_kind == 'doc_types' else None, out[1] if grant.scope_kind == 'counterparties' else None
+    """(doc_types | None, counterparties | None) for display; None when the row is not that kind or is damaged."""
+    return (stored_scope('doc_types', grant.scope) if grant.scope_kind == 'doc_types' else None,
+            stored_scope('counterparties', grant.scope) if grant.scope_kind == 'counterparties' else None)
 
 
 def scope_label(grant):
@@ -155,15 +165,13 @@ def scope_label(grant):
 
 
 def scope_covers(kind, scope, doc_type, outside):
-    """The one reading of a scoped grant. Fails closed: a missing, empty or malformed list covers nothing."""
-    listed = scope.get(kind) if isinstance(scope, dict) else None
-    if not (isinstance(listed, list) and listed and all(isinstance(v, str) and v for v in listed)):
+    """The one reading of a scoped grant. Fails closed: a damaged, incomplete or unknown scope covers nothing."""
+    listed = stored_scope(kind, scope)
+    if listed is None:
         return False
     if kind == 'doc_types':
         return bool(doc_type) and doc_type in listed
-    if kind == 'counterparties':
-        return bool(outside) and set(outside) <= set(listed)
-    return False
+    return bool(outside) and set(outside) <= set(listed)
 
 
 def board_emails(board):
@@ -591,10 +599,8 @@ def candidates(binding, data):
     outside = outside_of(board, data.get('counterparty_emails') or [])
     principals = principal_bindings(board, data['principal_emails'])
     out, picks = [], []
-    delegate = None
-    if data.get('delegate_login'):
-        delegate = BoardStaffBinding.objects.select_related('send_user').filter(
-            board_id=board, login=data['delegate_login'].strip().lower(), enabled=True).first()
+    logins = list(dict.fromkeys(l.strip().lower() for l in [data.get('delegate_login') or '', *(data.get('delegate_logins') or [])] if l and l.strip()))
+    delegates = {b.login: b for b in BoardStaffBinding.objects.select_related('send_user').filter(board_id=board, login__in=logins, enabled=True)}
     for email, principal in principals.items():
         seen = set()
         grants = SigningGrant.objects.select_related('principal__send_user', 'delegate__send_user').filter(
@@ -608,9 +614,8 @@ def candidates(binding, data):
                 out.append({'principal': _name(principal), 'principal_email': email, 'delegate': _name(grant.delegate),
                             'delegate_login': grant.delegate.login, 'grant_public_id': grant.public_id,
                             'scope_label': scope_label(grant)})
-        if data.get('delegate_login'):
-            picks.append(_pick_entry(principal, email, delegate, data['delegate_login'].strip().lower(), doc_type, outside, now))
-    return {'candidates': out, **({'picks': picks} if data.get('delegate_login') else {})}
+        picks += [_pick_entry(principal, email, delegates.get(login), login, doc_type, outside, now) for login in logins]
+    return {'candidates': out, **({'picks': picks} if logins else {})}
 
 
 def _pick_entry(principal, email, delegate, login, doc_type, outside, now):

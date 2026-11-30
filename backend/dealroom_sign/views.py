@@ -117,8 +117,11 @@ class SigningEnvelopeViewSet(viewsets.ReadOnlyModelViewSet):
         version = room_version(room, data['version_id'])
         if not SignCredential.objects.filter(owner=request.user, enabled=True).exists():
             raise ValidationError('Configure your per-staff Sign credential first.')
+        # A replay of a request that already exists is resolved (or refused as different inputs) by `command`, never re-admitted:
+        # a lost response followed by a revocation must still return the workflow that was created.
+        fresh = not Workflow.objects.filter(owner=request.user, idempotency_key=data['idempotency_key']).exists()
         bad = delegation.check_designations(data['board_id'], data['recipients'], data.get('doc_type'), data.get('designated_delegates')) \
-            if data.get('designated_delegates') else None
+            if data.get('designated_delegates') and fresh else None
         if bad:
             return Response({'code': 'designated_delegate_invalid', 'reason': bad['reason'], 'reason_code': bad['code']}, status=422)
         try:

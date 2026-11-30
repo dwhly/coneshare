@@ -78,8 +78,12 @@ def test_board_colleagues_and_ccs_are_not_outside_signers(dw):
     assert panel(dw).data['blocked'] is None and sign(dw).status_code == 202
 
 
-@pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
-                                   {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+DAMAGED = [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'}, {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]},
+           {'v': 1, 'counterparties': [OUTSIDE]}, {'v': 1, 'doc_types': ['nda', 'bogus']}, {'v': 2, 'doc_types': ['nda']}, {'doc_types': ['nda']},
+           {'v': 1, 'doc_types': ['nda'], 'counterparties': [OUTSIDE]}, {'v': 1, 'doc_types': ['nda', 'nda']}, {'v': '1', 'doc_types': ['nda']}]
+
+
+@pytest.mark.parametrize('scope', DAMAGED)
 def test_malformed_scope_covers_nothing(dw, scope):
     grant = scoped(dw, 'doc_types', doc_types=['nda'])
     SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
@@ -88,6 +92,31 @@ def test_malformed_scope_covers_nothing(dw, scope):
     assert sign(dw).data['code'] == 'out_of_scope'
     SigningGrant.objects.filter(pk=grant.pk).update(scope_kind='something_new')
     assert sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+
+
+@pytest.mark.parametrize('scope', [{'v': 1, 'counterparties': [OUTSIDE, 'not-an-email']}, {'v': 1, 'counterparties': [OUTSIDE.upper()]},
+                                   {'v': 1, 'counterparties': [OUTSIDE, OUTSIDE]}, {'v': 1, 'counterparties': [f'p{i}@example.test' for i in range(25)] + [OUTSIDE]},
+                                   {'v': 1, 'counterparties': [OUTSIDE], 'doc_types': ['nda']}, {'v': 1, 'counterparties': [OUTSIDE + ' ']}])
+def test_malformed_counterparty_scope_covers_nothing(dw, scope):
+    grant = scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+    assert panel(dw).data['grant'] is not None                                   # the clean row does cover this request
+    SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+    assert panel(dw).data['grant'] is None and sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+
+
+@pytest.mark.parametrize('scope', DAMAGED[1:])
+def test_damaged_scope_reaches_no_consumer(dw, scope):
+    """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+    grant = scoped(dw, 'doc_types', doc_types=['nda'])
+    doc_type(dw, 'nda')
+    path = f'{PREFIX}/requests/{dw.req.pk}'
+    assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+    SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+    assert get(path, login=BECKI).data['sign_for'] == []
+    sign_for.notify_slot_open(dw.slots[DAN], dw.fake.envelope())
+    assert DelegationEffect.objects.filter(kind='slot_open').count() == 0
+    assert lookup(delegate_login=BECKI).data['candidates'] == [] and lookup(delegate_login=BECKI).data['picks'][0]['allowed'] is False
+    assert sign(dw).data['code'] == 'out_of_scope' and DelegatedSigning.objects.count() == 0 and dw.fake.writes == []
 
 
 def test_scope_recheck_uses_the_request_as_it_is_at_the_decision(dw, monkeypatch):
@@ -235,6 +264,10 @@ def test_candidates_lists_covering_delegates_only(dw):
     assert IVY not in [c['delegate_login'] for c in lookup(doc_type='nda').data['candidates']]
     assert IVY in [c['delegate_login'] for c in lookup(doc_type='nda', counterparty_emails=['x@example.test']).data['candidates']]
     assert IVY not in [c['delegate_login'] for c in lookup(doc_type='nda', counterparty_emails=[]).data['candidates']]
+    contract = SigningGrant.objects.get(principal=dw.b['dan'], delegate=dw.b['ivy'], scope_kind='doc_types')
+    assert IVY in [c['delegate_login'] for c in lookup(doc_type='contract').data['candidates']]
+    post(f'{GRANTS}/{contract.pk}/revoke', {}, login=DAN)
+    assert IVY not in [c['delegate_login'] for c in lookup(doc_type='contract').data['candidates']]           # a revoked grant is not offered
     SigningGrant.objects.filter(pk=nda.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
     assert BECKI not in [c['delegate_login'] for c in lookup().data['candidates']]
 
@@ -257,6 +290,16 @@ def test_candidates_picks_codes_and_reasons(dw):
     SigningGrant.objects.filter(pk=g2.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
     assert lookup(delegate_login=IVY).data['picks'][0]['code'] == 'expired'
     assert 'picks' not in lookup().data                                        # picks only for a named delegate
+
+
+def test_candidates_checks_each_named_delegate_for_the_saved_picks(dw):
+    scoped(dw, 'doc_types', doc_types=['nda'])
+    scoped(dw, 'doc_types', delegate=IVY, doc_types=['contract'])
+    r = lookup(delegate_login=BECKI, delegate_logins=[IVY, BECKI.upper(), 'nobody@example.test'])
+    assert [(p['delegate_login'], p['allowed'], p['code']) for p in r.data['picks']] == [
+        (BECKI, True, 'ok'), (IVY, False, 'out_of_scope'), ('nobody@example.test', False, 'no_grant')]
+    assert 'picks' not in lookup().data
+    assert lookup(delegate_logins=[f'x{i}@example.test' for i in range(6)]).status_code == 422
 
 
 def test_candidates_is_read_only_no_write_queries_and_no_lazy_revoke(dw):
@@ -345,7 +388,7 @@ def test_check_designations_uses_the_same_coverage(dw):
 
 
 def create_body(dw, **extra):
-    return {'room_id': str(dw.room.pk), 'version_id': str(dw.version.pk), 'idempotency_key': uuid.uuid4().hex,
+    return {'room_id': str(dw.room.pk), 'version_id': str(dw.version.pk), 'idempotency_key': extra.pop('idempotency_key', uuid.uuid4().hex),
             'recipients': [{'email': DAN, 'name': 'Dan'}, {'email': OUTSIDE, 'name': 'Outside'}], 'board_id': 'fixture', **extra}
 
 
@@ -395,10 +438,63 @@ def test_legacy_request_sets_doc_type_once_and_refuses_changes(dw):
     assert again.doc_type == 'nda' and again.source_context['designated_delegates'] == designated
 
 
-def test_command_digest_covers_doc_type_and_designations():
-    source = (PACKAGE / 'workflows.py').read_text()
-    body = source[source.index('def command('):source.index('def command(') + 4500]
-    assert "metadata['doc_type']" in body and "metadata['designated_delegates']" in body
+def real_command(dw, pdf, **extra):
+    """The real `workflows.command` (only the stored PDF is faked): the idempotency digest, the request row and the replay path."""
+    from dealroom_sign.workflows import command
+    recipients = [{'email': e, 'name': n, 'fields': [{'type': 'SIGNATURE', 'page': 1, 'positionX': 10, 'positionY': 70, 'width': 30, 'height': 10}]}
+                  for e, n in ((DAN, 'Dan'), (OUTSIDE, 'Outside'))]
+    with patch('dealroom_sign.workflows.source_bytes', return_value=pdf):
+        return command(owner=dw.owner, room=dw.room, version=dw.version, recipients=recipients, idempotency_key=extra.pop('key', 'k-d5'),
+                       board_id='fixture', **extra)
+
+
+@pytest.fixture
+def pdf():
+    import io
+    from pypdf import PdfWriter
+    out = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=600, height=800)
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_command_stores_doc_type_and_replays_only_identical_inputs(dw, pdf):
+    from rest_framework.exceptions import ValidationError
+    pick = [{'principal_email': DAN, 'delegate_login': BECKI}]
+    work = real_command(dw, pdf, doc_type='nda', designated_delegates=pick)
+    row = SignatureRequest.objects.get(workflow=work)
+    assert row.doc_type == 'nda' and row.source_context['designated_delegates'] == pick
+    assert real_command(dw, pdf, doc_type='nda', designated_delegates=pick).pk == work.pk                     # identical replay
+    assert real_command(dw, pdf, doc_type='nda', designated_delegates=[{'principal_email': DAN.upper(), 'delegate_login': BECKI.upper()}]).pk == work.pk
+    for changed in ({'doc_type': 'contract', 'designated_delegates': pick}, {'designated_delegates': pick}, {'doc_type': 'nda'}, {},
+                    {'doc_type': 'nda', 'designated_delegates': [{'principal_email': DAN, 'delegate_login': IVY}]}):
+        with pytest.raises(ValidationError):
+            real_command(dw, pdf, **changed)
+    assert SignatureRequest.objects.get(workflow=work).doc_type == 'nda' and models.Workflow.objects.filter(idempotency_key='k-d5').count() == 1
+    with pytest.raises(ValidationError):                                                                        # not without a board request
+        from dealroom_sign.workflows import command
+        with patch('dealroom_sign.workflows.source_bytes', return_value=pdf):
+            command(owner=dw.owner, room=dw.room, version=dw.version, recipients=[], idempotency_key='no-board', doc_type='nda')
+
+
+def test_a_lost_response_then_a_revocation_still_replays_the_created_request(dw, pdf):
+    """The board replays an identical create when Send's answer was lost; the grant may have been revoked in between."""
+    grant = scoped(dw, 'doc_types', doc_types=['nda'])
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION='Bearer ' + str(RefreshToken.for_user(dw.owner).access_token))
+    body = create_body(dw, doc_type='nda', designated_delegates=[{'principal_email': DAN, 'delegate_login': BECKI}], idempotency_key='lost-1')
+    body['recipients'] = [dict(r, fields=[{'type': 'SIGNATURE', 'page': 1, 'positionX': 10, 'positionY': 70, 'width': 30, 'height': 10}]) for r in body['recipients']]
+    with patch('dealroom_sign.workflows.source_bytes', return_value=pdf), patch('dealroom_sign.views.staff_room', return_value=dw.room), \
+            patch('dealroom_sign.views.room_version', return_value=dw.version):
+        first = client.post(PREFIX + '/envelopes/', body, format='json')
+        assert first.status_code == 201, first.data
+        assert post(f'{GRANTS}/{grant.pk}/revoke', {}, login=DAN).status_code == 200
+        again = client.post(PREFIX + '/envelopes/', body, format='json')                                       # identical replay after the revocation
+        assert again.status_code == 201 and again.data['id'] == first.data['id']
+        fresh = client.post(PREFIX + '/envelopes/', dict(body, idempotency_key='lost-2'), format='json')       # a new request is admitted afresh
+        assert fresh.status_code == 422 and fresh.data['code'] == 'designated_delegate_invalid'
+    assert models.Workflow.objects.filter(idempotency_key__in=['lost-1', 'lost-2']).count() == 1
 
 
 def test_designation_grants_nothing_at_signing(dw):
@@ -426,7 +522,7 @@ def test_grant_covers_is_the_only_interpreter_of_scope():
     users = {f.name for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
              and any(isinstance(n, ast.Constant) and n.value in ('doc_types', 'counterparties') for n in ast.walk(f))}
     assert users <= {'scope_covers', 'create_grant', 'renew_grant', 'normalise_scope', 'scope_label', 'serialize', '_same_request',
-                     'grant_scope', 'candidates', 'check_designations', 'request_facts', 'out_of_scope_reason'}, users
+                     'grant_scope', 'candidates', 'check_designations', 'request_facts', 'out_of_scope_reason', 'stored_scope'}, users
     assert sign_for.matching_grant.__code__.co_names.count('grant_covers') == 1
 
 

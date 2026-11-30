@@ -1,0 +1,333 @@
+..........FFFFFFF.FFF.......FFFFFF.......................F........F...   [100%]
+=================================== FAILURES ===================================
+_________________ test_malformed_scope_covers_nothing[scope7] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f5c8-40e7-b7b1-963057b0dc94)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e481100>)
+scope = {'doc_types': ['nda', 'bogus'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 26, 825005, tzinfo=datetime.timezone.utc), 'granted_at': datetim...005, tzinfo=datetime.timezone.utc), 'public_id': 'DG-SFCDJW2R', 'scope_label': 'Only these document types: bogus, NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+_________________ test_malformed_scope_covers_nothing[scope8] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-1b65-4cd2-b725-46d3316b2de4)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e41ee40>)
+scope = {'doc_types': ['nda'], 'v': 2}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 26, 999069, tzinfo=datetime.timezone.utc), 'granted_at': datetim...26, 999069, tzinfo=datetime.timezone.utc), 'public_id': 'DG-47VMG8DB', 'scope_label': 'Only these document types: NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+_________________ test_malformed_scope_covers_nothing[scope9] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f06f-4daa-8cce-ffe35d73084e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2e8230>)
+scope = {'doc_types': ['nda']}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 78438, tzinfo=datetime.timezone.utc), 'granted_at': datetime... 27, 78438, tzinfo=datetime.timezone.utc), 'public_id': 'DG-MS6CH05R', 'scope_label': 'Only these document types: NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+_________________ test_malformed_scope_covers_nothing[scope10] _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4078-451c-9967-0a81a9a50a4c)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e43fd40>)
+scope = {'counterparties': ['outside@example.test'], 'doc_types': ['nda'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 154832, tzinfo=datetime.timezone.utc), 'granted_at': datetim...27, 154832, tzinfo=datetime.timezone.utc), 'public_id': 'DG-4C77F4FB', 'scope_label': 'Only these document types: NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+_________________ test_malformed_scope_covers_nothing[scope11] _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f0fc-4c93-a73b-bd5cf4b23314)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e3613a0>)
+scope = {'doc_types': ['nda', 'nda'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 230123, tzinfo=datetime.timezone.utc), 'granted_at': datetim...27, 230123, tzinfo=datetime.timezone.utc), 'public_id': 'DG-JVECKQYF', 'scope_label': 'Only these document types: NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+_________________ test_malformed_scope_covers_nothing[scope12] _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-00c5-4731-82ff-99a5fff276b1)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2c6990>)
+scope = {'doc_types': ['nda'], 'v': '1'}
+
+    @pytest.mark.parametrize('scope', DAMAGED)
+    def test_malformed_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)             # rows are immutable through the model; this simulates damage
+        doc_type(dw, 'nda')
+>       assert panel(dw).data['grant'] is None
+E       AssertionError: assert {'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 304106, tzinfo=datetime.timezone.utc), 'granted_at': datetim...27, 304106, tzinfo=datetime.timezone.utc), 'public_id': 'DG-FFDXYJ7X', 'scope_label': 'Only these document types: NDA'} is None
+
+dealroom_sign/tests/test_delegation_d5.py:91: AssertionError
+___________ test_malformed_counterparty_scope_covers_nothing[scope0] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-1f59-412e-aecf-0a8ae9e3a548)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2f5af0>)
+scope = {'counterparties': ['outside@example.test', 'not-an-email'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{'v': 1, 'counterparties': [OUTSIDE, 'not-an-email']}, {'v': 1, 'counterparties': [OUTSIDE.upper()]},
+                                       {'v': 1, 'counterparties': [OUTSIDE, OUTSIDE]}, {'v': 1, 'counterparties': [f'p{i}@example.test' for i in range(25)] + [OUTSIDE]},
+                                       {'v': 1, 'counterparties': [OUTSIDE], 'doc_types': ['nda']}, {'v': 1, 'counterparties': [OUTSIDE + ' ']}])
+    def test_malformed_counterparty_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+        assert panel(dw).data['grant'] is not None                                   # the clean row does cover this request
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert panel(dw).data['grant'] is None and sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+E       AssertionError: assert ({'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 380087, tzinfo=datetime.timezone.utc), 'granted_at': datetim...ezone.utc), 'public_id': 'DG-SDXQX64C', 'scope_label': 'Only these counterparties: not-an-email, outside@example.test'} is None)
+
+dealroom_sign/tests/test_delegation_d5.py:104: AssertionError
+___________ test_malformed_counterparty_scope_covers_nothing[scope2] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-9b0a-423a-bb3d-19224a0357f1)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2bdd60>)
+scope = {'counterparties': ['outside@example.test', 'outside@example.test'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{'v': 1, 'counterparties': [OUTSIDE, 'not-an-email']}, {'v': 1, 'counterparties': [OUTSIDE.upper()]},
+                                       {'v': 1, 'counterparties': [OUTSIDE, OUTSIDE]}, {'v': 1, 'counterparties': [f'p{i}@example.test' for i in range(25)] + [OUTSIDE]},
+                                       {'v': 1, 'counterparties': [OUTSIDE], 'doc_types': ['nda']}, {'v': 1, 'counterparties': [OUTSIDE + ' ']}])
+    def test_malformed_counterparty_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+        assert panel(dw).data['grant'] is not None                                   # the clean row does cover this request
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert panel(dw).data['grant'] is None and sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+E       AssertionError: assert ({'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 603436, tzinfo=datetime.timezone.utc), 'granted_at': datetim...o=datetime.timezone.utc), 'public_id': 'DG-4HHP727W', 'scope_label': 'Only these counterparties: outside@example.test'} is None)
+
+dealroom_sign/tests/test_delegation_d5.py:104: AssertionError
+___________ test_malformed_counterparty_scope_covers_nothing[scope3] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-38eb-4f55-bc96-fac3761bae01)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e363b60>)
+scope = {'counterparties': ['p0@example.test', 'p1@example.test', 'p2@example.test', 'p3@example.test', 'p4@example.test', 'p5@example.test', ...], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{'v': 1, 'counterparties': [OUTSIDE, 'not-an-email']}, {'v': 1, 'counterparties': [OUTSIDE.upper()]},
+                                       {'v': 1, 'counterparties': [OUTSIDE, OUTSIDE]}, {'v': 1, 'counterparties': [f'p{i}@example.test' for i in range(25)] + [OUTSIDE]},
+                                       {'v': 1, 'counterparties': [OUTSIDE], 'doc_types': ['nda']}, {'v': 1, 'counterparties': [OUTSIDE + ' ']}])
+    def test_malformed_counterparty_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+        assert panel(dw).data['grant'] is not None                                   # the clean row does cover this request
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert panel(dw).data['grant'] is None and sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+E       AssertionError: assert ({'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 705549, tzinfo=datetime.timezone.utc), 'granted_at': datetim...p3@example.test, p4@example.test, p5@example.test, p6@example.test, p7@example.test, p8@example.test, p9@example.test'} is None)
+
+dealroom_sign/tests/test_delegation_d5.py:104: AssertionError
+___________ test_malformed_counterparty_scope_covers_nothing[scope4] ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d852-41a2-a9d0-a186cda58520)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e450590>)
+scope = {'counterparties': ['outside@example.test'], 'doc_types': ['nda'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{'v': 1, 'counterparties': [OUTSIDE, 'not-an-email']}, {'v': 1, 'counterparties': [OUTSIDE.upper()]},
+                                       {'v': 1, 'counterparties': [OUTSIDE, OUTSIDE]}, {'v': 1, 'counterparties': [f'p{i}@example.test' for i in range(25)] + [OUTSIDE]},
+                                       {'v': 1, 'counterparties': [OUTSIDE], 'doc_types': ['nda']}, {'v': 1, 'counterparties': [OUTSIDE + ' ']}])
+    def test_malformed_counterparty_scope_covers_nothing(dw, scope):
+        grant = scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+        assert panel(dw).data['grant'] is not None                                   # the clean row does cover this request
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert panel(dw).data['grant'] is None and sign(dw).data['code'] == 'out_of_scope' and dw.fake.writes == []
+E       AssertionError: assert ({'expires_at': datetime.datetime(2027, 11, 30, 15, 3, 27, 806672, tzinfo=datetime.timezone.utc), 'granted_at': datetim...o=datetime.timezone.utc), 'public_id': 'DG-WR73FYRV', 'scope_label': 'Only these counterparties: outside@example.test'} is None)
+
+dealroom_sign/tests/test_delegation_d5.py:104: AssertionError
+________________ test_damaged_scope_reaches_no_consumer[scope6] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2a93-4074-bf5d-7d23c53bcf50)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e272c60>)
+scope = {'doc_types': ['nda', 'bogus'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...3162fdcd293'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-KM22W6KC', 'principal': 'Dan', 'signer_id': 'c5618e2e-6eb0-419a-be9a-23162fdcd293'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+________________ test_damaged_scope_reaches_no_consumer[scope7] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-c831-44f7-b888-f7ee6fbcb8ad)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e30a2c3b0>)
+scope = {'doc_types': ['nda'], 'v': 2}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...a232c4ce752'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-T403TSZ1', 'principal': 'Dan', 'signer_id': '8869a499-5451-4d4f-8ddd-aa232c4ce752'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+________________ test_damaged_scope_reaches_no_consumer[scope8] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-42e3-4a4b-ac9d-834e31e26901)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e224800>)
+scope = {'doc_types': ['nda']}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...bdd82701ca9'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-QC7BMSC4', 'principal': 'Dan', 'signer_id': '5e84c762-b561-4c39-b36a-3bdd82701ca9'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+________________ test_damaged_scope_reaches_no_consumer[scope9] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a91e-4d7d-9e2e-3671615de070)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2e8a10>)
+scope = {'counterparties': ['outside@example.test'], 'doc_types': ['nda'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...e97c9f3c441'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-K9JRGH05', 'principal': 'Dan', 'signer_id': 'fd8a3843-98c0-460f-85fa-7e97c9f3c441'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+_______________ test_damaged_scope_reaches_no_consumer[scope10] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-af60-4fcc-9052-90bf9bc70249)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e2f6180>)
+scope = {'doc_types': ['nda', 'nda'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...94ad478aab9'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-1WVPYR4D', 'principal': 'Dan', 'signer_id': 'c48f2d97-f0cc-48ee-8760-994ad478aab9'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+_______________ test_damaged_scope_reaches_no_consumer[scope11] ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-9e1b-44e7-8d98-124665a2940e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e1dc530>)
+scope = {'doc_types': ['nda'], 'v': '1'}
+
+    @pytest.mark.parametrize('scope', DAMAGED[1:])
+    def test_damaged_scope_reaches_no_consumer(dw, scope):
+        """The decision, the panel, the offer, the invitation and the lookup all read the same strict predicate."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        doc_type(dw, 'nda')
+        path = f'{PREFIX}/requests/{dw.req.pk}'
+        assert [o['principal'] for o in get(path, login=BECKI).data['sign_for']] == ['Dan']      # clean: offered
+        SigningGrant.objects.filter(pk=grant.pk).update(scope=scope)
+>       assert get(path, login=BECKI).data['sign_for'] == []
+E       AssertionError: assert [{'grant': 'D...1621794d6c5'}] == []
+E         
+E         Left contains one more item: {'grant': 'DG-Q1D4VQP6', 'principal': 'Dan', 'signer_id': '41d4f5bf-416d-4dcc-961a-c1621794d6c5'}
+E         Use -v to get more diff
+
+dealroom_sign/tests/test_delegation_d5.py:115: AssertionError
+________ test_candidates_checks_each_named_delegate_for_the_saved_picks ________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-014b-47e7-a0b0-e4a1e8e259c5)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e0df890>)
+
+    def test_candidates_checks_each_named_delegate_for_the_saved_picks(dw):
+        scoped(dw, 'doc_types', doc_types=['nda'])
+        scoped(dw, 'doc_types', delegate=IVY, doc_types=['contract'])
+        r = lookup(delegate_login=BECKI, delegate_logins=[IVY, BECKI.upper(), 'nobody@example.test'])
+>       assert [(p['delegate_login'], p['allowed'], p['code']) for p in r.data['picks']] == [
+            (BECKI, True, 'ok'), (IVY, False, 'out_of_scope'), ('nobody@example.test', False, 'no_grant')]
+E       KeyError: 'picks'
+
+dealroom_sign/tests/test_delegation_d5.py:299: KeyError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 15:03:32,042 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/candidates
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/candidates
+___ test_a_lost_response_then_a_revocation_still_replays_the_created_request ___
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-b939-4021-84f8-7656ab0ae6cb)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x716e2e346d50>)
+pdf = b'%PDF-1.3\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids ...n0000000113 00000 n \n0000000162 00000 n \ntrailer\n<<\n/Size 5\n/Root 3 0 R\n/Info 1 0 R\n>>\nstartxref\n256\n%%EOF\n'
+
+    def test_a_lost_response_then_a_revocation_still_replays_the_created_request(dw, pdf):
+        """The board replays an identical create when Send's answer was lost; the grant may have been revoked in between."""
+        grant = scoped(dw, 'doc_types', doc_types=['nda'])
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION='Bearer ' + str(RefreshToken.for_user(dw.owner).access_token))
+        body = create_body(dw, doc_type='nda', designated_delegates=[{'principal_email': DAN, 'delegate_login': BECKI}], idempotency_key='lost-1')
+        body['recipients'] = [dict(r, fields=[{'type': 'SIGNATURE', 'page': 1, 'positionX': 10, 'positionY': 70, 'width': 30, 'height': 10}]) for r in body['recipients']]
+        with patch('dealroom_sign.workflows.source_bytes', return_value=pdf), patch('dealroom_sign.views.staff_room', return_value=dw.room), \
+                patch('dealroom_sign.views.room_version', return_value=dw.version):
+            first = client.post(PREFIX + '/envelopes/', body, format='json')
+            assert first.status_code == 201, first.data
+            assert post(f'{GRANTS}/{grant.pk}/revoke', {}, login=DAN).status_code == 200
+            again = client.post(PREFIX + '/envelopes/', body, format='json')                                       # identical replay after the revocation
+>           assert again.status_code == 201 and again.data['id'] == first.data['id']
+E           assert (422 == 201)
+E            +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:494: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 15:03:32,757 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/envelopes/
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/envelopes/
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope7]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope8]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope9]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope10]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope11]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope12]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_counterparty_scope_covers_nothing[scope0]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_counterparty_scope_covers_nothing[scope2]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_counterparty_scope_covers_nothing[scope3]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_counterparty_scope_covers_nothing[scope4]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope6]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope7]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope8]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope9]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope10]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_damaged_scope_reaches_no_consumer[scope11]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_checks_each_named_delegate_for_the_saved_picks
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_a_lost_response_then_a_revocation_still_replays_the_created_request

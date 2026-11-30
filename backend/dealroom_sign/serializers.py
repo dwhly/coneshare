@@ -141,6 +141,7 @@ class CandidatesSerializer(StrictInputSerializer):
     doc_type = serializers.ChoiceField(choices=list(DOC_TYPE_CHOICES), required=False, allow_null=True)
     counterparty_emails = serializers.ListField(child=serializers.EmailField(max_length=254), required=False, max_length=25)
     delegate_login = serializers.CharField(max_length=254, required=False)
+    delegate_logins = serializers.ListField(child=serializers.CharField(max_length=254), required=False, max_length=5)   # the draft's saved picks, checked too
 
 
 class SignForSerializer(StrictInputSerializer):
