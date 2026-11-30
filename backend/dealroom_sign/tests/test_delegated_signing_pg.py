@@ -8,7 +8,8 @@ import sys
 import threading
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
+from django.utils import timezone
 
 from dealroom_sign import sign_for
 from dealroom_sign.models import DelegatedSigning, ObservedSignEvent
@@ -114,3 +115,31 @@ def test_a_void_mid_commit_stops_the_boundary_before_any_write(dw, monkeypatch):
     for _ in range(3):
         sign_for.advance(DelegatedSigning.objects.get(), dw.fake)
     assert dw.fake.writes == []                         # and the committed Void stops every later cycle
+
+
+def test_a_decision_on_another_slot_and_the_dispatch_boundary_do_not_deadlock(dw):
+    """r6 #27: a decision's last steps bump the request revision, then insert rows referencing the Workflow (their
+    deferred foreign-key check takes FOR KEY SHARE on it at commit). The boundary holds the Workflow row and waits
+    on that revision row. With FOR UPDATE that is a deadlock; FOR NO KEY UPDATE does not conflict with KEY SHARE."""
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='staging', step='fields', dispatched_at=timezone.now())
+    row, work, results, park = dw.req, dw.slots[DAN].workflow, {}, Park()
+
+    def decision_tail():
+        with transaction.atomic():
+            sign_for.bump(row.pk)
+            sign_for.record_private_fact(work, 'signer.delegate_signed_for', 'decided:another-slot', {})
+            park.reached.set()
+            assert park.go.wait(20)
+    decider = in_thread('decide', results, decision_tail)
+    assert park.reached.wait(20), results
+    op = DelegatedSigning.objects.select_related('access__workflow').get()
+    dispatcher = in_thread('dispatcher', results, lambda: sign_for._authorize(op, step='field:f-title:dispatched'))
+    dispatcher.join(1.0)                                # it holds the Workflow row and waits for the revision row
+    park.go.set()
+    decider.join(30)
+    dispatcher.join(30)
+    assert not decider.is_alive() and not dispatcher.is_alive()
+    assert not any(isinstance(v, BaseException) for v in results.values()), results
+    assert DelegatedSigning.objects.get().step == 'field:f-title:dispatched'

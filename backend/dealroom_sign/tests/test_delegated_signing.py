@@ -1204,7 +1204,7 @@ def test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels(dw)
     assert post(path, {}, login=IVY).status_code == 403                          # an unrelated WRITER cannot cancel it either
     assert models.Workflow.objects.get(pk=dw.req.workflow_id).voided_at is None
     r = post(path, {}, login=DAN)
-    assert r.status_code == 200 and r.data == {'voided': True}
+    assert r.status_code == 200 and r.data == {'voided': True, 'reconciliation': 'pending'}   # the lost Finish may still land
     work = models.Workflow.objects.get(pk=dw.req.workflow_id)
     assert work.voided_at and work.state != 'cancelled'                       # the native cancel waits for the dispatcher
     cancelled = []
@@ -1438,8 +1438,8 @@ def test_voided_operation_reports_voided_not_a_claim_about_signatures(dw):
     run(dw)
     sign_for.void_workflow(dw.slots[DAN].workflow)
     sign_for.cancel_voided(lambda work: None)
-    shown = panel(dw).data['operation']
-    assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'voided'}
+    shown = panel(dw).data['operation']                                      # the lost Finish is an unresolved write
+    assert shown == {'state': 'failed', 'op_id': str(DelegatedSigning.objects.get().pk), 'reason': 'voided_in_flight'}
 
 
 def second_request_op(dw):
@@ -1482,7 +1482,7 @@ def test_committed_void_stops_forward_dispatch_but_not_other_requests(dw):
     assert states[slots2[DAN].pk] == 'signed'                                 # the unrelated request still completes
     assert states[dw.slots[DAN].pk] == 'fenced' and len(dw.fake.writes) == writes   # nothing new was written after Void
     assert not dw.fake.writes_of('complete') and not dw.fake.writes_of('sign_field')
-    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided'}   # shown at once
+    assert panel(dw).data['operation'] == {'state': 'failed', 'op_id': str(first.pk), 'reason': 'voided_in_flight'}   # shown at once
 
 
 def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
@@ -1492,8 +1492,8 @@ def test_cancellation_seen_after_a_lost_response_keeps_the_void_reason(dw):
     op = run(dw)
     sign_for.void_workflow(dw.slots[DAN].workflow)
     dw.fake.status = 'CANCELLED'                                              # the cancel went through, its response was lost
-    assert sign_for.advance(op, dw.fake).error == 'voided'
-    assert panel(dw).data['operation']['reason'] == 'voided'
+    assert sign_for.advance(op, dw.fake).error == 'voided_in_flight'          # the lost Finish was unresolved at the Void
+    assert panel(dw).data['operation']['reason'] == 'voided_in_flight'
 
 
 def test_a_voided_request_cannot_be_signed_for(dw):
@@ -1591,23 +1591,12 @@ def test_each_native_call_is_clipped_to_what_is_left_of_the_budget(dw, monkeypat
     assert spent.value.code == 'deadline_exceeded' and spent.value.uncertain
     clock['t'] = 1000.0
     gateway.set_budget(35); clock['t'] += 33
-    seen = []
-    import asyncio
-
-    def wait_for(coro, timeout):                                            # the wall-clock bound of the whole call
-        seen.append(timeout)
-        coro.close()
-        raise TimeoutError
-    monkeypatch.setattr(asyncio, 'wait_for', wait_for)
-    key = PACKAGE / 'tests' / '__init__.py'                                 # any readable one-line file
-    monkeypatch.setattr(sign_for.settings, 'FLEET_PROXY_KEY_FILE', str(key), raising=False)
-    monkeypatch.setattr(sign_for.settings, 'SIGN_RECIPIENT_INTERNAL_URL', 'http://127.0.0.1:1', raising=False)
-    from dealroom_sign import recipient_proxy
-    monkeypatch.setattr(recipient_proxy, 'origin', lambda: 'https://sign.example.test')
-    with pytest.raises(SignError) as late:
-        gateway._trpc('x', {})
-    assert late.value.code == 'deadline_exceeded' and late.value.uncertain
-    assert seen and abs(seen[0] - 2.0) < 1e-6                               # the call's deadline is the remaining 2 s
+    assert gateway._limit(True) == (1035.0, True)                           # the next call ends AT the deadline
+    assert gateway._limit(False) == (1035.0, True)
+    clock['t'] += 2
+    with pytest.raises(SignError):
+        gateway._limit(True)                                                # spent: no write goes out
+    assert gateway._limit(False) == (1035.0 + gateway.CALL_SECONDS, False)  # reads: read-only recovery, own cap
 
 
 def test_certificate_row_uses_only_the_first_rendered_column(dw):

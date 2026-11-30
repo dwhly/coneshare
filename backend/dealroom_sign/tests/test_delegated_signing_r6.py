@@ -78,10 +78,13 @@ class SlowServer:
             body = self.pages(self.requests) if self.pages else self.body
             time.sleep(self.first)
             conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body))
+            drip = self.drip
+            if getattr(self, 'drip_from', 0):
+                drip = 0.03 if self.requests >= self.drip_from else 0
             for i in range(len(body)):
                 conn.sendall(body[i:i + 1])
-                if self.drip:
-                    time.sleep(self.drip)
+                if drip:
+                    time.sleep(drip)
         except OSError:
             pass
         finally:
@@ -141,9 +144,12 @@ def test_owner_api_call_stops_at_the_deadline(dw, private):
 
 
 def test_owner_api_pagination_shares_one_deadline(dw, private):
-    """Every page answers inside the per-call clip; five of them together overrun the budget."""
+    """Four pages answer at once; the fifth trickles past the budget. No later call exists to catch the spent
+    budget, so only a deadline across the whole exchange of that page can end it in time."""
     import json as _json
-    private(pages=lambda n: _json.dumps({'data': [{'id': f'a{n}'}], 'count': 5}).encode(), first=0.15, drip=0)
+    page = lambda n: _json.dumps({'data': [{'id': f'a{n}'}], 'count': 5}).encode() + (b' ' * 40 if n == 5 else b'')
+    server = private(pages=page, first=0.02, drip=0)
+    server.drip_from = 5
     gateway = sign_for.NativeGateway(dw.slots[DAN])
     gateway.set_budget(0.4)
     elapsed, error = timed(gateway.audit)
@@ -164,26 +170,27 @@ def test_upload_is_cancelled_at_the_deadline_and_never_completes(dw, private):
     assert server.received and all(got < length for length, got in server.received), server.received
 
 
-def test_connect_phase_is_inside_the_same_deadline(dw, monkeypatch):
-    """The deadline wraps connection set-up too: a transport that takes 1 s to connect is cancelled before it
-    ever sends."""
-    import asyncio
-    import httpx
-    reached = []
+def test_connection_set_up_including_name_resolution_is_inside_the_same_deadline(dw, private, monkeypatch):
+    """A resolver that takes 1 s: the call ends at the deadline and nothing reaches the server (the same patch
+    point, `socket.getaddrinfo`, serves the old synchronous transport and the new one)."""
+    real_resolve = socket.getaddrinfo
+    server = private()
+    port = int(server.url.rsplit(':', 1)[1])
 
-    class SlowConnect(httpx.AsyncBaseTransport):
-        async def handle_async_request(self, request):
-            await asyncio.sleep(1.0)                   # resolving + connecting
-            reached.append(request.url.path)
-            return httpx.Response(200, json={})
-    monkeypatch.setattr(sign_for.settings, 'SIGN_INTERNAL_URL', 'http://sign.test', raising=False)
+    def slow_resolver(host, *a, **k):
+        if host in ('sign-host.test', b'sign-host.test'):              # the async stack passes IDNA bytes
+            time.sleep(1.0)
+            return real_resolve('127.0.0.1', port, *a[1:], **k)
+        return real_resolve(host, *a, **k)
+    monkeypatch.setattr(socket, 'getaddrinfo', slow_resolver)
+    monkeypatch.setattr(sign_for.settings, 'SIGN_RECIPIENT_INTERNAL_URL', f'http://sign-host.test:{port}', raising=False)
     gateway = sign_for.NativeGateway(dw.slots[DAN])
-    gateway.transport.inner = SlowConnect()
     gateway.set_budget(0.3)
-    elapsed, error = timed(lambda: gateway.create_marks([{}]))
-    time.sleep(0.9)
-    assert error is not None and error.code == 'deadline_exceeded' and error.uncertain and reached == []
-    assert elapsed < 0.3 + 0.25
+    elapsed, error = timed(lambda: gateway.sign_field('7', 'TEXT', 'x'))
+    time.sleep(1.0)
+    assert error is not None and error.code == 'deadline_exceeded' and error.uncertain, error
+    assert elapsed < 0.3 + 0.25, elapsed
+    assert server.requests == 0 and server.received == []
 
 
 def test_a_spent_deadline_on_a_write_is_journaled_as_outcome_unknown_and_never_resent(dw):
@@ -264,7 +271,11 @@ def test_void_endpoint_reports_reconciliation_when_recovery_resumed_after_its_ch
 
 
 def test_clean_void_of_a_fenced_op_still_reports_clean(dw):
-    fenced_creation_made_visible(dw)
+    """The control: a fence with no dispatched-but-unresolved call (the boundary fenced on the deadline before
+    sending anything) is a clean Void."""
+    grant_to_becki(dw)
+    sign(dw)
+    DelegatedSigning.objects.update(state='fenced', step='fields', error='deadline_exceeded', fenced_at=timezone.now())
     r = post(f'{PREFIX}/requests/{dw.req.pk}/delegation/void', {}, login=DAN)
     assert r.status_code == 200 and r.data == {'voided': True}
     assert not ObservedSignEvent.objects.filter(kind='signer.delegation_void_in_flight').exists()
