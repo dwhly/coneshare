@@ -119,10 +119,12 @@ def compose(effect, *, force_link=False, smtp_size=0):
     message = EmailMessage(subject[:200], '\n'.join(lines), settings.SIGN_FROM_EMAIL, [effect.target_email],
                            cc=[data['cc']] if data.get('cc') and data['cc'] != effect.target_email else None)
     if effect.kind == 'delegate_copy':
-        from .counterparty_mail import final_files, mail_cap
+        from .counterparty_mail import audit_entry, final_files, mail_cap
         from .models import SignerAccess
         files = final_files(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
-        message.body += '\n\n' + '\n'.join(f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files)
+        audit = audit_entry(SignerAccess.objects.select_related('workflow').get(pk=data['access']))
+        message.body += '\n\n' + '\n'.join([f'{name}: SHA-256 {hashlib.sha256(content).hexdigest()}' for name, content in files]
+                                           + [f"{audit['name']} (never attached): SHA-256 {audit['sha256']}"])
         if force_link or sum(len(content) for _, content in files) > 10_000_000:     # over the cap: link-only, every hash in the body above
             return message
         for name, content in files:

@@ -242,7 +242,8 @@ def test_manifest_drives_board_room_and_every_composer(dw):
 def test_over_cap_copy_is_link_only_with_every_hash(dw, settings):
     signed_op(dw)
     work = publish(dw)
-    hashes = [a.sha256 for a in ExecutedArtifact.objects.filter(workflow=work, kind__in=['sealed_pdf', 'certificate', 'delegation_certificate'])]
+    hashes = [a.sha256 for a in ExecutedArtifact.objects.filter(workflow=work, kind__in=['sealed_pdf', 'certificate', 'delegation_certificate', 'audit'])]
+    assert ExecutedArtifact.objects.filter(workflow=work, kind='audit').exists() and len(hashes) == 4
     settings.SIGN_MAIL_MAX_BYTES = 50_000
     with served(dw)[0]:
         access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
@@ -645,7 +646,8 @@ class FakeSmtp:
 def test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit(dw, how):
     signed_op(dw)
     work = publish(dw)
-    hashes = [a.sha256 for a in ExecutedArtifact.objects.filter(workflow=work, kind__in=['sealed_pdf', 'certificate', 'delegation_certificate'])]
+    hashes = [a.sha256 for a in ExecutedArtifact.objects.filter(workflow=work, kind__in=['sealed_pdf', 'certificate', 'delegation_certificate', 'audit'])]
+    assert len(hashes) == 4
     access = models.SignerAccess.objects.get(pk=dw.slots[DAN].pk)
     effect = delegation_mail.enqueue('delegate_copy', 'becki@example.test', 'smtp-' + how, {
         'title': 'Mutual NDA', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})

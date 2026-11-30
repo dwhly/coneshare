@@ -1,0 +1,15 @@
+            'title': 'Mutual NDA', 'principal': 'Dan', 'board': 'fixture', 'access': str(access.pk)})
+        smtp = FakeSmtp(size='40000') if how == 'advertised_size' else FakeSmtp(refuse=True)
+        with served(dw)[0], patch('dealroom_sign.delegation_mail.get_connection', return_value=smtp):
+            assert delegation_mail.send(effect.pk)
+        effect.refresh_from_db()
+        assert effect.state == 'succeeded' and len(smtp.sent) == 1 and not smtp.sent[0].attachments and smtp.closed
+>       assert all(h in smtp.sent[0].body for h in hashes)
+E       assert False
+E        +  where False = all(<generator object test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit.<locals>.<genexpr> at 0x7ce45dbcdd20>)
+
+dealroom_sign/tests/test_delegated_signing_amend1.py:659: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_over_cap_copy_is_link_only_with_every_hash
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit[advertised_size]
+FAILED dealroom_sign/tests/test_delegated_signing_amend1.py::test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit[definite_552]
