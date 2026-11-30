@@ -135,5 +135,96 @@
   ],
   "returncode": 1,
   "restored_clean": true
+ },
+ {
+  "mutation": "M15 evidence in hand no longer waits for the Workflow lock",
+  "test": "evidence_in_hand_waits_for_a_resolve",
+  "failed": [
+   "test_evidence_in_hand_waits_for_a_resolve_holding_the_lock_and_is_appended"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M16 publication overwrites a workflow cancelled without a Void (NDA reset)",
+  "test": "cancelled_meanwhile_without_a_void",
+  "failed": [
+   "test_publication_never_overwrites_a_workflow_cancelled_meanwhile_without_a_void"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M17 delegation_certificate no longer a protected export kind",
+  "test": "certificate_is_human_only_for_exports",
+  "failed": [
+   "test_certificate_is_human_only_for_exports"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M18 certificate font set on the first page only",
+  "test": "every_certificate_page_draws_in_the_pinned_font",
+  "failed": [
+   "test_every_certificate_page_draws_in_the_pinned_font"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M19 preflight ignores checks on shared-table D3 columns",
+  "test": "changed_check_on_a_shared_table_column",
+  "failed": [],
+  "returncode": 0,
+  "restored_clean": true,
+  "note": "first form (disable the catalog query) was not a valid mutation: the snapshot diff still failed, test passed; replaced by the next entry",
+  "superseded": true
+ },
+ {
+  "mutation": "M20 resolver notice looked up by login alone",
+  "test": "resolver_notice_is_scoped_to_the_operations_board",
+  "failed": [
+   "test_resolver_notice_is_scoped_to_the_operations_board"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M21 delegate copy ignores a definite 552",
+  "test": "delegate_copy_falls_back_to_link_only",
+  "failed": [
+   "test_delegate_copy_falls_back_to_link_only_for_a_smaller_smtp_limit[definite_552]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M22 review item carries no outcome",
+  "test": "review_items_carry_the_outcome",
+  "failed": [
+   "test_review_items_carry_the_outcome_so_a_cancelled_item_is_not_called_completed"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M23 (board) every terminal item is called completed",
+  "test": "ui_harness",
+  "failed": [
+   "test_sign_for_ui_harness_light_dark_390_1440_no_console_errors"
+  ],
+  "returncode": 1,
+  "restored_clean": true
+ },
+ {
+  "mutation": "M19 preflight ignores checks on shared-table D3 columns",
+  "test": "changed_check_on_a_shared_table_column",
+  "failed": [
+   "test_preflight_rejects_a_changed_check_on_a_shared_table_column[dropped]",
+   "test_preflight_rejects_a_changed_check_on_a_shared_table_column[altered]"
+  ],
+  "returncode": 1,
+  "restored_clean": true
  }
 ]
