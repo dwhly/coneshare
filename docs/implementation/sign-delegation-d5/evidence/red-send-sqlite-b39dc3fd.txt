@@ -1,0 +1,886 @@
+FFFFFFFFFFFFFF..............FFFFFFFFFFFFFFF                              [100%]
+=================================== FAILURES ===================================
+____ test_doc_types_grant_covers_only_listed_type_and_null_is_never_covered ____
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0b14-43ce-bea0-e7f6bd13767c)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70deac9790>)
+
+    def test_doc_types_grant_covers_only_listed_type_and_null_is_never_covered(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda', 'contract'])
+
+dealroom_sign/tests/test_delegation_d5.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-0b14-43ce-bea0-e7f6bd13767c)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70deac9790>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda', 'contract']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8PCHKVHXCFMG7669VDR94TT
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,418 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_ test_counterparties_grant_requires_all_outside_signers_listed_and_at_least_one _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8c3d-4902-8aca-08aaafbfb7bf)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5ca090>)
+
+    def test_counterparties_grant_requires_all_outside_signers_listed_and_at_least_one(dw):
+>       scoped(dw, 'counterparties', counterparties=[OUTSIDE.upper()])            # stored lower-cased
+
+dealroom_sign/tests/test_delegation_d5.py:59: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8c3d-4902-8aca-08aaafbfb7bf)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5ca090>)
+kind = 'counterparties', login = 'dan@example.test'
+delegate = 'becki@example.test'
+lists = {'counterparties': ['OUTSIDE@EXAMPLE.TEST']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,590 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+____________ test_board_colleagues_and_ccs_are_not_outside_signers _____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4153-4c45-9051-e85c0b436f72)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc7a3260>)
+
+    def test_board_colleagues_and_ccs_are_not_outside_signers(dw):
+>       scoped(dw, 'counterparties', counterparties=[OUTSIDE])
+
+dealroom_sign/tests/test_delegation_d5.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4153-4c45-9051-e85c0b436f72)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc7a3260>)
+kind = 'counterparties', login = 'dan@example.test'
+delegate = 'becki@example.test'
+lists = {'counterparties': ['outside@example.test']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,648 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope0] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4b57-481d-b770-5e6eca8cfea0)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc795a60>)
+scope = {}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-4b57-481d-b770-5e6eca8cfea0)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc795a60>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,695 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope1] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a6ca-46de-9bd5-0313716023e6)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc7a32c0>)
+scope = {'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a6ca-46de-9bd5-0313716023e6)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc7a32c0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,742 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope2] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d921-4322-99ea-4775bbe2bd13)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc671310>)
+scope = {'doc_types': [], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-d921-4322-99ea-4775bbe2bd13)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc671310>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,788 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope3] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-346d-4334-b029-f0579e535a67)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4b8b60>)
+scope = {'doc_types': 'nda', 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-346d-4334-b029-f0579e535a67)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4b8b60>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,836 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope4] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-ecc8-4d0a-b1e9-09e6e704fa78)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5345c0>)
+scope = {'doc_types': None, 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-ecc8-4d0a-b1e9-09e6e704fa78)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5345c0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,882 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope5] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fe3e-40f5-b1c6-993b605525a8)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d9280>)
+scope = {'doc_types': [3], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-fe3e-40f5-b1c6-993b605525a8)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d9280>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,930 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_malformed_scope_covers_nothing[scope6] __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-774d-4e77-8b66-8015214a8d2d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5374a0>)
+scope = {'counterparties': ['outside@example.test'], 'v': 1}
+
+    @pytest.mark.parametrize('scope', [{}, {'v': 1}, {'v': 1, 'doc_types': []}, {'v': 1, 'doc_types': 'nda'},
+                                       {'v': 1, 'doc_types': None}, {'v': 1, 'doc_types': [3]}, {'v': 1, 'counterparties': [OUTSIDE]}])
+    def test_malformed_scope_covers_nothing(dw, scope):
+>       grant = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-774d-4e77-8b66-8015214a8d2d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5374a0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:08,977 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________ test_scope_recheck_uses_the_request_as_it_is_at_the_decision _________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-6f4a-4a35-8aab-3b72e2d04f1e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5c8620>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c70dc5e5fa0>
+
+    def test_scope_recheck_uses_the_request_as_it_is_at_the_decision(dw, monkeypatch):
+        """The panel offered the grant; before the locks the request's type changes: the decision must read it fresh."""
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-6f4a-4a35-8aab-3b72e2d04f1e)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5c8620>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,025 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_________________ test_most_specific_grant_wins_and_is_pinned __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f2a7-4a93-bfd8-e82db57d0687)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4b8350>)
+
+    def test_most_specific_grant_wins_and_is_pinned(dw):
+>       doc = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:110: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f2a7-4a93-bfd8-e82db57d0687)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4b8350>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,072 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+__________________ test_offers_invites_and_panel_follow_scope __________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2166-4a90-b265-1586e8734362)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc672390>)
+
+    def test_offers_invites_and_panel_follow_scope(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:122: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2166-4a90-b265-1586e8734362)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc672390>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,118 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_____________________ test_create_scoped_grants_and_replay _____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-51d9-4c3f-90d6-8fa761e6279b)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc51c890>)
+
+    def test_create_scoped_grants_and_replay(dw):
+        g = give(scope_kind='doc_types', doc_types=['contract', 'nda', 'nda'], key='k-doc')
+>       assert g.status_code == 201 and g.data['scope_kind'] == 'doc_types'
+E       assert (422 == 201)
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:138: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,164 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+___________________ test_renew_keeps_scope_and_never_widens ____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8d61-4a8b-9224-54ea55557b28)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5e65a0>)
+
+    def test_renew_keeps_scope_and_never_widens(dw):
+>       g = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-8d61-4a8b-9224-54ea55557b28)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc5e65a0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,570 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+___________ test_delegate_and_agent_cannot_create_or_change_a_grant ____________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e911-4b91-80d1-41729f5c3e87)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d49b0>)
+
+    def test_delegate_and_agent_cannot_create_or_change_a_grant(dw):
+>       g = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-e911-4b91-80d1-41729f5c3e87)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d49b0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,621 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+________________ test_candidates_lists_covering_delegates_only _________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a0a4-4e7d-b3ce-073bebf7e5bf)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc51d7f0>)
+
+    def test_candidates_lists_covering_delegates_only(dw):
+>       nda = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:211: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a0a4-4e7d-b3ce-073bebf7e5bf)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc51d7f0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,666 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+___________________ test_candidates_picks_codes_and_reasons ____________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-2012-47af-b912-9ebe10ac5f63)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc56ee40>)
+
+    def test_candidates_picks_codes_and_reasons(dw):
+        picks = lambda **kw: lookup(delegate_login=BECKI, **kw).data['picks']
+>       assert picks() == [{'principal_email': DAN, 'delegate_login': BECKI, 'allowed': False, 'code': 'no_grant',
+                            'reason': "Dan hasn't delegated to Becki."}]
+
+dealroom_sign/tests/test_delegation_d5.py:230: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kw = {}
+
+>   picks = lambda **kw: lookup(delegate_login=BECKI, **kw).data['picks']
+E   AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_d5.py:229: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,731 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/candidates
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/candidates
+_______ test_candidates_is_read_only_no_write_queries_and_no_lazy_revoke _______
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-9bfb-4a13-935f-83e3a671db37)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc53fd10>)
+
+    def test_candidates_is_read_only_no_write_queries_and_no_lazy_revoke(dw):
+>       g = scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-9bfb-4a13-935f-83e3a671db37)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc53fd10>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,781 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_ test_candidates_accepts_service_via_but_not_jwt_or_api_key_or_foreign_board_or_unknown_login _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5739-4113-a297-43ffe70c6a87)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d59d0>)
+
+    def test_candidates_accepts_service_via_but_not_jwt_or_api_key_or_foreign_board_or_unknown_login(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:264: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5739-4113-a297-43ffe70c6a87)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc4d59d0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,943 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+________ test_candidates_ignores_non_board_principals_and_limits_input _________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a833-41ce-bbc5-9a0a3a245b6a)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc6728a0>)
+
+    def test_candidates_ignores_non_board_principals_and_limits_input(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-a833-41ce-bbc5-9a0a3a245b6a)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc6728a0>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:09,991 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+_ test_agent_can_read_candidates_but_every_grant_and_sign_route_refuses_service _
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-213d-4d2a-8bcd-e9d9a3fa3c9b)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70de6570b0>)
+
+    def test_agent_can_read_candidates_but_every_grant_and_sign_route_refuses_service(dw):
+        g = grant_to_becki(dw)
+>       assert lookup(via=AGENT).status_code == 200
+E       assert 404 == 200
+E        +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+E        +    where <HttpResponseNotFound status_code=404, "text/html; charset=utf-8"> = lookup(via='service:fixture-agent')
+
+dealroom_sign/tests/test_delegation_d5.py:301: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:10,048 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/candidates
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/candidates
+________________ test_check_designations_uses_the_same_coverage ________________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f34e-4116-9be4-5b29f9c17d1d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc673230>)
+
+    def test_check_designations_uses_the_same_coverage(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:319: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-f34e-4116-9be4-5b29f9c17d1d)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc673230>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:10,088 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+___________ test_create_stores_doc_type_and_revalidates_designations ___________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-479d-451b-b572-158f6b0df102)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc55c710>)
+
+    def test_create_stores_doc_type_and_revalidates_designations(dw):
+>       scoped(dw, 'doc_types', doc_types=['nda'])
+
+dealroom_sign/tests/test_delegation_d5.py:339: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-479d-451b-b572-158f6b0df102)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc55c710>)
+kind = 'doc_types', login = 'dan@example.test', delegate = 'becki@example.test'
+lists = {'doc_types': ['nda']}
+r = <Response status_code=422, "application/json">, @py_assert1 = 422
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+@py_format8 = '{\'code\': \'invalid_grant\', \'reason\': \'bad_request\'}\n>assert 422\n{422 = <Response status_code=422, "application/json">.status_code\n} == 201'
+
+    def scoped(dw, kind, login=DAN, delegate=BECKI, **lists):
+        r = give(delegate=delegate, login=login, scope_kind=kind, **lists)
+>       assert r.status_code == 201, r.data
+E       AssertionError: {'code': 'invalid_grant', 'reason': 'bad_request'}
+E       assert 422 == 201
+E        +  where 422 = <Response status_code=422, "application/json">.status_code
+
+dealroom_sign/tests/test_delegation_d5.py:30: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-30 14:08:10,133 [WARNING] django.request:253 log_response() - Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Unprocessable Entity: /api/v1/dealroom-sign/delegation/grants
+__________ test_legacy_request_sets_doc_type_once_and_refuses_changes __________
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-eaf4-4534-b0fc-1bedf6950bb7)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc796150>)
+
+    def test_legacy_request_sets_doc_type_once_and_refuses_changes(dw):
+        from rest_framework.exceptions import ValidationError
+    
+        from dealroom_sign.legacy import legacy_request
+        work = new_workflow(dw)
+        designated = [{'principal_email': DAN, 'delegate_login': BECKI}]
+>       row = legacy_request(work, 'fixture', None, doc_type='nda', designated_delegates=designated)
+E       TypeError: legacy_request() got an unexpected keyword argument 'doc_type'
+
+dealroom_sign/tests/test_delegation_d5.py:373: TypeError
+_____________ test_command_digest_covers_doc_type_and_designations _____________
+
+    def test_command_digest_covers_doc_type_and_designations():
+        source = (PACKAGE / 'workflows.py').read_text()
+        body = source[source.index('def command('):source.index('def command(') + 4500]
+>       assert "metadata['doc_type']" in body and "metadata['designated_delegates']" in body
+E       assert ("metadata['doc_type']" in "def command(*, owner, room, version, recipients, idempotency_key, purpose='room_document',\n            member=None, ...h different inputs.')\n        if board_id:\n            legacy_request(workflow, board_id, task_ref, requester=reques")
+
+dealroom_sign/tests/test_delegation_d5.py:387: AssertionError
+__________________ test_designation_grants_nothing_at_signing __________________
+
+self = <Options for SignatureRequest>, field_name = 'doc_type'
+
+    def get_field(self, field_name):
+        """
+        Return a field instance given the name of a forward or reverse field.
+        """
+        try:
+            # In order to avoid premature loading of the relation tree
+            # (expensive) we prefer checking if the field is a forward field.
+            return self._forward_fields_map[field_name]
+        except KeyError:
+            # If the app registry is not ready, reverse fields are
+            # unavailable, therefore we throw a FieldDoesNotExist exception.
+            if not self.apps.models_ready:
+                raise FieldDoesNotExist(
+                    "%s has no field named '%s'. The app cache isn't ready yet, "
+                    "so if this is an auto-created related field, it won't "
+                    "be available yet." % (self.object_name, field_name)
+                )
+    
+        try:
+            # Retrieve field instance by name from cached or just-computed
+            # field map.
+>           return self.fields_map[field_name]
+E           KeyError: 'doc_type'
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/options.py:683: KeyError
+
+During handling of the above exception, another exception occurred:
+
+dw = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...-5e5e-4318-95c4-e13b71ffa7ad)>}, fake=<dealroom_sign.tests.test_delegated_signing.FakeNative object at 0x7c70dc515b80>)
+
+    def test_designation_grants_nothing_at_signing(dw):
+        """A designated delegate without a live covering grant at sign time is refused like anyone else."""
+>       SignatureRequest.objects.filter(pk=dw.req.pk).update(doc_type='nda',
+            source_context={'designated_delegates': [{'principal_email': DAN, 'delegate_login': BECKI}]})
+
+dealroom_sign/tests/test_delegation_d5.py:392: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/query.py:1237: in update
+    query.add_update_values(kwargs)
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/sql/subqueries.py:88: in add_update_values
+    field = self.get_meta().get_field(name)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Options for SignatureRequest>, field_name = 'doc_type'
+
+    def get_field(self, field_name):
+        """
+        Return a field instance given the name of a forward or reverse field.
+        """
+        try:
+            # In order to avoid premature loading of the relation tree
+            # (expensive) we prefer checking if the field is a forward field.
+            return self._forward_fields_map[field_name]
+        except KeyError:
+            # If the app registry is not ready, reverse fields are
+            # unavailable, therefore we throw a FieldDoesNotExist exception.
+            if not self.apps.models_ready:
+                raise FieldDoesNotExist(
+                    "%s has no field named '%s'. The app cache isn't ready yet, "
+                    "so if this is an auto-created related field, it won't "
+                    "be available yet." % (self.object_name, field_name)
+                )
+    
+        try:
+            # Retrieve field instance by name from cached or just-computed
+            # field map.
+            return self.fields_map[field_name]
+        except KeyError:
+>           raise FieldDoesNotExist(
+                "%s has no field named '%s'" % (self.object_name, field_name)
+            )
+E           django.core.exceptions.FieldDoesNotExist: SignatureRequest has no field named 'doc_type'
+
+/root/work/sign-product/send-venv/lib/python3.12/site-packages/django/db/models/options.py:685: FieldDoesNotExist
+______________ test_grant_covers_is_the_only_interpreter_of_scope ______________
+
+    def test_grant_covers_is_the_only_interpreter_of_scope():
+        mods = {n: (PACKAGE / n).read_text() for n in ('sign_for.py', 'views.py', 'delegation_mail.py', 'requests.py')}
+        for name, text in mods.items():
+>           assert 'scope_kind ==' not in text and 'scope_kind==' not in text, name
+E           AssertionError: sign_for.py
+E           assert ('scope_kind ==' not in '"""Delegate...values()))\n'
+E             
+E             'scope_kind ==' is contained here:
+E               ants if g.scope_kind == 'all' or g.access_id == access.pk}
+E             ?           +++++++++++++
+E                   from . import delegation_mail
+E                   delegation_mail.on_slot_open(access, row, principal, list(delegates.values())))
+
+dealroom_sign/tests/test_delegation_d5.py:405: AssertionError
+___________ test_migration_0007_adds_only_doc_type_and_scope_choices ___________
+
+    def test_migration_0007_adds_only_doc_type_and_scope_choices():
+>       text = (PACKAGE / 'migrations/0007_scoped_grants.py').read_text()
+
+dealroom_sign/tests/test_delegation_d5.py:419: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/root/worktrees/send-delegation-d5/backend/dealroom_sign/migrations/0007_scoped_grants.py')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+E       FileNotFoundError: [Errno 2] No such file or directory: '/root/worktrees/send-delegation-d5/backend/dealroom_sign/migrations/0007_scoped_grants.py'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_doc_types_grant_covers_only_listed_type_and_null_is_never_covered
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_counterparties_grant_requires_all_outside_signers_listed_and_at_least_one
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_board_colleagues_and_ccs_are_not_outside_signers
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope0]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope1]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope2]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope3]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope4]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope5]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_malformed_scope_covers_nothing[scope6]
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_scope_recheck_uses_the_request_as_it_is_at_the_decision
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_most_specific_grant_wins_and_is_pinned
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_offers_invites_and_panel_follow_scope
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_create_scoped_grants_and_replay
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_renew_keeps_scope_and_never_widens
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_delegate_and_agent_cannot_create_or_change_a_grant
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_lists_covering_delegates_only
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_picks_codes_and_reasons
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_is_read_only_no_write_queries_and_no_lazy_revoke
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_accepts_service_via_but_not_jwt_or_api_key_or_foreign_board_or_unknown_login
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_candidates_ignores_non_board_principals_and_limits_input
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_agent_can_read_candidates_but_every_grant_and_sign_route_refuses_service
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_check_designations_uses_the_same_coverage
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_create_stores_doc_type_and_revalidates_designations
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_legacy_request_sets_doc_type_once_and_refuses_changes
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_command_digest_covers_doc_type_and_designations
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_designation_grants_nothing_at_signing
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_grant_covers_is_the_only_interpreter_of_scope
+FAILED dealroom_sign/tests/test_delegation_d5.py::test_migration_0007_adds_only_doc_type_and_scope_choices
