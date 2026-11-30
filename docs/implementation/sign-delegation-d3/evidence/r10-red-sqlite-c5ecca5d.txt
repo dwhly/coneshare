@@ -1,0 +1,9 @@
+# r10 tests (test_delegated_signing_r10.py) run against the c5ecca5d code, SQLite: 6 of 9 fail; the 3 that pass there are
+# a control (a read started after the window settles) and the T4a-distinguishing case (passes on the fold by design, fails on the T4a mutant)
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_a_display_name_equal_to_the_attribution_is_not_the_attribution
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_the_line_in_the_name_style_inside_the_principals_row_is_not_the_attribution
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_a_read_that_started_inside_the_window_never_settles
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_a_not_found_read_back_stays_unresolved
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_after_the_window_an_unresolved_read_back_slows_down_and_is_surfaced
+FAILED dealroom_sign/tests/test_delegated_signing_r10.py::test_a_void_retry_is_authorised_by_the_operations_that_allowed_the_void
+6 failed, 3 passed (r10 file)

@@ -203,3 +203,16 @@ Suites on `6bbf23fc`: Send non-placement (36 files) **828 passed, 4 skipped (the
 New tests fail on `6bbf23fc` (`evidence/r9-red-sqlite-6bbf23fc.txt`: 8 of 8) and pass on head. Mutation (`evidence/r9-mutations.json`): 8 guards removed one at a time, 7 fail a named test (T7 on PostgreSQL); T4a (line matched as a substring) is an equivalent mutant given T4b and is recorded as such. Suites on `a93d2cfa`: Send non-placement (37 files) **836 passed, 5 skipped (the PostgreSQL file), 0 failed**; the D3 Send set on PostgreSQL **226 passed**. Board unchanged since `2c3a47f`, Sign since `d32e5b4e7`.
 
 **Gate 3 status: NOT approved.** The last reviewed verdict is r8 CHANGES-REQUIRED; the r8 MAJORs (37-39) are folded with red-to-green tests and mutation checks but need a further review round before this slice can be called approved. Still not proven: real Konva certificate extraction and the pinned-image end-to-end run (deploy-time).
+
+**r9 (review of the r8 fold): CHANGES-REQUIRED.** Fixed per the reviewer: 17, 22, 23, 29, 37, 41, 42. Partial: 18, 21, 25, 26, 32, 33, 36, 38-40. New: 43-45 MAJOR, 46-48 SHOULD-ADDRESS. One fold round (Send `db5ddecb`):
+
+| # | r9 finding | Fold |
+|---|---|---|
+| 43 | a display name equal to the attribution passed the gate | an attribution run must be in the principal's email face and no larger (the renderer draws names in `fontMedium`, email and attribution in the regular face); a line in another face is neither the line nor masked, on both certificate paths |
+| 44 | a read begun inside the window could settle a Finish committed during it | the window is judged from the read's START; only a read begun after the window that sees a closed envelope and an unsigned recipient settles `reconciled` |
+| 45 | a 404 read-back settled `reconciled` | any read error, 404 included, leaves the op unresolved (no deletion shortcut) |
+| 46 | Void retry authority changed after the cancel | the fenced/paused ops that authorised the Void are recorded with it (`signer.delegation_void_eligible`, same transaction); a retry after the cancel is authorised against exactly those (plus the usual manager/creator/collaborator rule) |
+| 47 | unresolved read-back polled every minute forever | after the window: read back every 15 min (`RECONCILE_LATE_BACKOFF`) and a one-time private fact `signer.delegation_reconcile_unresolved` on the request; never settled without a conclusive read |
+| 48 | evidence overstated (r9 backoff test, T4a) | the r9 backoff test uses its own timing values and asserts the op is still eligible before checking backoff; a spaced-extraction case (`becki @example.test` in a prefixed run) fails on the T4a substring mutant |
+
+New tests fail on `c5ecca5d` (`evidence/r10-red-sqlite-c5ecca5d.txt`: 6 of 9; the other 3 are a control and the T4a case). Mutation (`evidence/r10-mutations.json`, frozen worktree of `db5ddecb`): 8 guards (U1-U7, T4a) removed one at a time, each fails a named test, restored clean. D3 Send set on SQLite (grants, D3, r6-r10, PG file): **229 passed, 5 skipped (the PostgreSQL file)** (`evidence/r10-green-sqlite-db5ddecb.txt`). PostgreSQL and the full non-placement suite were not rerun for this fold. One existing test changed only mechanically: the r6 Void-endpoint wrapper passes the new `eligible` argument through. Board unchanged since `2c3a47f`, Sign since `d32e5b4e7`.

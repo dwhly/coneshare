@@ -1,0 +1,114 @@
+{
+ "commit": "db5ddecb",
+ "tree": "frozen detached worktree",
+ "clean_after": true,
+ "mutations": [
+  {
+   "id": "U1",
+   "guard": "#43 attribution run in the email face",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "attribution = lambda index: styled[index][1] == font and styled[index][2] <= size + 0.2",
+   "mutant": "attribution = lambda index: True",
+   "summary": [
+    "2 failed, 227 passed, 5 skipped in 46.39s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_display_name_equal_to_the_attribution_is_not_the_attribution",
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_the_line_in_the_name_style_inside_the_principals_row_is_not_the_attribution"
+   ]
+  },
+  {
+   "id": "U2",
+   "guard": "#44 settle judged from the read start",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "if closed and late:",
+   "mutant": "if closed and op.completed_at and timezone.now() - op.completed_at > RECONCILE_WINDOW:",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 47.01s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_read_that_started_inside_the_window_never_settles"
+   ]
+  },
+  {
+   "id": "U3",
+   "guard": "#45 a 404 read-back is not proof of deletion",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "except SignError:\n        # an error proves nothing",
+   "mutant": "except SignError as exc:\n        if exc.code == 'sign_http_404':\n            _set(op, step='reconciled')\n            return op\n        # an error proves nothing",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 47.19s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_not_found_read_back_stays_unresolved"
+   ]
+  },
+  {
+   "id": "U4",
+   "guard": "#47 slow rate after the window",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=now - RECONCILE_LATE_BACKOFF) | \\\n        (Q(completed_at__gt=now - RECONCILE_WINDOW) & Q(last_attempt_at__lt=now - RECONCILE_BACKOFF))",
+   "mutant": "due = Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=now - RECONCILE_BACKOFF)",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 48.00s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_after_the_window_an_unresolved_read_back_slows_down_and_is_surfaced"
+   ]
+  },
+  {
+   "id": "U5",
+   "guard": "#47 unresolved read-back surfaced",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "if late:\n        record_private_fact(op.access.workflow, 'signer.delegation_reconcile_unresolved'",
+   "mutant": "if False:\n        record_private_fact(op.access.workflow, 'signer.delegation_reconcile_unresolved'",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 47.77s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_after_the_window_an_unresolved_read_back_slows_down_and_is_surfaced"
+   ]
+  },
+  {
+   "id": "U6",
+   "guard": "#46 retry authorised by the recorded eligible ops",
+   "file": "backend/dealroom_sign/views.py",
+   "removed": "kind=sign_for.VOID_ELIGIBLE)",
+   "mutant": "kind=sign_for.VOID_IN_FLIGHT)",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 48.10s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_void_retry_is_authorised_by_the_operations_that_allowed_the_void"
+   ]
+  },
+  {
+   "id": "U7",
+   "guard": "#46 eligible ops recorded with the Void",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "for op in eligible:                              # the fenced/paused",
+   "mutant": "for op in ():                              # the fenced/paused",
+   "summary": [
+    "3 failed, 226 passed, 5 skipped in 48.40s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing.py::test_void_is_the_human_exit_for_a_fenced_slot_and_the_dispatcher_cancels",
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_void_retry_is_authorised_by_the_operations_that_allowed_the_void",
+    "dealroom_sign/tests/test_delegated_signing_r9.py::test_a_retried_void_after_the_cancel_returns_the_pending_result"
+   ]
+  },
+  {
+   "id": "T4a",
+   "guard": "#48 line matched exactly, not as a substring",
+   "file": "backend/dealroom_sign/sign_for.py",
+   "removed": "lines = [index for index, text in enumerate(runs) if squash(text) == wanted and attribution(index)]",
+   "mutant": "lines = [index for index, text in enumerate(runs) if wanted in squash(text) and attribution(index)]",
+   "summary": [
+    "1 failed, 228 passed, 5 skipped in 47.75s"
+   ],
+   "failed": [
+    "dealroom_sign/tests/test_delegated_signing_r10.py::test_a_prefixed_line_with_an_extraction_space_before_the_at_is_not_the_attribution"
+   ]
+  }
+ ]
+}

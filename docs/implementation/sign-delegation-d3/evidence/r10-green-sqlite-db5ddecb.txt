@@ -1,0 +1,11 @@
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 92%]
+.............sssss                                                       [100%]
+=========================== short test summary info ============================
+SKIPPED [1] dealroom_sign/tests/test_delegated_signing_pg.py:62: PostgreSQL interleavings (DATABASE_URL=postgres://...)
+SKIPPED [1] dealroom_sign/tests/test_delegated_signing_pg.py:96: PostgreSQL interleavings (DATABASE_URL=postgres://...)
+SKIPPED [1] dealroom_sign/tests/test_delegated_signing_pg.py:121: PostgreSQL interleavings (DATABASE_URL=postgres://...)
+SKIPPED [1] dealroom_sign/tests/test_delegated_signing_pg.py:149: PostgreSQL interleavings (DATABASE_URL=postgres://...)
+SKIPPED [1] dealroom_sign/tests/test_delegated_signing_pg.py:171: PostgreSQL interleavings (DATABASE_URL=postgres://...)
+229 passed, 5 skipped in 48.50s
