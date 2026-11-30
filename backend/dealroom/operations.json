@@ -1949,6 +1949,26 @@
     "tier": "read_write",
     "widens_access": "evaluate_change"
   },
+  "dealroom_sign_DelegationSignForView_endpoint_get": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "GET",
+    "operation_id": "dealroom_sign_DelegationSignForView_endpoint_get",
+    "path": "/api/v1/dealroom-sign/requests/{request_id}/signers/{signer_id}/sign-for",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_only",
+    "widens_access": false
+  },
+  "dealroom_sign_DelegationSignForView_endpoint_post": {
+    "boundary": "staff",
+    "human_only": true,
+    "method": "POST",
+    "operation_id": "dealroom_sign_DelegationSignForView_endpoint_post",
+    "path": "/api/v1/dealroom-sign/requests/{request_id}/signers/{signer_id}/sign-for",
+    "reason": "Phase-one staff business operation.",
+    "tier": "read_write",
+    "widens_access": "evaluate_change"
+  },
   "dealroom_sign_RecipientNdaEnterView_endpoint_post": {
     "boundary": "public",
     "human_only": false,

@@ -122,6 +122,15 @@ class GrantCreateSerializer(StrictInputSerializer):
     idempotency_key = serializers.CharField(min_length=1, max_length=200)
 
 
+class SignForSerializer(StrictInputSerializer):
+    """Slice D3. Principal and grant are never inputs: they come from the slot and the verified board context."""
+    values = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=500), required=False, default=dict)
+    disclosure_hash = serializers.CharField(min_length=64, max_length=64)
+    pages_viewed = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=5000), required=False, default=list, max_length=500)
+    client = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=300), required=False, default=dict)
+    idempotency_key = serializers.CharField(min_length=1, max_length=200)
+
+
 class GrantRenewSerializer(StrictInputSerializer):
     expires_at = serializers.DateTimeField(required=False, allow_null=True)
     idempotency_key = serializers.CharField(min_length=1, max_length=200, required=False)

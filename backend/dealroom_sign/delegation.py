@@ -389,4 +389,9 @@ def audit_rows(request, board):
             'grants': [serialize(g, now, valid[g.pk]) for g in grants],
             'events': [{'id': str(e.pk), 'grant': e.grant.public_id, 'board': e.board_id, 'kind': e.kind,
                         'actor_login': e.actor_login, 'via': e.via, 'at': e.at, 'data': e.data} for e in events],
-            'delegated_signings': []}
+            'delegated_signings': _signings(board, binding, manager)}
+
+
+def _signings(board, binding, manager):
+    from .sign_for import signing_rows
+    return signing_rows(board, binding, manager)

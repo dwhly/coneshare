@@ -54,6 +54,8 @@ class Workflow(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     reconciled_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # D3: Void commits this before the native cancel; the publication transaction rechecks it under the same lock.
+    voided_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['owner', 'idempotency_key'], name='sign_command_idempotency')]
@@ -134,6 +136,8 @@ class SignatureRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     audit_complete = models.BooleanField(default=False)
     audit_as_of = models.DateTimeField(null=True, default=None)
+    # D3: request-wide, monotonic; bumped with every delegation decision and op state change.
+    delegation_revision = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         indexes = [models.Index(fields=['board_id', 'state', 'created_at'], name='sign_request_board_state')]
@@ -179,6 +183,8 @@ class SignerAccess(models.Model):
     revoked_at = models.DateTimeField(null=True)
     revocation_reason = models.CharField(max_length=500, blank=True)
     invite_state = models.CharField(max_length=24, default='pending')
+    # D3: set in the short transaction that checks the delegation fence, before any principal-session native POST.
+    principal_write_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['workflow', 'revision', 'native_recipient_id'],
@@ -291,3 +297,52 @@ class GrantEvent(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=['board_id', 'at'], name='sign_grantevent_board_at')]
+
+
+class DelegatedSigning(models.Model):
+    """D3: the journal and fence of one sign-for operation. `decision` is written once and never overwritten."""
+    ACTIVE = ('decided', 'staging', 'completing', 'fenced', 'paused')
+    STATES = [(s, s) for s in ('decided', 'staging', 'completing', 'signed', 'failed', 'fenced', 'paused', 'terminal')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    access = models.ForeignKey(SignerAccess, on_delete=models.PROTECT, related_name='delegated_signings')
+    grant = models.ForeignKey(SigningGrant, on_delete=models.PROTECT, related_name='signings')
+    delegate = models.ForeignKey(BoardStaffBinding, on_delete=models.PROTECT, related_name='+')
+    access_generation = models.PositiveBigIntegerField()
+    state = models.CharField(max_length=16, choices=STATES, default='decided', db_index=True)
+    plan = models.JSONField(default=dict)
+    step = models.CharField(max_length=24, blank=True)
+    mark_field_ids = models.JSONField(default=list)
+    decision = models.JSONField(default=dict)
+    review = models.JSONField(default=dict)
+    client_ip = models.CharField(max_length=64, blank=True)
+    client_ua = models.CharField(max_length=300, blank=True)
+    idempotency_key = models.CharField(max_length=200)
+    created_at = models.DateTimeField(default=timezone.now)
+    dispatched_at = models.DateTimeField(null=True, blank=True)
+    fenced_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    completion_audit_id = models.CharField(max_length=100, blank=True)
+    error = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['access'], condition=models.Q(state__in=('decided', 'staging', 'completing', 'fenced', 'paused')),
+                                    name='sign_delegated_one_active'),
+            models.UniqueConstraint(fields=['access', 'idempotency_key'], name='sign_delegated_idempotency'),
+        ]
+
+
+class DelegationEffect(models.Model):
+    """D3: grant- or signing-keyed mail, delivered by the same worker code as CounterpartyEffect."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=32)
+    target_email = models.EmailField()
+    source_id = models.CharField(max_length=200)
+    state = models.CharField(max_length=24, default='pending', db_index=True)
+    message_id = models.CharField(max_length=254, blank=True)
+    payload = models.JSONField(default=dict)
+    last_error = models.CharField(max_length=100, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['kind', 'target_email', 'source_id'], name='sign_delegation_effect')]

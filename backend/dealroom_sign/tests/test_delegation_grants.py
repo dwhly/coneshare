@@ -595,7 +595,9 @@ def test_registry_tool_parity_delegation():
     exposed = {c.args[0].endpoint['operation_id'] for c in mcp.add_tool.call_args_list}
     assert not exposed & set(OPS) and not [o for o in exposed if 'Delegation' in o]
     # no delegation operation is open to the agent tier by registry classification
-    assert not [o for o in reg if 'Delegation' in o and o not in OPS]
+    # D3 adds the two sign-for operations; they are checked human-only in test_delegated_signing.py.
+    assert not [o for o in reg if 'Delegation' in o and o not in OPS and 'SignFor' not in o]
+    assert all(reg[o]['human_only'] for o in reg if 'SignFor' in o)
 
 
 def test_request_detail_offers_only_the_callers_own_open_slot(world):

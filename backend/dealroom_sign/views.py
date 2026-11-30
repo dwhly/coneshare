@@ -27,12 +27,12 @@ from sharelinks.models import Viewer
 
 from . import storage as product_storage
 from .board_auth import BoardProxyAuthentication
-from . import delegation
+from . import delegation, delegation_mail, sign_for
 from .client import SignError
 from .counterparty_mail import retry_email
 from .evidence import fields_for_snapshot, projection as evidence_projection
 from .exports import (
-    SnapshotChanged, Unavailable, download, existing_artifact,
+    SnapshotChanged, Unavailable, delegation_marker, download, existing_artifact, recheck_delegation,
     manifest as artifact_manifest, resolve_artifact,
 )
 from .models import CounterpartyEffect, NdaAcceptance, NdaPolicy, SignCredential, SignatureRequest, Workflow
@@ -43,7 +43,7 @@ from .requests import (
     request_scope, scoped_request,
 )
 from .serializers import (
-    GrantCreateSerializer, GrantRenewSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
+    GrantCreateSerializer, GrantRenewSerializer, SignForSerializer, CredentialInputSerializer, NdaPolicyInputSerializer, NdaPolicySerializer,
     SendInputSerializer, SignatureExportInputSerializer, WorkflowSerializer,
 )
 from .storage import source_bytes
@@ -498,9 +498,11 @@ def page_artifact(request, row):
     if kind not in {'original','partial','final'}:
         raise ValidationError('Invalid page kind.')
     snapshot = request.query_params.get('snapshot_id')
+    marker = delegation_marker(row, kind)
     artifact = existing_artifact(row, kind, snapshot)
     if artifact is None:
-        artifact, _ = resolve_artifact(row, kind, snapshot)
+        artifact, _ = resolve_artifact(row, kind, snapshot, marker=marker)
+    recheck_delegation(row, marker)                  # before serving
     version = artifact.version
     if version.render_status == DocumentVersion.RENDER_FAILED:
         return artifact, Response({'code':'render_failed'}, status=422)
@@ -586,6 +588,10 @@ class DelegationView(APIView):
     def handle_exception(self, exc):
         if isinstance(exc, delegation.GrantError):
             return Response({'code': 'invalid_grant', 'reason': exc.reason}, status=422)
+        if isinstance(exc, sign_for.SignForError):
+            return Response({'code': exc.code, 'reason': exc.reason}, status=exc.status_code)
+        if isinstance(exc, SignError):
+            return Response({'code': 'send_unavailable'}, status=503)
         response = super().handle_exception(exc)
         code = {400: 'invalid_request', 401: 'forbidden', 403: 'forbidden', 404: 'not_found'}.get(response.status_code)
         if code:
@@ -633,6 +639,8 @@ class DelegationGrantListView(DelegationView):
             delegate_login=data['delegate_login'], scope_kind=scope_kind, expires_at=data.get('expires_at'),
             notify_principal=data['notify_principal'], idempotency_key=data['idempotency_key'],
             request_row=row, access=access)
+        if created:
+            delegation_mail.on_grant(grant, 'grant_created')
         return Response(delegation.serialize(grant), status=201 if created else 200)
 
 
@@ -643,6 +651,7 @@ class DelegationGrantRevokeView(DelegationView):
         if request.data:
             raise delegation.GrantError('bad_request')
         grant = delegation.revoke_grant(binding, grant_id, via=request.board_context['via'])
+        delegation_mail.on_grant(grant, 'grant_revoked')
         return Response(delegation.serialize(grant))
 
 
@@ -653,6 +662,8 @@ class DelegationGrantRenewView(DelegationView):
         data = self.body(GrantRenewSerializer, request)
         grant, created = delegation.renew_grant(binding, grant_id, via=request.board_context['via'],
             expires_at=data.get('expires_at'), idempotency_key=data.get('idempotency_key'))
+        if created:
+            delegation_mail.on_grant(grant, 'grant_renewed')
         return Response(delegation.serialize(grant), status=201 if created else 200)
 
 
@@ -663,3 +674,32 @@ class DelegationAuditView(DelegationView):
             raise ValidationError('Unsupported input property.')
         self.binding(request)
         return Response(delegation.audit_rows(request, request.board_context['board']))
+
+
+class DelegationSignForView(DelegationView):
+    """Slice D3. Human board context only: the agent, services, JWT and API keys can never sign for anyone."""
+
+    def slot(self, request, request_id, signer_id):
+        binding = delegation.require_human_board(request)
+        row = scoped_request(request, request_id)
+        access = row.workflow.signer_accesses.select_related('workflow__owner').filter(pk=signer_id).first()
+        if access is None:
+            raise NotFound('not_found')
+        return binding, row, access
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, request_id, signer_id):
+        if request.query_params:
+            raise ValidationError('Unsupported input property.')
+        binding, row, access = self.slot(request, request_id, signer_id)
+        return Response(sign_for.panel(request, row, access, binding))
+
+    @extend_schema(request=SignForSerializer, responses={202: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT})
+    def post(self, request, request_id, signer_id):
+        binding, row, access = self.slot(request, request_id, signer_id)
+        data = self.body(SignForSerializer, request)
+        snapshot = sign_for.fetch_snapshot(access)                 # one native read, before any transaction
+        op, _ = sign_for.decide(row, access, binding, values=data['values'], disclosure_hash=data['disclosure_hash'],
+            pages_viewed=data['pages_viewed'], client=data['client'], idempotency_key=data['idempotency_key'],
+            via=request.board_context['via'], snapshot=snapshot)
+        return Response({'state': 'signing', 'op_id': str(op.pk)}, status=202)

@@ -27,6 +27,7 @@ from .presentation import clean_title, display_name, referrer_policy
 from .storage import source_bytes
 from .tenant_brand import tenant_logo
 from .validation import digest
+from . import sign_for
 from .workflows import reconcile, record_fact, validate_envelope
 
 # Explicitly scoped subset of the pinned inventory; old document readers/reporting are denied.
@@ -143,12 +144,20 @@ def authorize_rpc(request, access, envelope):
             expected = int(secondary.removeprefix('document_')) if re.fullmatch(r'document_[0-9]+', secondary) else None
             if expected is None or value.get('documentId') != expected:
                 raise SignError('recipient_scope_mismatch')
+        field = None
         if 'fieldId' in RPC[name][1]:
             field = next((f for f in envelope.get('fields', []) if f.get('id') == value.get('fieldId') and
                 str(f.get('recipientId')) == access.native_recipient_id and
                 f.get('envelopeItemId') in access.workflow.item_ids), None)
             if field is None:
                 raise SignError('recipient_scope_mismatch')
+        if name in {'envelope.field.sign', 'field.removeSignedFieldWithToken'} and sign_for.managed(access):
+            # Browser sessions can never write a delegation mark, and never type its wording (EDD §7.1).
+            label = (field.get('fieldMeta') or {}).get('label', '') if isinstance(field, dict) else ''
+            if str(label).startswith(sign_for.MARK_LABEL):
+                raise SignError('recipient_scope_mismatch')
+            if name == 'envelope.field.sign' and sign_for.reserved_in_value(value.get('fieldValue')):
+                raise SignError('reserved_wording')
         if name == 'recipient.rejectDocumentWithToken' and (not isinstance(value.get('reason'), str) or
                 not 1 <= len(value['reason'].strip()) <= 500):
             raise SignError('reason_required')
@@ -398,6 +407,11 @@ def forward(request, session):
                     raise SignError('recipient_not_eligible')
                 if not session.consented_at or session.disclosure_hash != disclosure_hash(access):
                     raise SignError('consent_required')
+                try:
+                    sign_for.guard_principal_write(access)
+                except sign_for.DelegationBusy as busy:
+                    return JsonResponse({'error': {'json': {'message': f'{busy.delegate_name} is signing this for you right now',
+                        'code': -32603, 'data': {'code': 'CONFLICT', 'httpStatus': 409}}}}, status=409)
                 with Documenso(SignCredential.objects.get(owner=access.workflow.owner, enabled=True)) as client:
                     original = client.item_pdf(access.workflow.item_ids[0], 'original')
                 if digest(original) != access.workflow.source_sha256:

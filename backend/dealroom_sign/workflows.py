@@ -44,6 +44,12 @@ def record_fact(workflow, kind, source_id, data=None, *, actor=None):
                data={'workflow_id': str(workflow.pk), 'member_id': workflow.member_id, 'source': 'sign', 'source_record_id': str(source_id), **(data or {})})
 
 
+def record_private_fact(workflow, kind, source_id, data=None):
+    """Request-scoped fact; never mirrored to the organisation-wide Activity (EDD §3)."""
+    from .sign_for import record_private_fact as write
+    return write(workflow, kind, source_id, data)
+
+
 def command(*, owner, room, version, recipients, idempotency_key, purpose='room_document',
             member=None, policy=None, board_id=None, task_ref=None, requester=None, title=None, placement=None):
     automatic = placement == 'auto' or (placement is None and isinstance(recipients, list) and all(not r.get('fields') for r in recipients))
@@ -257,11 +263,19 @@ def observe_native_mail(workflow, rows):
 def _reconcile_locked(workflow, client, envelope=None):
     audit = client.audit(workflow.envelope_id)
     audit_rows = audit if isinstance(audit, list) else audit.get('data', audit.get('logs', []))
+    from . import sign_for
+    delegated = sign_for.DelegatedSigning.objects.filter(access__workflow=workflow).exists()
     if workflow.state == 'done':
+        if delegated:        # the done fast path cannot skip the delegation gate (EDD §6.5)
+            done_envelope = envelope or client.get(workflow.envelope_id)
+            validate_envelope(workflow, done_envelope)
+            sign_for.gate(workflow, done_envelope, audit_rows)
         observe_native_mail(workflow, audit_rows)
         return workflow
     envelope = envelope or client.get(workflow.envelope_id)
     validate_envelope(workflow, envelope)
+    # Before filing, History, copies or mail: every delegated slot must be resolved, and every mark must match.
+    sign_for.gate(workflow, envelope, audit_rows)
     recipients = envelope['recipients']
     projection = [{k: r.get(k) for k in ('id', 'email', 'role', 'signingStatus', 'signedAt', 'readStatus', 'sentAt')} for r in recipients]
     status = envelope['status']
@@ -271,6 +285,7 @@ def _reconcile_locked(workflow, client, envelope=None):
         workflow.signing_token = recipients[0].get('token', '')
     completion_id = next((f['id'] for f in audit_rows if f.get('type') == 'DOCUMENT_COMPLETED' and f.get('id')), None)
     staged = []
+    sealed_pdfs = []
     seal = None
     if status == 'COMPLETED':
         for item_id in workflow.item_ids:
@@ -283,9 +298,13 @@ def _reconcile_locked(workflow, client, envelope=None):
             raise SignError('completion_audit_pending')
         for item_id in workflow.item_ids:
             pdf = client.signed_item(item_id)
+            sealed_pdfs.append(pdf)
             seal = verify_seal(pdf)
             staged.append(stage(workflow, item_id, 'sealed_pdf', pdf))
-        staged.append(stage(workflow, workflow.envelope_id, 'certificate', client.certificate(workflow.envelope_id)))
+        certificate = client.certificate(workflow.envelope_id)
+        if delegated:
+            sign_for.check_certificate(workflow, certificate, sealed_pdfs[0] if len(sealed_pdfs) == 1 else None)
+        staged.append(stage(workflow, workflow.envelope_id, 'certificate', certificate))
         staged.append(stage(workflow, workflow.envelope_id, 'audit', client.audit_pdf(workflow.envelope_id)))
     with transaction.atomic():
         locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
@@ -294,6 +313,8 @@ def _reconcile_locked(workflow, client, envelope=None):
                 if fact.get('type') == 'EMAIL_SENT' and fact.get('id'):
                     record_fact(locked, 'native_email.alert', fact['id'])
             return locked
+        if staged and locked.voided_at:          # Void committed first: nothing is published (EDD §3)
+            raise SignError('completed_after_void')
         workflow.source_status = status
         workflow.signer_projection = projection
         workflow.reconciled_at = timezone.now()
@@ -328,10 +349,13 @@ def _reconcile_locked(workflow, client, envelope=None):
         for access in provision(workflow, envelope, released_at=release_time):
             if status == 'PENDING' and eligible(access, envelope):
                 enqueue(access, 'invitation', 'release:' + access.revision)
+                sign_for.notify_slot_open(access, envelope)
             elif staged and access.completed_at:
                 enqueue(access, 'fully_signed', completion_id)
         if staged:
             enqueue_requester(workflow, completion_id)
+            from .delegation_mail import enqueue_copies
+            enqueue_copies(workflow, completion_id)
     return workflow
 
 
@@ -363,7 +387,7 @@ def process(workflow_id):
             next_attempt_at=timezone.now()+timedelta(seconds=900 if workflow.state == 'done' else 15))
     except SignError as exc:
         workflow.refresh_from_db()
-        if exc.code in {'sealed_bytes_conflict', 'duplicate_external_id', 'signer_identity_changed', 'source_hash_changed', 'envelope_items_changed', 'envelope_correlation_mismatch', 'nda_identity_mismatch', 'sign_team_mismatch', 'release_mail_settings_mismatch', 'placement_evidence_changed', 'placement_evidence_missing'}:
+        if exc.code in {'sealed_bytes_conflict', 'duplicate_external_id', 'signer_identity_changed', 'source_hash_changed', 'envelope_items_changed', 'envelope_correlation_mismatch', 'nda_identity_mismatch', 'sign_team_mismatch', 'release_mail_settings_mismatch', 'placement_evidence_changed', 'placement_evidence_missing', 'delegation_mark_mismatch', 'completed_after_void'}:
             workflow.state = 'quarantined'
         elif not workflow.envelope_id and workflow.state == 'creating':
             workflow.state = 'uncertain' if exc.uncertain else 'failed'
@@ -396,6 +420,8 @@ def sweep(limit=20):
     recover_previews()
     from .counterparty_mail import drain
     drain(limit)
+    from .delegation_mail import drain as drain_delegation
+    drain_delegation(limit)
 
 
 def reset_nda(workflow):

@@ -18,6 +18,7 @@ from .operations import PROTECTED_KINDS, require_export_actor
 from .storage import source_bytes, snapshot_version
 from .validation import digest
 from .workflows import validate_envelope
+from . import sign_for
 
 
 
@@ -78,7 +79,24 @@ def existing_artifact(row, kind, snapshot_id=None):
     return result
 
 
-def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False):
+def delegation_marker(row, kind):
+    """Revision and fence captured before any native read of an interim artifact (EDD §3, r6 #39).
+    While a delegated signing is active the slot is refused to every interim export and page render."""
+    if kind not in {'partial', 'audit'} or row.workflow.state == 'done':
+        return None
+    marker = sign_for.snapshot_marker(row)
+    if marker[1]:
+        raise SnapshotChanged()
+    return marker
+
+
+def recheck_delegation(row, marker):
+    if marker is not None and sign_for.snapshot_marker(row) != marker:
+        raise SnapshotChanged()
+
+
+def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False, marker=None):
+    marker = marker if marker is not None else delegation_marker(row, kind)
     artifact = existing_artifact(row, kind, snapshot_id)
     # Partial pages and downloads share the derivative pinned to observed signer
     # state; existing_artifact invalidates an unpinned copy when that state changes.
@@ -86,6 +104,7 @@ def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False):
         content = source_bytes(artifact.version)
         if digest(content) != artifact.sha256:
             raise SignError('artifact_hash_mismatch')
+        recheck_delegation(row, marker)
         return artifact, content
     work = row.workflow
     if kind not in {'partial', 'audit'} or work.state in {'done', 'quarantined', 'failed'}:
@@ -103,6 +122,7 @@ def resolve_artifact(row, kind, snapshot_id=None, *, fresh=False):
         audit_after = client.audit(work.envelope_id)
         if before != after or audit_before != audit_after:
             raise SnapshotChanged()
+    recheck_delegation(row, marker)                 # before saving: any decision or op change since the capture
     as_of = timezone.now()
     source_hash = digest(content)
     if kind == 'partial':
@@ -139,7 +159,9 @@ def manifest(row, human):
 def download(request, row, data):
     require_export_actor(request, data['kind'], row)
     try:
-        artifact, content = resolve_artifact(row, data['kind'], data.get('snapshot_id'), fresh=True)
+        marker = delegation_marker(row, data['kind'])
+        artifact, content = resolve_artifact(row, data['kind'], data.get('snapshot_id'), fresh=True, marker=marker)
+        recheck_delegation(row, marker)             # and before serving
         context = getattr(request, 'board_context', {})
         actor = request.auth if isinstance(request.auth, APIKey) else request.user
         evidence = {'kind':data['kind'],'snapshot_id':artifact.snapshot_id,'sha256':digest(content),

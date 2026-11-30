@@ -4,6 +4,8 @@
   "dealroom_sign_DelegationGrantListView_endpoint_post": "human-only:not-agent-callable",
   "dealroom_sign_DelegationGrantRenewView_endpoint_post": "human-only:not-agent-callable",
   "dealroom_sign_DelegationGrantRevokeView_endpoint_post": "human-only:not-agent-callable",
+  "dealroom_sign_DelegationSignForView_endpoint_get": "human-only:not-agent-callable",
+  "dealroom_sign_DelegationSignForView_endpoint_post": "human-only:not-agent-callable",
   "dealroom_sign_RecipientNdaEnterView_endpoint_post": "recipient-only:not-agent-callable",
   "dealroom_sign_RecipientNdaView_endpoint_get": "recipient-only:not-agent-callable",
   "dealroom_sign_RecipientNdaView_endpoint_post": "recipient-only:not-agent-callable",
