@@ -1,0 +1,8 @@
+base failure set (evidence/board-base-full.txt) vs head 2c3a47f failure set: IDENTICAL
+FAILED tests/test_brand_labels.py::test_shared_package_has_no_tenant_names
+FAILED tests/test_cloud_edition.py::CloudEditionTest::test_detail_pages_program_and_epic
+FAILED tests/test_cloud_edition.py::CloudEditionTest::test_function_serves_the_same_endpoints_and_shapes
+FAILED tests/test_cloud_edition.py::CloudEditionTest::test_relay_publishes_the_tailnet_payload
+FAILED tests/test_service.py::PreviewReadOnlyTests::test_writes_refused_reads_allowed
+
+head 2c3a47f progress counts: 1357 passed, 104 skipped, 5 failed (-q -q hides the summary line; counted from the progress dots)

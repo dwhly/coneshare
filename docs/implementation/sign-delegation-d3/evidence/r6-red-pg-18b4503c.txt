@@ -1,0 +1,5 @@
+E       AssertionError: Void committed while the dispatcher held its check-then-dispatch boundary open
+E       AssertionError: [('create_marks', 1), ('sign_field', 'm4', 'Signed for Dan by Becki (authorized)'), ('sign_field', 'f-sig', 'Dan'), ('sign_field', 'f-title', 'Head of Ops'), ('complete', 7)]
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_void_waits_for_an_open_dispatch_boundary_then_reports_the_write_in_flight
+FAILED dealroom_sign/tests/test_delegated_signing_pg.py::test_a_void_mid_commit_stops_the_boundary_before_any_write
+2 failed in 33.50s

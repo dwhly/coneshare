@@ -1,0 +1,157 @@
+[
+ {
+  "mutation": "M1 wall-clock wait_for removed",
+  "sqlite": [
+   "5 failed, 130 passed in 31.41s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_private_listener_call_stops_at_the_deadline_even_when_every_phase_is_fast",
+   "test_delegated_signing_r6.py::test_owner_api_call_stops_at_the_deadline",
+   "test_delegated_signing_r6.py::test_upload_is_cancelled_at_the_deadline_and_never_completes",
+   "test_delegated_signing_r6.py::test_connect_phase_is_inside_the_same_deadline",
+   "test_delegated_signing.py::test_each_native_call_is_clipped_to_what_is_left_of_the_budget"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M2 expiry not journaled as outcome_unknown",
+  "sqlite": [
+   "1 failed, 134 passed in 31.73s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_a_spent_deadline_on_a_write_is_journaled_as_outcome_unknown_and_never_resent"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M2b advance does not catch a spent deadline",
+  "sqlite": [
+   "1 failed, 134 passed in 32.53s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_a_spent_deadline_on_a_write_is_journaled_as_outcome_unknown_and_never_resent"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M3 boundary Void check removed",
+  "sqlite": [
+   "4 failed, 131 passed in 31.85s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_void_committed_while_a_journaled_write_is_in_flight_is_not_reported_clean",
+   "test_delegated_signing_r6.py::test_compensation_calls_also_stop_at_a_committed_void",
+   "test_delegated_signing.py::test_void_committed_during_the_first_read_stops_a_fresh_operation_before_any_write",
+   "test_delegated_signing.py::test_void_committed_between_staged_fields_stops_the_next_field_and_finish"
+  ],
+  "pg": [
+   "1 failed, 1 passed in 19.97s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_void_waits_for_an_open_dispatch_boundary_then_reports_the_write_in_flight"
+  ],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M4 boundary row lock removed",
+  "sqlite": [
+   "1 failed, 134 passed in 31.87s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_every_dispatch_boundary_takes_the_workflow_lock_with_the_void_check"
+  ],
+  "pg": [
+   "2 failed in 29.65s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_void_waits_for_an_open_dispatch_boundary_then_reports_the_write_in_flight",
+   "test_delegated_signing_pg.py::test_a_void_mid_commit_stops_the_boundary_before_any_write"
+  ],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M5 boundary lock blocks instead of yielding",
+  "sqlite": [
+   "135 passed in 30.74s"
+  ],
+  "sqlite_failed": [],
+  "pg": [
+   "1 failed, 1 passed in 30.18s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_a_void_mid_commit_stops_the_boundary_before_any_write"
+  ],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M6 Void in-flight detection removed",
+  "sqlite": [
+   "2 failed, 133 passed in 32.50s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_void_committed_while_a_journaled_write_is_in_flight_is_not_reported_clean",
+   "test_delegated_signing_r6.py::test_void_endpoint_reports_reconciliation_when_recovery_resumed_after_its_check"
+  ],
+  "pg": [
+   "1 failed, 1 passed in 20.54s"
+  ],
+  "pg_failed": [
+   "test_delegated_signing_pg.py::test_void_waits_for_an_open_dispatch_boundary_then_reports_the_write_in_flight"
+  ],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M7 compensation boundary removed",
+  "sqlite": [
+   "1 failed, 134 passed in 30.60s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_compensation_calls_also_stop_at_a_committed_void"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M8 cancel keeps voided_in_flight removed",
+  "sqlite": [
+   "1 failed, 134 passed in 31.90s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_void_committed_while_a_journaled_write_is_in_flight_is_not_reported_clean"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M9 op_view voided_in_flight removed",
+  "sqlite": [
+   "1 failed, 134 passed in 30.90s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_void_committed_while_a_journaled_write_is_in_flight_is_not_reported_clean"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ },
+ {
+  "mutation": "M10 endpoint reconciliation key removed",
+  "sqlite": [
+   "1 failed, 134 passed in 32.66s"
+  ],
+  "sqlite_failed": [
+   "test_delegated_signing_r6.py::test_void_endpoint_reports_reconciliation_when_recovery_resumed_after_its_check"
+  ],
+  "pg": [],
+  "pg_failed": [],
+  "restored_git_clean": true
+ }
+]
