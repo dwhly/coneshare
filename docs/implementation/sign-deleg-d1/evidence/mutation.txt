@@ -1,0 +1,31 @@
+MUTATION human-via check, Send view layer only (registry/hook layer still holds)
+   tests -k "grant_write_requires_human_board_context" -> rc=0 ['4 passed, 31 deselected, 4 warnings in 10.78s']
+   restored byte-exact (git diff clean): True
+MUTATION human-via check, both layers (view guard + registry human_only dispatch check)
+   tests -k "grant_write_requires_human_board_context" -> rc=1 ['4 failed, 31 deselected in 10.70s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[service:fixture-agent]
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[dev]
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[cloudflare_access]
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[]
+   restored byte-exact (git diff clean): True
+MUTATION principal from context: body principal honoured and strict input removed
+   tests -k "principal_is_context_login_not_body" -> rc=1 ['1 failed, 34 deselected in 10.59s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_principal_is_context_login_not_body
+   restored byte-exact (git diff clean): True
+MUTATION self-grant DB CheckConstraint (model and migration)
+   tests -k "self_grant_rejected_by_db_and_api" -> rc=1 ['1 failed, 34 deselected in 10.55s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_self_grant_rejected_by_db_and_api
+   restored byte-exact (git diff clean): True
+MUTATION authority epoch bump
+   tests -k "importer_disable_reenable or update_binding_epoch" -> rc=1 ['2 failed, 33 deselected in 10.49s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_importer_disable_reenable_and_remap_restore_void_grant_permanently
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_update_binding_epoch_and_role_change
+   restored byte-exact (git diff clean): True
+MUTATION manifest-omission disable
+   tests -k "manifest_omission_and_disable_command" -> rc=1 ['1 failed, 34 deselected in 10.43s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_manifest_omission_and_disable_command_void_grants_then_reenable_does_not_revive
+   restored byte-exact (git diff clean): True
+MUTATION Activity exclusion (grant events mirrored to Activity)
+   tests -k "grant_events_not_in_activity" -> rc=1 ['1 failed, 34 deselected in 10.63s']
+    FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_events_not_in_activity_api_two_boards_one_org
+   restored byte-exact (git diff clean): True

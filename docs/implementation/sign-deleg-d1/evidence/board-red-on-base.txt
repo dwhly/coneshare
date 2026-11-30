@@ -1,0 +1,265 @@
+FFFFFFFFFFFFF.............                                               [100%]
+=================================== FAILURES ===================================
+__________ test_delegation_routes_refuse_service_and_domain_fallback ___________
+
+env = (<starlette.testclient.TestClient object at 0x710781c9a350>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781fa8550>, <fastapi.applications.FastAPI object at 0x710781fc3e50>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+
+    def test_delegation_routes_refuse_service_and_domain_fallback(env, sent):
+        c, cfg, _, app = env
+        # a service token acting for a real user keeps the user's name but not a human session
+        agent = service(c)
+        for method, suffix, body in ROUTES:
+            r = call(agent, method, suffix, body)
+>           assert r.status_code == 403, (method, suffix, r.text)
+E           AssertionError: ('GET', '/grants', '{"detail":"Not Found"}')
+E           assert 404 == 403
+E            +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_sign_delegation.py:50: AssertionError
+_____________ test_delegation_writes_need_csrf_and_preview_policy ______________
+
+env = (<starlette.testclient.TestClient object at 0x71078141b990>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781fa8510>, <fastapi.applications.FastAPI object at 0x710781e068d0>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+
+    def test_delegation_writes_need_csrf_and_preview_policy(env, sent):
+        c, cfg, _, app = env
+        posts = [r for r in ROUTES if r[0] == 'POST']
+        for _, suffix, body in posts:
+            missing = c.post(API + suffix, json=body)
+>           assert missing.status_code == 403 and missing.json()['detail'] == 'missing request header'
+E           assert (404 == 403)
+E            +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_sign_delegation.py:78: AssertionError
+___________ test_roster_picker_lists_board_users_but_not_the_caller ____________
+
+env = (<starlette.testclient.TestClient object at 0x710781c8ce50>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781d52c10>, <fastapi.applications.FastAPI object at 0x710781d52950>)
+sent = namespace(calls=[], result={'given': [{'id': '5b6a7c0e-1d0a-4c1e-9b7d-0a1b2c3d4e5f', 'public_id': 'DG-7Q2K9M4P', 'status': 'active'}], 'received': []}, error=None)
+
+    def test_roster_picker_lists_board_users_but_not_the_caller(env, sent):
+        c, *_ = env
+        sent.result = {'given': [GRANT], 'received': []}
+        body = call(c, 'GET', '/grants').json()
+>       assert body['given'] == [GRANT]
+               ^^^^^^^^^^^^^
+E       KeyError: 'given'
+
+tests/test_sign_delegation.py:106: KeyError
+____________ test_delegation_error_reason_passes_through[no_grant] _____________
+
+code = 'no_grant'
+env = (<starlette.testclient.TestClient object at 0x710781345bd0>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781e3ca10>, <fastapi.applications.FastAPI object at 0x710781e3cc90>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x710781e3cd10>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'no_grant'
+E         
+E         - no_grant
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+_____________ test_delegation_error_reason_passes_through[revoked] _____________
+
+code = 'revoked'
+env = (<starlette.testclient.TestClient object at 0x71078108b2d0>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781346e90>, <fastapi.applications.FastAPI object at 0x710781347950>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7107813474d0>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'revoked'
+E         
+E         - revoked
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+_____________ test_delegation_error_reason_passes_through[expired] _____________
+
+code = 'expired'
+env = (<starlette.testclient.TestClient object at 0x710780fdc490>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781347790>, <fastapi.applications.FastAPI object at 0x710781ca4b90>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7107813476d0>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'expired'
+E         
+E         - expired
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+__________ test_delegation_error_reason_passes_through[not_delegable] __________
+
+code = 'not_delegable'
+env = (<starlette.testclient.TestClient object at 0x710780f29750>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710781d52c90>, <fastapi.applications.FastAPI object at 0x710781058110>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x710781058050>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'not_delegable'
+E         
+E         - not_delegable
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+________ test_delegation_error_reason_passes_through[principal_active] _________
+
+code = 'principal_active'
+env = (<starlette.testclient.TestClient object at 0x710780c7eb10>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710780f29e50>, <fastapi.applications.FastAPI object at 0x710780ee0650>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x710780f2bdd0>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'principal_active'
+E         
+E         - principal_active
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+____________ test_delegation_error_reason_passes_through[slot_busy] ____________
+
+code = 'slot_busy'
+env = (<starlette.testclient.TestClient object at 0x7107810161d0>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710780cffbd0>, <fastapi.applications.FastAPI object at 0x710780dd0650>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x710780c7e6d0>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'slot_busy'
+E         
+E         - slot_busy
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+__________ test_delegation_error_reason_passes_through[not_your_turn] __________
+
+code = 'not_your_turn'
+env = (<starlette.testclient.TestClient object at 0x710781152390>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x7107810179d0>, <fastapi.applications.FastAPI object at 0x710780e942d0>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x710781017450>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'not_your_turn'
+E         
+E         - not_your_turn
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+________ test_delegation_error_reason_passes_through[snapshot_changed] _________
+
+code = 'snapshot_changed'
+env = (<starlette.testclient.TestClient object at 0x710781255450>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710780f9d190>, <fastapi.applications.FastAPI object at 0x710780f9c490>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7107810174d0>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+        assert str(caught.value) == code and caught.value.status == 409
+>       assert caught.value.reason == 'Dan has started signing this himself'
+               ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'DealroomError' object has no attribute 'reason'
+
+tests/test_sign_delegation.py:133: AttributeError
+__________ test_delegation_error_reason_passes_through[mark_no_room] ___________
+
+code = 'mark_no_room'
+env = (<starlette.testclient.TestClient object at 0x710781c81090>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x71078109f550>, <fastapi.applications.FastAPI object at 0x71078109cdd0>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x71078109db10>
+
+    @pytest.mark.parametrize('code', ALLOWED)
+    def test_delegation_error_reason_passes_through(code, env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        client = downstream(409, {'code': code, 'reason': "Dan has started signing this himself"}, monkeypatch)
+        with pytest.raises(DealroomError) as caught:
+            client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>       assert str(caught.value) == code and caught.value.status == 409
+E       AssertionError: assert ('snapshot_changed' == 'mark_no_room'
+E         
+E         - mark_no_room
+E         + snapshot_changed)
+
+tests/test_sign_delegation.py:132: AssertionError
+______________ test_d1_validation_codes_pass_through_with_reason _______________
+
+env = (<starlette.testclient.TestClient object at 0x710781d50f10>, {'_no_prewarm': True, 'audit_log': '/root/.hermes/cache/s......}, <tests.test_sign_prompt.Drive object at 0x710780f9e610>, <fastapi.applications.FastAPI object at 0x710781443b50>)
+sent = namespace(calls=[], result={'given': [], 'received': []}, error=None)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x71078109d090>
+
+    def test_d1_validation_codes_pass_through_with_reason(env, sent, monkeypatch):
+        ctx = {'board': 'board-a', 'login': 'dan@example.test', 'via': 'tailscale'}
+        for reason in ['self', 'delegate_not_on_board', 'delegate_disabled', 'not_your_slot', 'expiry_too_long',
+                       'expiry_in_past', 'unsupported_scope', 'bad_request', 'idempotency_conflict', 'not_renewable', 'slot_closed']:
+            client = downstream(422, {'code': 'invalid_grant', 'reason': reason}, monkeypatch)
+            with pytest.raises(DealroomError) as caught:
+                client.product('POST', '/dealroom-sign/delegation/grants', context=ctx, body={})
+>           assert (str(caught.value), caught.value.status, caught.value.reason) == ('invalid_grant', 422, reason)
+                                                            ^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'DealroomError' object has no attribute 'reason'
+
+tests/test_sign_delegation.py:148: AttributeError
+=============================== warnings summary ===============================
+../../../usr/local/lib/hermes-agent/venv/lib/python3.11/site-packages/starlette/testclient.py:53
+  /usr/local/lib/hermes-agent/venv/lib/python3.11/site-packages/starlette/testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_sign_delegation.py::test_delegation_routes_refuse_service_and_domain_fallback
+FAILED tests/test_sign_delegation.py::test_delegation_writes_need_csrf_and_preview_policy
+FAILED tests/test_sign_delegation.py::test_roster_picker_lists_board_users_but_not_the_caller
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[no_grant]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[revoked]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[expired]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[not_delegable]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[principal_active]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[slot_busy]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[not_your_turn]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[snapshot_changed]
+FAILED tests/test_sign_delegation.py::test_delegation_error_reason_passes_through[mark_no_room]
+FAILED tests/test_sign_delegation.py::test_d1_validation_codes_pass_through_with_reason

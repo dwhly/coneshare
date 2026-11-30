@@ -1,0 +1,391 @@
+FFFFFFFFFFFFFFFFFFFFFFF                                                  [100%]
+=================================== FAILURES ===================================
+_____ test_grant_write_requires_human_board_context[service:fixture-agent] _____
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...8a-504583158f4d)>, 'outside@example.test': <SignerAccess: SignerAccess object (4c2c6a2d-4d7d-4c50-9bb1-0e57944eeb33)>})
+via = 'service:fixture-agent'
+
+    @pytest.mark.parametrize('via', ['service:fixture-agent', 'dev', 'cloudflare_access', ''])
+    def test_grant_write_requires_human_board_context(world, via):
+>       before = counts()
+
+dealroom_sign/tests/test_delegation_grants.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def counts():
+>       return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:65: AttributeError
+---------------------------- Captured stdout setup -----------------------------
+Default organization not found, creating one...
+Default root folder is set, id: 01M8MTXM7YXTG2GK89NH3EMDHY
+______________ test_grant_write_requires_human_board_context[dev] ______________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...4f-3581f77b70ec)>, 'outside@example.test': <SignerAccess: SignerAccess object (97e08de0-b068-48d7-81e6-17192cb323ad)>})
+via = 'dev'
+
+    @pytest.mark.parametrize('via', ['service:fixture-agent', 'dev', 'cloudflare_access', ''])
+    def test_grant_write_requires_human_board_context(world, via):
+>       before = counts()
+
+dealroom_sign/tests/test_delegation_grants.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def counts():
+>       return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:65: AttributeError
+_______ test_grant_write_requires_human_board_context[cloudflare_access] _______
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...12-379d4e754338)>, 'outside@example.test': <SignerAccess: SignerAccess object (c6cc5c02-3add-424d-b887-390f26454682)>})
+via = 'cloudflare_access'
+
+    @pytest.mark.parametrize('via', ['service:fixture-agent', 'dev', 'cloudflare_access', ''])
+    def test_grant_write_requires_human_board_context(world, via):
+>       before = counts()
+
+dealroom_sign/tests/test_delegation_grants.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def counts():
+>       return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:65: AttributeError
+_______________ test_grant_write_requires_human_board_context[] ________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...1d-858d11a30692)>, 'outside@example.test': <SignerAccess: SignerAccess object (4563f181-5a23-4090-8549-551a5a8da1c2)>})
+via = ''
+
+    @pytest.mark.parametrize('via', ['service:fixture-agent', 'dev', 'cloudflare_access', ''])
+    def test_grant_write_requires_human_board_context(world, via):
+>       before = counts()
+
+dealroom_sign/tests/test_delegation_grants.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def counts():
+>       return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:65: AttributeError
+___________________ test_principal_is_context_login_not_body ___________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...09-d64a327e87c0)>, 'outside@example.test': <SignerAccess: SignerAccess object (29b30934-ae59-42a8-b289-89516c8bba7a)>})
+
+    def test_principal_is_context_login_not_body(world):
+        for extra in ({'principal_login': 'ivy@example.test'}, {'principal': 'ivy@example.test'}):
+            r = give(**extra)
+>           assert r.status_code == 422 and r.data['code'] == 'invalid_grant' and r.data['reason'] == 'bad_request'
+E           assert (404 == 422)
+E            +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+
+dealroom_sign/tests/test_delegation_grants.py:162: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:53,819 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+____________________ test_self_grant_rejected_by_db_and_api ____________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...e1-d749ebe0ce70)>, 'outside@example.test': <SignerAccess: SignerAccess object (7a1bfcb5-2a30-4f31-be2d-9f6c711f3ceb)>})
+
+    def test_self_grant_rejected_by_db_and_api(world):
+        r = give(delegate='dan@example.test')
+>       assert r.status_code == 422 and r.data['reason'] == 'self'
+E       assert (404 == 422)
+E        +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+
+dealroom_sign/tests/test_delegation_grants.py:175: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:53,867 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+__________________ test_foreign_board_request_or_slot_is_404 ___________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...bc-fd6952ff1450)>, 'outside@example.test': <SignerAccess: SignerAccess object (8bb8b277-239c-4847-9547-468299827320)>})
+
+    def test_foreign_board_request_or_slot_is_404(world):
+        body = lambda req, slot: {'delegate_login': 'becki@example.test', 'scope_kind': 'request',
+            'request_id': str(req.pk), 'signer_id': str(slot.pk), 'idempotency_key': uuid.uuid4().hex}
+        other_dan = world.slots_other['dan@example.test']
+        mine = world.slots['dan@example.test']
+        # same login exists on both boards; the context board decides
+        assert post(GRANTS, body(world.req_other, other_dan)).status_code == 404
+        assert post(GRANTS, body(world.req, other_dan)).status_code == 404
+        assert post(GRANTS, body(world.req_other, mine)).status_code == 404
+        assert post(GRANTS, {**body(world.req, mine), 'request_id': str(uuid.uuid4())}).status_code == 404
+>       assert counts() == (0, 0)
+
+dealroom_sign/tests/test_delegation_grants.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def counts():
+>       return models.SigningGrant.objects.count(), models.GrantEvent.objects.count()
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:65: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:53,908 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+2026-11-29 23:40:53,910 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+2026-11-29 23:40:53,912 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+2026-11-29 23:40:53,913 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+___________________ test_replayed_create_returns_same_grant ____________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...db-fcf5e95549f3)>, 'outside@example.test': <SignerAccess: SignerAccess object (922ecb47-355a-4c28-a672-8eaa9a36f6cc)>})
+
+    def test_replayed_create_returns_same_grant(world):
+        first = give(key='same-key')
+        again = give(key='same-key')
+>       assert first.status_code == 201 and again.status_code == 200
+E       assert (404 == 201)
+E        +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+
+dealroom_sign/tests/test_delegation_grants.py:211: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:53,963 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+2026-11-29 23:40:53,965 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+__________________ test_grant_rows_immutable_renew_supersedes __________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...7e-3c3c8e9f14e9)>, 'outside@example.test': <SignerAccess: SignerAccess object (d2b84e42-71f0-486c-8fa1-3c0e2d5854b1)>})
+
+    def test_grant_rows_immutable_renew_supersedes(world):
+>       g = models.SigningGrant.objects.get(pk=give().data['id'])
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:221: AttributeError
+_______________ test_standing_expiry_default_12_months_and_bound _______________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...68-fbd8412f1c6e)>, 'outside@example.test': <SignerAccess: SignerAccess object (fe2d5dfd-beb4-4b07-9b3d-0396410cf1ef)>})
+
+    def test_standing_expiry_default_12_months_and_bound(world):
+        now = timezone.now()
+>       g = models.SigningGrant.objects.get(pk=give().data['id'])
+E       AttributeError: module 'dealroom_sign.models' has no attribute 'SigningGrant'
+
+dealroom_sign/tests/test_delegation_grants.py:256: AttributeError
+______________ test_one_off_grant_pins_slot_and_ends_with_request ______________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...ff-116571114861)>, 'outside@example.test': <SignerAccess: SignerAccess object (5451ab73-681b-4637-8e06-d7954f8200b5)>})
+
+    def test_one_off_grant_pins_slot_and_ends_with_request(world):
+>       from dealroom_sign.delegation import grant_is_valid
+E       ModuleNotFoundError: No module named 'dealroom_sign.delegation'
+
+dealroom_sign/tests/test_delegation_grants.py:276: ModuleNotFoundError
+___ test_importer_disable_reenable_and_remap_restore_void_grant_permanently ____
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...1a-34b016897b01)>, 'outside@example.test': <SignerAccess: SignerAccess object (953c2576-e751-4a20-a3be-4e28c7e4eb19)>})
+tmp_path = PosixPath('/root/.hermes/cache/scratch/d1-tests-h5bqkeke/pytest-of-root/pytest-0/test_importer_disable_reenable0')
+
+    def test_importer_disable_reenable_and_remap_restore_void_grant_permanently(world, tmp_path):
+>       gid = give().data['id']
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:334: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,161 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+_ test_manifest_omission_and_disable_command_void_grants_then_reenable_does_not_revive _
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...f3-bba279de7743)>, 'outside@example.test': <SignerAccess: SignerAccess object (e55bc129-bb99-4a18-bbf1-d15f48b0b150)>})
+tmp_path = PosixPath('/root/.hermes/cache/scratch/d1-tests-h5bqkeke/pytest-of-root/pytest-0/test_manifest_omission_and_dis0')
+capsys = <_pytest.capture.CaptureFixture object at 0x73c274c6e570>
+
+    def test_manifest_omission_and_disable_command_void_grants_then_reenable_does_not_revive(world, tmp_path, capsys):
+>       gid = give().data['id']
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:370: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,217 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+__________________ test_update_binding_epoch_and_role_change ___________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...27-085fbf2bc662)>, 'outside@example.test': <SignerAccess: SignerAccess object (4cdef955-6912-4064-a692-6281f75edd52)>})
+
+    def test_update_binding_epoch_and_role_change(world):
+>       from dealroom_sign.bindings import update_binding
+E       ModuleNotFoundError: No module named 'dealroom_sign.bindings'
+
+dealroom_sign/tests/test_delegation_grants.py:402: ModuleNotFoundError
+_________ test_epoch_mismatch_voids_grant_even_without_update_binding __________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...b7-79a64d0e02f5)>, 'outside@example.test': <SignerAccess: SignerAccess object (c9d10d0a-d946-410e-bcfe-95094576ab99)>})
+
+    def test_epoch_mismatch_voids_grant_even_without_update_binding(world):
+        """If some other writer ever changed a binding, the first predicate check revokes for good."""
+>       gid = give().data['id']
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:418: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,305 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+___________________ test_only_update_binding_writes_bindings ___________________
+
+    def test_only_update_binding_writes_bindings():
+        root = Path(__file__).resolve().parents[1]
+        offenders = []
+        for path in sorted(root.rglob('*.py')):
+            rel = path.relative_to(root)
+            if rel.parts[0] in {'tests', 'migrations', 'e2e'} or rel.name == 'bindings.py':
+                continue
+            text = path.read_text()
+            if 'BoardStaffBinding' not in text and 'board_binding' not in text and 'binding' not in text:
+                continue
+            tree = ast.parse(text)
+            tainted = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id == 'BoardStaffBinding'
+                                                        or isinstance(n, ast.Attribute) and n.attr == 'board_binding'
+                                                        for n in ast.walk(node.value)):
+                    for target in node.targets:
+                        for n in ast.walk(target):
+                            if isinstance(n, ast.Name):
+                                tainted.add(n.id)
+                if isinstance(node, (ast.For, ast.comprehension)) and any(isinstance(n, ast.Name) and n.id == 'BoardStaffBinding'
+                                                                          for n in ast.walk(node.iter)):
+                    for n in ast.walk(node.target):
+                        if isinstance(n, ast.Name):
+                            tainted.add(n.id)
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                    continue
+                attr, recv = node.func.attr, node.func.value
+                names = {n.id for n in ast.walk(recv) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(recv) if isinstance(n, ast.Attribute)}
+                on_model = 'BoardStaffBinding' in names
+                if attr in {'update', 'update_or_create', 'bulk_update', 'delete'} and on_model:
+                    offenders.append(f'{rel}:{node.lineno} {attr}')
+                if attr == 'save' and (names & tainted or 'board_binding' in names or any('binding' in n.lower() for n in names)):
+                    offenders.append(f'{rel}:{node.lineno} save')
+>       assert not offenders, offenders
+E       AssertionError: ['management/commands/import_board_sign.py:63 update_or_create']
+E       assert not ['management/commands/import_board_sign.py:63 update_or_create']
+
+dealroom_sign/tests/test_delegation_grants.py:461: AssertionError
+_______________ test_deactivated_send_user_fails_grant_predicate _______________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...53-81cb77b7249b)>, 'outside@example.test': <SignerAccess: SignerAccess object (270f5bb5-e036-41af-9fdc-d537a596dd7e)>})
+
+    def test_deactivated_send_user_fails_grant_predicate(world):
+        for who in ('becki', 'dan'):
+            gid = give(login='dan@example.test' if who == 'becki' else 'becki@example.test',
+>                      delegate='becki@example.test' if who == 'becki' else 'dan@example.test').data['id']
+E           AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:468: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,452 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+_____________ test_expired_grant_fails_predicate_without_revoking ______________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...c7-3c7da07fef6b)>, 'outside@example.test': <SignerAccess: SignerAccess object (6054ae3b-bbe5-4d5e-af73-a97229547412)>})
+
+    def test_expired_grant_fails_predicate_without_revoking(world):
+>       from dealroom_sign.delegation import grant_is_valid
+E       ModuleNotFoundError: No module named 'dealroom_sign.delegation'
+
+dealroom_sign/tests/test_delegation_grants.py:485: ModuleNotFoundError
+_________________ test_delegate_cannot_modify_principal_grant __________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...e1-41a12073514c)>, 'outside@example.test': <SignerAccess: SignerAccess object (2aee6685-6da2-4a1b-ba2e-9c4d4b7ec983)>})
+
+    def test_delegate_cannot_modify_principal_grant(world):
+>       gid = give().data['id']
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:495: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,531 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+___________ test_grant_events_not_in_activity_api_two_boards_one_org ___________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...92-7e3c44f54b1b)>, 'outside@example.test': <SignerAccess: SignerAccess object (acb6974f-d0cb-4f3f-afef-df284c7b9214)>})
+
+    def test_grant_events_not_in_activity_api_two_boards_one_org(world):
+        before = Activity.objects.count()
+        a = give()
+>       assert a.status_code == 201
+E       assert 404 == 201
+E        +  where 404 = <HttpResponseNotFound status_code=404, "text/html; charset=utf-8">.status_code
+
+dealroom_sign/tests/test_delegation_grants.py:513: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,572 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+__________________ test_audit_list_principal_vs_manager_scope __________________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...e7-bf8f2728e32b)>, 'outside@example.test': <SignerAccess: SignerAccess object (b80ffed9-ed3a-494a-9057-be5a0aee5fa0)>})
+
+    def test_audit_list_principal_vs_manager_scope(world):
+>       a = give(delegate='becki@example.test').data            # dan -> becki, fixture
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:533: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,614 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+___________ test_grant_list_shows_only_own_grants_given_and_received ___________
+
+world = namespace(org=<Organization: Fixture Organisation>, owner=<User: owner@example.test>, room=<Dataroom: Fixture room>, v...fd-151431929d5a)>, 'outside@example.test': <SignerAccess: SignerAccess object (cd7f2e40-3855-4fbb-b789-784f4b491306)>})
+
+    def test_grant_list_shows_only_own_grants_given_and_received(world):
+>       a = give().data
+E       AttributeError: 'HttpResponseNotFound' object has no attribute 'data'
+
+dealroom_sign/tests/test_delegation_grants.py:560: AttributeError
+----------------------------- Captured stdout call -----------------------------
+2026-11-29 23:40:54,787 [WARNING] django.request:253 log_response() - Not Found: /api/v1/dealroom-sign/delegation/grants
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:253 Not Found: /api/v1/dealroom-sign/delegation/grants
+_____________________ test_registry_tool_parity_delegation _____________________
+
+    def test_registry_tool_parity_delegation():
+        reg = registry()
+        for oid, method in OPS.items():
+>           assert oid in reg, oid
+E           AssertionError: dealroom_sign_DelegationGrantListView_endpoint_get
+E           assert 'dealroom_sign_DelegationGrantListView_endpoint_get' in {'analytics_AllLinksView_endpoint_get': {'boundary': 'denied', 'human_only': False, 'method': 'GET', 'operation_id': '...enied', 'human_only': False, 'method': 'GET', 'operation_id': 'analytics_DashboardSummaryView_endpoint_get', ...}, ...}
+
+dealroom_sign/tests/test_delegation_grants.py:572: AssertionError
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[service:fixture-agent]
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[dev]
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[cloudflare_access]
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_write_requires_human_board_context[]
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_principal_is_context_login_not_body
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_self_grant_rejected_by_db_and_api
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_foreign_board_request_or_slot_is_404
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_replayed_create_returns_same_grant
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_rows_immutable_renew_supersedes
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_standing_expiry_default_12_months_and_bound
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_one_off_grant_pins_slot_and_ends_with_request
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_importer_disable_reenable_and_remap_restore_void_grant_permanently
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_manifest_omission_and_disable_command_void_grants_then_reenable_does_not_revive
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_update_binding_epoch_and_role_change
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_epoch_mismatch_voids_grant_even_without_update_binding
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_only_update_binding_writes_bindings
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_deactivated_send_user_fails_grant_predicate
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_expired_grant_fails_predicate_without_revoking
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_delegate_cannot_modify_principal_grant
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_events_not_in_activity_api_two_boards_one_org
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_audit_list_principal_vs_manager_scope
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_grant_list_shows_only_own_grants_given_and_received
+FAILED dealroom_sign/tests/test_delegation_grants.py::test_registry_tool_parity_delegation
