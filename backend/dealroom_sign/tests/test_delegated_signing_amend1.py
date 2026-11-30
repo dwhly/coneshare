@@ -471,7 +471,10 @@ def test_resolve_delegate_veto_first_then_principal_creator_manager_only(dw):
 def test_agent_and_service_cannot_resolve(dw):
     op = voided_review(dw)
     for via in ('service:fixture-agent', 'dev', 'cloudflare_access', ''):
-        assert resolve(dw, op, via=via).status_code == 403, via
+        assert resolve(dw, op, via=via).status_code == 403, via            # the registry's human-only gate, in front of the view
+    with patch('dealroom.hooks.human_staff', return_value=True):              # the dispatch gate bypassed: the view still refuses
+        for via in ('service:fixture-agent', 'dev', 'cloudflare_access', ''):
+            assert resolve(dw, op, via=via).status_code == 403, via
     from rest_framework.test import APIClient
     from rest_framework_simplejwt.tokens import RefreshToken
     client = APIClient()
