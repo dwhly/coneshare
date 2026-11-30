@@ -5,8 +5,8 @@ Coder: the agent (Claude family). Gate-3 reviewer: Codex (a different family fro
 
 | Repo | Branch | Base | Code head |
 |---|---|---|---|
-| Send (Coneshare fork) | `agent/sign-delegation-d1` | `ab9475d6` (`agent/sign-autoplace`) | the commit that holds this file (code last changed in `b2aa505c`) |
-| Board | `build/sign-delegation-d1` | `e3934d7` (`build/sign-honest-send`) | `521fb07` |
+| Send (Coneshare fork) | `agent/sign-delegation-d1` | `ab9475d6` (`agent/sign-autoplace`) | the commit that holds this file (code last changed in `594c3eb1`) |
+| Board | `build/sign-delegation-d1` | `e3934d7` (`build/sign-honest-send`) | `3405242` |
 
 The brief names `release/af-sign-rowmenu` as the board base; the dispatch for this run set it to `build/sign-honest-send @ e3934d7` and the Send base to the current `agent/sign-autoplace` head. Both were used.
 
@@ -20,7 +20,7 @@ The brief names `release/af-sign-rowmenu` as the board base; the dispatch for th
 - `backend/dealroom_sign/views.py`, `urls.py`, `serializers.py`: five routes, `BoardProxyAuthentication` only, `{code}` / `{code:'invalid_grant', reason}` errors; `SignatureRequestDetailView` gains `own_slot` (see deviations).
 - `backend/dealroom_sign/management/commands/import_board_sign.py` (rewired to `update_binding`; omitted bindings disabled with `--apply`, listed on the dry run), `disable_board_binding.py` (new).
 - Registry parity: `operations.py` (human-only), `tool_map.json`, `backend/dealroom/operations.json`, OpenAPI regenerated (`deploy/chief-send-v1/out/openapi.yaml` is git-ignored), `mcp-server/coneshare_mcp/dealroom_tools.json`, `mcp-server/scripts/generate_registry_tools.py` (skips `/dealroom-sign/delegation/`).
-- `backend/dealroom_sign/tests/test_delegation_grants.py`: 36 tests.
+- `backend/dealroom_sign/tests/test_delegation_grants.py`: 38 tests.
 
 **Board**
 - `hermes_board/sign_view.py`: five BAPI routes, `is_sign_write`, error `reason` passthrough, board roster.
@@ -34,6 +34,7 @@ Send, `test_delegation_grants.py` on the **base** (`ab9475d6`), before any code:
 
 Fold tests were each run red against the previous code head, then green:
 - vs `1f52883e` (review r1 folds): 7 failed / 23 passed: `test_registry_tool_parity_delegation`, `test_renew_after_deactivation_voids_durably_and_answers_200`, `test_revoking_a_renewed_grant_revokes_the_authority_it_became`, `test_replay_must_repeat_the_complete_terms`, `test_one_off_follows_slot_liveness_and_never_outlives_the_slot`, `test_update_binding_can_rename_a_login_and_grants_stay_void`, `test_lock_order_is_bindings_then_grants_and_grant_locks_skip_nullable_joins`.
+- vs `a39ca363` (review r3 folds): 4 failed / 34 passed (`evidence/send-r3-fold-red.txt`): the lock-order test, `test_revoking_locks_the_whole_renewal_chain_in_pk_order`, `test_delegate_changed_between_lookup_and_lock_cannot_be_granted`, `test_revoke_sees_a_renewal_that_commits_while_it_waits_for_the_binding_locks`. `test_listing_settles_given_and_received_in_one_global_pk_order` failed 4 of 4 repeated runs on that code and passed once in the first run (random UUID order, about 5% by chance).
 - vs `c508ccfc` (review r2 folds): 5 failed / 30 passed: the lock-order test, `test_stale_authentication_or_slot_ownership_cannot_create_a_grant`, `test_renewal_replay_must_repeat_the_terms_and_key`, `test_revoking_locks_the_whole_renewal_chain_in_pk_order`, `test_settle_processes_grants_in_pk_order_whatever_the_list_order`. (`test_lazy_invalidation_takes_row_locks_in_primary_key_order` is a behaviour guard and passed before; the settle test is the one that proves the order.)
 
 Board, `test_sign_delegation.py` on base `e3934d7`: 13 failed (routes refused, CSRF/preview, roster, 9 allowlisted codes, D1 validation codes), 12 `test_existing_sign_error_mapping_unchanged` cases and the non-delegation passthrough test passed **by design** (they are characterisation guards for "other errors keep today's mapping"). The browser harness fails on the base (`Delegation` button absent, `TimeoutError`) and, for each review fold, fails on the previous `sign.js` (`edited terms get a new key`; the lost-response and re-entry cases time out). Final: 27 passed.
@@ -45,13 +46,17 @@ Send `dealroom_sign/tests`, every file except `test_placement*` (the placement f
 | | passed | failed |
 |---|---|---|
 | base `ab9475d6` (615 tests) | 615 | 0 |
-| head | 651 | 0 |
+| head `594c3eb1` | 653 | 0 |
 
-`diff` of the `FAILED` lists: both empty, so identical. The head count is the base plus the 36 new tests. The head run at `c508ccfc` (before the last fold) was 645 passed; the last run on `b2aa505c` is recorded in the hand-off message.
+`diff` of the `FAILED` lists: both empty, so identical. The head count is the base plus the 38 new tests. Outputs: `evidence/send-base-nonplacement.txt`, `evidence/send-head-nonplacement.txt`.
 
-Placement tests (`test_placement*.py`): **not run in full.** They are 58,015 of the 58,654 collected tests and ran at roughly 2% in 25 minutes on this host. D1 does not touch any placement module (no placement file is in the diff). A sample of the 27 smaller placement files (1,887 tests) was run on base and head; the result is in the hand-off message. Treat the full placement run as undone and cheap to do on a faster host.
+Placement tests (`test_placement*.py`): **not run in full.** They are 58,015 of the 58,654 collected tests and ran at roughly 2% in 25 minutes on this host. D1 does not touch any placement module (no placement file is in the diff). A sample of the 27 smaller placement files (1,887 tests) (every file with at most 400 cases) was run on base and head: **1,887 passed on both, 0 failed** (`evidence/send-base-placement-sample.txt`, `evidence/send-head-placement-sample.txt`). The full placement run (the large parametrised files) is **not done** and should be run on a faster host.
 
-Board `tests/`: exactly the 5 known baseline failures, nothing new: `test_brand_labels::test_shared_package_has_no_tenant_names` (pre-existing `meetings_store.py` match), 3 x `test_cloud_edition`, `test_service::PreviewReadOnlyTests::test_writes_refused_reads_allowed`. `node tests/sign_delegation_ui_harness.cjs`: passed.
+Board `tests/`: base `e3934d7` **5 failed, 1315 passed, 104 skipped**; head `3405242` **5 failed, 1342 passed, 104 skipped** (+27 new). The failure sets are identical (`diff` of the `FAILED` lines is empty): the five known baseline failures, `test_brand_labels::test_shared_package_has_no_tenant_names` (pre-existing `meetings_store.py` match), 3 x `test_cloud_edition`, `test_service::PreviewReadOnlyTests::test_writes_refused_reads_allowed`. Outputs: `evidence/board-base-full.txt`, `evidence/board-head-full.txt`. `node tests/sign_delegation_ui_harness.cjs`: passed (it also runs inside the suite).
+
+## Review
+
+Codex, read-only, high reasoning; files `docs/edd/reviews/sign-delegation-d1.gate3-r*.md` on fleet-dealroom `agent/edd-delegated-signing`. Rounds 1 to 3: CHANGES-REQUIRED, every finding folded (r1: PG lock on nullable joins, lock order, revoke/renew race, one-off slot liveness, durable void on renew; r2: ownership race, ambiguous retry, renewal replay, lock order; r3: delegate recheck, global lock pass, chain lock, unreconciled retry). Round 4 verdict: see `sign-delegation-d1.gate3-r4.md` and the hand-off message.
 
 ## Mutation evidence
 
