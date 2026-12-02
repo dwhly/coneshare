@@ -17,6 +17,8 @@ from dealroom_sign.tests.test_placement import FIXTURES, LEE, no_network  # noqa
 
 
 def test_parse_burst_beyond_slots_holds_without_starting_child(monkeypatch):
+    # Legacy path only: with simple placement on, each bare result runs one more bounded parse (covered below).
+    monkeypatch.delenv('PLACEMENT_SIMPLE_ENABLED', raising=False)
     monkeypatch.setattr(placement, 'PARSE_SLOTS', threading.BoundedSemaphore(2), raising=False)
     entered, release = threading.Barrier(3), threading.Event()
     class Child:
@@ -188,3 +190,60 @@ def test_model_total_budget_closes_transport_even_without_decoded_chunks(monkeyp
     assert exited.wait(.3)
     assert slots.acquire(blocking=False)
     slots.release()
+
+
+def test_parse_burst_with_simple_fallback_holds_and_never_exceeds_slots(monkeypatch):
+    # D1: the simple fallback's extra parse shares PARSE_SLOTS; a burst beyond the slots still holds without a child,
+    # each bare result runs exactly one fallback parse, and no more than two parser children ever exist at once.
+    monkeypatch.setenv('PLACEMENT_SIMPLE_ENABLED', '1')
+    monkeypatch.setattr(placement, 'PARSE_SLOTS', threading.BoundedSemaphore(2), raising=False)
+    entered, release, lock = threading.Barrier(3), threading.Event(), threading.Lock()
+    live, peak, first = [0], [0], [True, True]
+    class Child:
+        returncode = 0
+        def __init__(self):
+            with lock:
+                live[0] += 1; peak[0] = max(peak[0], live[0])
+                self.gate = first.pop() if first else False
+        def __enter__(self): return self
+        def __exit__(self, *args):
+            with lock: live[0] -= 1
+            return False
+        def communicate(self, *args, **kwargs):
+            if self.gate:
+                entered.wait(timeout=3)
+                release.wait(timeout=3)
+            return json.dumps({'blocks': [], 'sizes': {}, 'roles': {}}).encode(), b''
+    popen = Mock(side_effect=lambda *a, **k: Child())
+    monkeypatch.setattr(placement.subprocess, 'Popen', popen)
+    with ThreadPoolExecutor(3) as pool:
+        active = [pool.submit(placement.place, b'%PDF', LEE) for _ in range(2)]
+        entered.wait(timeout=3)
+        try:
+            held = pool.submit(placement.place, b'%PDF', LEE).result(timeout=1)
+            assert held['reason_code'] == 'placement_busy'
+            assert popen.call_count == 2
+        finally:
+            release.set()
+        for future in active:
+            assert future.result(timeout=4)['status'] in {'bare', 'placed', 'needs_sender'}
+    # Two legacy parses + one fallback parse per bare result; the held request started none.
+    assert popen.call_count == 4
+    assert peak[0] <= 2
+    assert placement.PARSE_SLOTS.acquire(blocking=False) and placement.PARSE_SLOTS.acquire(blocking=False)
+    placement.PARSE_SLOTS.release(); placement.PARSE_SLOTS.release()
+
+
+def test_simple_bounded_parse_refuses_when_slots_full(monkeypatch):
+    from dealroom_sign import simple_placement
+    monkeypatch.setattr(placement, 'PARSE_SLOTS', threading.BoundedSemaphore(2), raising=False)
+    popen = Mock()
+    monkeypatch.setattr(placement.subprocess, 'Popen', popen)
+    monkeypatch.setattr(simple_placement.subprocess, 'Popen', popen)
+    assert placement.PARSE_SLOTS.acquire(blocking=False) and placement.PARSE_SLOTS.acquire(blocking=False)
+    try:
+        with pytest.raises(TimeoutError):
+            simple_placement.bounded_parse(b'%PDF', LEE, time.monotonic() + 5)
+        assert popen.call_count == 0
+    finally:
+        placement.PARSE_SLOTS.release(); placement.PARSE_SLOTS.release()
