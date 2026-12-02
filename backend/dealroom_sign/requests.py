@@ -81,6 +81,7 @@ def people(row, human=False):
             'role': role, 'side': 'ours' if email.lower() in bindings else 'theirs',
             'status': 'COPIED' if role == 'CC' else native.get('signingStatus', 'NOT_SIGNED'),
             'read_status': native.get('readStatus'), 'signed_at': native.get('signedAt'), 'sent_at':native.get('sentAt'),
+            'send_status': native.get('sendStatus'),
             **({'signed_by': signed_by[str(native.get('id'))]} if str(native.get('id')) in signed_by else {})})
     return result
 
@@ -161,7 +162,7 @@ def activity(row):
             'actor_email':fact.actor_email, 'actor_name':fact.name,
             'recipient_id':fact.recipient_id, 'pages':event_pages(data),
             'error':data.get('error'), 'sha256':data.get('sha256'), 'effect_id':data.get('effect_id'), 'attempt':data.get('attempt'),
-            'next_attempt_at':data.get('next_attempt_at'), 'email_type':data.get('emailType'), 'source_kind':fact.payload.get('type'),
+            'next_attempt_at':data.get('next_attempt_at'), 'email_type':data.get('emailType'), 'is_resend':data.get('isResending'), 'source_kind':fact.payload.get('type'),
             'source_event_ids':[fact.source_id], **({'placement':data.get('placement'),
                 'source_sha256':data.get('source_sha256')} if fact.kind == 'placement.resolved' else {})}
 
@@ -182,6 +183,7 @@ def activity(row):
         if fact:
             details = observed(fact)
             event.update({k:v for k,v in details.items() if v is not None})
+            event.setdefault('is_resend', None)
             seen.add(source_id)
         result.append(event)
     result.extend({'id':f.source_id, **observed(f)} for f in facts if f.source_id not in seen)

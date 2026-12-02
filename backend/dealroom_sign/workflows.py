@@ -266,9 +266,11 @@ def reconcile(workflow, client, envelope=None):
 
 
 def observe_native_mail(workflow, rows):
-    for fact in rows:
-        if fact.get('type') == 'EMAIL_SENT' and fact.get('id'):
-            record_fact(workflow, 'native_email.alert', fact['id'])
+    from .evidence import ingest
+    mail = [fact for fact in rows if fact.get('type') == 'EMAIL_SENT' and fact.get('id')]
+    for fact in mail:
+        record_fact(workflow, 'native_email.alert', fact['id'])
+    ingest(workflow, mail)  # keeps Sign's emailType/isResending, which record_fact does not
 
 
 def evidence_of(proof):
@@ -292,7 +294,7 @@ def _reconcile_locked(workflow, client, envelope=None):
     # Before filing, History, copies or mail: every delegated slot must be resolved, and every mark must match.
     sign_for.gate(workflow, envelope, audit_rows)
     recipients = envelope['recipients']
-    projection = [{k: r.get(k) for k in ('id', 'email', 'role', 'signingStatus', 'signedAt', 'readStatus', 'sentAt')} for r in recipients]
+    projection = [{k: r.get(k) for k in ('id', 'email', 'role', 'signingStatus', 'signedAt', 'readStatus', 'sentAt', 'sendStatus')} for r in recipients]
     status = envelope['status']
     if workflow.purpose == 'nda':
         if len(recipients) != 1 or recipients[0]['email'].strip().lower() != workflow.member_email:
@@ -340,9 +342,7 @@ def _reconcile_locked(workflow, client, envelope=None):
     with transaction.atomic():
         locked = Workflow.objects.select_for_update().get(pk=workflow.pk)
         if locked.state == 'done':
-            for fact in audit_rows:
-                if fact.get('type') == 'EMAIL_SENT' and fact.get('id'):
-                    record_fact(locked, 'native_email.alert', fact['id'])
+            observe_native_mail(locked, audit_rows)
             return locked
         if locked.state == 'cancelled' and (locked.voided_at or status != 'CANCELLED'):   # a Void's cancel or an NDA reset landed while this ran: never overwrite it
             return locked
