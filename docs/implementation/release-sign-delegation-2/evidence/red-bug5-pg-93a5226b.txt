@@ -1,0 +1,7 @@
+2026-12-04 07:08:24,838 [ERROR] django.request:253 log_response()
+ERROR    django.request:log.py:253 Recipient request failed (request details withheld)
+2026-12-04 07:08:27,917 [ERROR] django.request:253 log_response()
+ERROR    django.request:log.py:253 Recipient request failed (request details withheld)
+FAILED dealroom_sign/tests/test_second_recipient_session_pg.py::test_a_recipient_request_and_a_reconcile_never_deadlock[consent]
+FAILED dealroom_sign/tests/test_second_recipient_session_pg.py::test_a_recipient_request_and_a_reconcile_never_deadlock[enter]
+probe (raise_request_exception=True): OperationalError deadlock detected ... while locking tuple (0,2) in relation "dealroom_sign_workflow"

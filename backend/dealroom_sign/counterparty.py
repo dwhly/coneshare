@@ -166,10 +166,20 @@ def provision(workflow, envelope, *, released_at=None):
     return result
 
 
+def lock_workflow_first(access):
+    """The lock order every signing transaction follows (reconciliation, Void, the sign-for boundary and decision): the
+    Workflow row FIRST, then SignerAccess, then sessions. Taking a SignerAccess (or a session row) before its Workflow
+    deadlocks against a reconcile of the same request, which PostgreSQL resolves by aborting one of the two: the
+    recipient saw a 500 (live: a second recipient's link opened right after the first recipient signed). NO KEY UPDATE
+    serialises with reconciliation's FOR UPDATE and Void without blocking rows that merely reference the Workflow."""
+    Workflow.objects.select_for_update(no_key=True).filter(pk=access.workflow_id).values_list('pk', flat=True).first()
+
+
 def revoke(access, reason):
     from .workflows import record_fact
     with transaction.atomic():
-        access = SignerAccess.objects.select_for_update().get(pk=access.pk)
+        lock_workflow_first(access)
+        access = SignerAccess.objects.select_for_update(of=('self',)).get(pk=access.pk)
         access.generation += 1
         access.revoked_at, access.revocation_reason = timezone.now(), reason[:500]
         set_lookups(access)
@@ -200,7 +210,8 @@ def get_session(raw):
 
 def new_session(access, *, previous=None, validated=None):
     with transaction.atomic():
-        access = SignerAccess.objects.select_for_update().select_related('workflow').get(pk=access.pk)
+        lock_workflow_first(access)
+        access = SignerAccess.objects.select_for_update(of=('self',)).select_related('workflow').get(pk=access.pk)
         if access_state(access) in {'withdrawn', 'expired', 'unavailable'}:
             raise SignError('recipient_unavailable')
         if validated and (validated.access_id != access.pk or validated.generation != access.generation):
@@ -235,6 +246,7 @@ def consent(session, raw, digest, agree):
         raise SignError('consent_required')
     from .workflows import record_fact
     with transaction.atomic():
+        lock_workflow_first(session.access)          # before get_session's session-row update (lock order)
         if not get_session(raw):
             raise SignError('session_expired')
         fresh, cookie = new_session(session.access, previous=raw, validated=session)
@@ -251,6 +263,7 @@ def verify_code(session, raw, challenge_id, code):
         raise SignError('code_invalid')
     error = False
     with transaction.atomic():
+        lock_workflow_first(session.access)
         try:
             challenge = SignerChallenge.objects.select_for_update().get(pk=challenge_id, session=session, access=session.access)
         except (SignerChallenge.DoesNotExist, ValueError):
@@ -282,6 +295,10 @@ def issue_handoff(access, viewer):
 
 def consume_handoff(raw, previous=None):
     with transaction.atomic():
+        # Workflow first (lock order, `lock_workflow_first`), then the handoff with its access and workflow, as before.
+        probe = SignerHandoff.objects.filter(token_hash=keyed_hash('handoff', raw)).values_list('workflow_id', flat=True).first()
+        if probe:
+            Workflow.objects.select_for_update(no_key=True).filter(pk=probe).values_list('pk', flat=True).first()
         handoff = SignerHandoff.objects.select_for_update().select_related('access__workflow').filter(token_hash=keyed_hash('handoff', raw)).first()
         if not handoff or handoff.used_at or handoff.expires_at <= timezone.now():
             raise SignError('handoff_unavailable')
