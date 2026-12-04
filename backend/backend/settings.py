@@ -26,7 +26,7 @@ from django.contrib.gis.geoip2 import GeoIP2
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 
-from dealroom_sign.config import parse_board_sign_boards
+from dealroom_sign.config import parse_board_sign_boards, parse_delegation_certificate, parse_image_digest
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -622,6 +622,10 @@ SIGN_TSA_TIMEOUT = int(os.environ.get('SIGN_TSA_TIMEOUT', '10'))
 # Only the fictional preview may publish a delegation certificate with no timestamp, and it says so everywhere.
 SIGN_TSA_PREVIEW_UNTIMESTAMPED = os.environ.get('SIGN_TSA_PREVIEW_UNTIMESTAMPED', '').lower() in {'1', 'true', 'yes'}
 SIGN_SEAL_SHA256 = os.environ.get('SIGN_SEAL_SHA256', '').lower()
+# Delegation provisioning (EDD amendment 1): the record of the Sign image that passed the pinned-image e2e test, and the
+# digest of the Sign image actually running. `sign_for.provisioned()` needs both equal (plus the TSA); absent = not delegable.
+SIGN_DELEGATION_CERTIFICATE = parse_delegation_certificate(os.environ.get('SIGN_DELEGATION_CERTIFICATE', ''))
+SIGN_IMAGE_DIGEST = parse_image_digest(os.environ.get('SIGN_IMAGE_DIGEST', ''))
 MIDDLEWARE = ['dealroom_sign.recipient_proxy.RecipientBoundaryMiddleware', *MIDDLEWARE]
 
 # Public Fleet attribution; source URL is pinned by the deployment to its commit.
