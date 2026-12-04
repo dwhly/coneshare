@@ -299,6 +299,34 @@ def retry_email(effect, actor):
     return effect
 
 
+def locked_effect(effect):
+    """Workflow row first (NO KEY UPDATE), then the effect row only: the order every signing transaction follows
+    (`counterparty.lock_workflow_first`; review r2). The writes that follow touch the SignerAccess and insert an event
+    that references the Workflow, so taking the effect row first and the Workflow after it would deadlock against a
+    reconcile that holds the Workflow and waits for the signer row."""
+    from .counterparty import lock_workflow_first
+    lock_workflow_first(effect.access)
+    return CounterpartyEffect.objects.select_for_update(of=('self',)).get(pk=effect.pk)
+
+
+def finalize(effect, attempts):
+    from .workflows import record_fact
+    with transaction.atomic():
+        # A timed-out lease is held even if an old worker later returns.
+        current = locked_effect(effect)
+        if current.state != 'running':
+            return False
+        effect.save(update_fields=['state', 'last_error', 'updated_at'])
+        if effect.kind == 'invitation':
+            effect.access.invite_state = effect.state
+            effect.access.save(update_fields=['invite_state'])
+        record_fact(effect.access.workflow, 'mail.' + effect.state, uuid.uuid4(),
+            {'effect_id': str(effect.pk), 'kind': effect.kind, 'recipient_id': effect.access.native_recipient_id,
+             'attempt': attempts, 'error': effect.last_error,
+             'next_attempt_at': ready_at(effect, attempts).isoformat() if effect.state == 'pending' else None})
+    return True
+
+
 def send_effect(effect_id):
     from .recipient_proxy import eligible, reconcile_native
     from .workflows import record_fact
@@ -316,7 +344,7 @@ def send_effect(effect_id):
     def record_attempt(kind):
         nonlocal attempts, counted
         with transaction.atomic():
-            current = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
+            current = locked_effect(effect)
             if current.state != 'running':
                 return False
             attempts += 1
@@ -390,21 +418,7 @@ def send_effect(effect_id):
                 connection.close()
             except Exception:
                 pass
-    with transaction.atomic():
-        # A timed-out lease is held even if an old worker later returns.
-        current = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
-        if current.state != 'running':
-            return
-        effect.save(update_fields=['state', 'last_error', 'updated_at'])
-        if effect.kind == 'invitation':
-            effect.access.invite_state = effect.state
-            effect.access.save(update_fields=['invite_state'])
-        record_fact(effect.access.workflow, 'mail.' + effect.state, uuid.uuid4(),
-            {'effect_id': str(effect.pk), 'kind': effect.kind, 'recipient_id': effect.access.native_recipient_id,
-             'attempt': attempts, 'error': effect.last_error,
-             'next_attempt_at': ready_at(effect, attempts).isoformat() if effect.state == 'pending' else None})
-
-    return True
+    return finalize(effect, attempts) or None
 
 
 def drain(limit=20, waiting_limit=20):

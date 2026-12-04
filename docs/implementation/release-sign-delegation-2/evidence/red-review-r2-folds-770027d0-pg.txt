@@ -1,0 +1,7 @@
+FAILED dealroom_sign/tests/test_mail_claim_lock_pg.py::test_the_mail_finalisation_takes_the_workflow_before_the_signer_row
+FAILED dealroom_sign/tests/test_seal_doc_timestamp.py::test_the_new_vri_entry_type_is_checked
+2 failed, 28 passed in 57.25s
+note: on 770027d0 `counterparty_mail.finalize` does not exist, so the finalisation test fails there with AttributeError. The genuine
+red is red-review-r2-finalise-pg.txt (same test, finalize present, effect-row-first order: PostgreSQL "deadlock detected").
+The three DSS cross-wire tests (OCSP/CRL/VRI array membership) were already refused on 770027d0 (by pyHanko's modification analysis);
+they are kept as regression tests of the new explicit rule. test_the_new_vri_entry_type_is_checked is the real red there.

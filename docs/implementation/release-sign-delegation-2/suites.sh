@@ -14,7 +14,7 @@ D1_TEST_TREE=$tree $py "$tree/docs/implementation/c2a-r33/run_tests.py" $files -
 echo "sqlite exit=$?" > "$out/exit.txt"
 pg="dealroom_sign/tests/test_delegated_signing_pg.py dealroom_sign/tests/test_delegated_signing_amend1_pg.py
     dealroom_sign/tests/test_delegation_d4_pg.py dealroom_sign/tests/test_delegation_d5_pg.py
-    dealroom_sign/tests/test_second_recipient_session_pg.py
+    dealroom_sign/tests/test_second_recipient_session_pg.py dealroom_sign/tests/test_mail_claim_lock_pg.py
     dealroom_sign/tests/test_delegated_signing.py dealroom_sign/tests/test_delegated_signing_amend1.py
     dealroom_sign/tests/test_delegation_d4.py dealroom_sign/tests/test_delegation_d5.py dealroom_sign/tests/test_delegation_grants.py
     dealroom_sign/tests/test_second_recipient_session.py dealroom_sign/tests/test_seal_doc_timestamp.py"

@@ -177,10 +177,12 @@ def _keeps_covered_dss(dss, old_dss, stamp_key):
     from pyhanko.pdf_utils import generic
     if old_dss is None or not isinstance(old_dss, generic.DictionaryObject):
         return False
-    for key in _VALIDATION_ARRAYS:
+    for key in _VALIDATION_ARRAYS:               # review r2: the arrays are exactly the covered ones (Sign's tail adds none)
+        if (key in old_dss) != (key in dss):
+            return False
         if key in old_dss:
-            old, now = _refs(old_dss.raw_get(key)), _refs(dss.raw_get(key)) if key in dss else None
-            if old is None or now is None or not set(old) <= set(now):
+            old, now = _refs(old_dss.raw_get(key)), _refs(dss.raw_get(key))
+            if old is None or now is None or len(old) != len(now) or set(old) != set(now):
                 return False
     old_vri = old_dss.raw_get('/VRI') if '/VRI' in old_dss else generic.DictionaryObject()
     vri = dss.raw_get('/VRI') if '/VRI' in dss else generic.DictionaryObject()
@@ -233,6 +235,11 @@ def _validation_data_only(reader, revision, covered_revision, stamp_key=None):
                 return False
             if any(not _covered_refs(entry.raw_get(k), reader, covered_revision) for k in ('/Cert', '/OCSP', '/CRL') if k in entry):
                 return False
+            if str(entry.get('/Type', '/VRI')) != '/VRI':
+                return False
+            for member, array in (('/Cert', '/Certs'), ('/OCSP', '/OCSPs'), ('/CRL', '/CRLs')):      # review r2: same-named array only
+                if member in entry and not (array in value and set(_refs(entry.raw_get(member)) or [None]) <= set(_refs(value.raw_get(array)) or [])):
+                    return False
             if '/TS' in entry and not _covered_refs(generic.ArrayObject([entry.raw_get('/TS')]), reader, covered_revision):
                 return False
             if '/TU' in entry and not isinstance(entry.raw_get('/TU'), (generic.TextStringObject, generic.ByteStringObject)):

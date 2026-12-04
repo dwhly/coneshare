@@ -336,3 +336,43 @@ def test_the_tail_may_not_change_the_trailer_info(pinned):
     out = io.BytesIO()
     writer.write(out)
     refused_by_both(out.getvalue())
+
+
+# Review r2 (the tail's validation references): arrays are unchanged and a VRI entry only draws from the same-named array.
+
+def test_the_tail_may_not_move_a_covered_certificate_into_the_ocsp_array(pinned):
+    from pyhanko.pdf_utils import generic
+    def cross(dss, writer):
+        dss[generic.NameObject('/OCSPs')] = generic.ArrayObject(list(dss.raw_get('/OCSPs')) + [dss.raw_get('/Certs')[0]])
+        return dss
+    refused_by_both(with_tail(cross))
+
+
+def test_the_tail_may_not_add_a_crl_array(pinned):
+    from pyhanko.pdf_utils import generic
+    def crls(dss, writer):
+        dss[generic.NameObject('/CRLs')] = generic.ArrayObject([dss.raw_get('/Certs')[0]])
+        return dss
+    refused_by_both(with_tail(crls))
+
+
+def test_the_new_vri_entry_may_only_name_entries_of_the_same_dss_array(pinned):
+    from pyhanko.pdf_utils import generic
+    def cross(dss, writer):
+        key = [k for k in dss['/VRI'] if k not in PdfFileReaderAt(stamp_revision_prefix()).root['/DSS']['/VRI']][0]
+        entry = generic.DictionaryObject({k: dss['/VRI'][key].raw_get(k) for k in dss['/VRI'][key]})
+        entry[generic.NameObject('/OCSP')] = generic.ArrayObject([dss.raw_get('/Certs')[0]])      # a certificate, not an OCSP response
+        dss['/VRI'][key] = entry
+        return dss
+    refused_by_both(with_tail(cross))
+
+
+def test_the_new_vri_entry_type_is_checked(pinned):
+    from pyhanko.pdf_utils import generic
+    def typed(dss, writer):
+        key = [k for k in dss['/VRI'] if k not in PdfFileReaderAt(stamp_revision_prefix()).root['/DSS']['/VRI']][0]
+        entry = generic.DictionaryObject({k: dss['/VRI'][key].raw_get(k) for k in dss['/VRI'][key]})
+        entry[generic.NameObject('/Type')] = generic.NameObject('/Page')
+        dss['/VRI'][key] = entry
+        return dss
+    refused_by_both(with_tail(typed))

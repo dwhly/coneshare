@@ -1,0 +1,7 @@
+FAILED dealroom_sign/tests/test_mail_claim_lock_pg.py::test_the_mail_claim_never_waits_on_the_workflow_or_signer_rows
+FAILED dealroom_sign/tests/test_delegation_settings_env.py::test_a_malformed_record_refuses_to_start[backend.settings-duplicate-key]
+FAILED dealroom_sign/tests/test_delegation_settings_env.py::test_a_malformed_record_refuses_to_start[dealroom_sign.runtime_settings-duplicate-key]
+FAILED dealroom_sign/tests/test_seal_doc_timestamp.py::test_a_second_validation_data_revision_after_signs_tail_is_refused
+FAILED dealroom_sign/tests/test_seal_doc_timestamp.py::test_the_tail_may_not_drop_covered_validation_data
+FAILED dealroom_sign/tests/test_seal_doc_timestamp.py::test_the_tail_may_add_only_the_document_timestamps_vri_entry
+red 69c4ebfd+new tests (PG): 6 failed (listed above), 0 unexpected
