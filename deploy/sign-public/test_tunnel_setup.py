@@ -24,10 +24,12 @@ def ingress_file(tmp_path):
 class Cf:
     def __init__(self, tunnels=(), config=None, dns=(), zones=1, rulesets=None):
         self.writes, self.tunnels, self.config, self.dns, self.zones, self.rulesets = [], list(tunnels), config, list(dns), zones, rulesets or {}
+        self.bodies = []
 
     def __call__(self, method, path, body=None, allow=()):
         if method != "GET":
             self.writes.append((method, path))
+            self.bodies.append((method, path, body))
             return {"id": "new-tunnel"} if path.endswith("/cfd_tunnel") else {}
         if path == "/accounts":
             return [{"id": "acct"}]
@@ -35,6 +37,8 @@ class Cf:
             return [{"id": "zone", "name": "amforge.com", "account": {"id": "acct"}}] * self.zones
         if "/cfd_tunnel?" in path:
             return self.tunnels
+        if path.endswith("/token"):
+            return "tok-0123456789"
         if path.endswith("/configurations"):
             return {"config": self.config} if self.config is not None else {}
         if "/dns_records" in path:
@@ -91,7 +95,7 @@ def test_existing_different_config_is_never_replaced_without_pins(ingress_file):
     other = {"ingress": [{"hostname": HOST, "service": "http://elsewhere:80"}, {"service": "http_status:404"}]}
     cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config=other)
     with pytest.raises(SystemExit, match="different configuration"):
-        run(cf, ingress_file, apply=True)
+        run(cf, ingress_file, "--expect-tunnel-id", "tid", apply=True)
     assert cf.writes == []
     with pytest.raises(SystemExit, match="needs --expect-tunnel-id"):
         run(cf, ingress_file, "--update-ingress", apply=True)
@@ -162,3 +166,93 @@ def test_prior_must_equal_the_complete_remote_config(ingress_file, tmp_path):
     with pytest.raises(SystemExit, match="different configuration"):
         run(cf, ingress_file, "--update-ingress", "--expect-tunnel-id", "tid", "--prior-ingress", str(pf), apply=True)
     assert cf.writes == []
+
+
+PRIOR_WARP = {"ingress": [{"hostname": HOST, "service": "unix:" + SOCK}, {"service": "http_status:404"}], "warp-routing": {"enabled": True}}
+DNS_OK = [{"type": "CNAME", "content": "tid.cfargotunnel.com", "proxied": True}]
+
+
+@pytest.fixture(autouse=True)
+def lock_dir(tmp_path, monkeypatch):
+    d = tmp_path / "locks"
+    d.mkdir()
+    monkeypatch.setattr(T, "LOCK_DIR", str(d))
+
+
+@pytest.fixture
+def no_token(monkeypatch):
+    monkeypatch.setattr(T, "write_token", lambda path, data: print("token written to", path))
+
+
+def test_applying_to_an_existing_tunnel_needs_the_exact_pinned_id(ingress_file, tmp_path, no_token):
+    # no pin: neither the ingress PUT nor the DNS POST may be issued for a tunnel that already exists
+    cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config={})
+    with pytest.raises(SystemExit, match="pin --expect-tunnel-id"):
+        run(cf, ingress_file, apply=True)
+    assert cf.writes == []
+    cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config=json.load(open(ingress_file)))      # ingress equal, DNS missing
+    with pytest.raises(SystemExit, match="pin --expect-tunnel-id"):
+        run(cf, ingress_file, apply=True)
+    assert cf.writes == []
+    run(cf, ingress_file, "--expect-tunnel-id", "tid", apply=True)                                # pinned: the DNS record is created
+    assert [w[0] for w in cf.writes] == ["POST"]
+    run(Cf(tunnels=[{"id": "tid", "name": TUNNEL}]), ingress_file, apply=False)                    # a dry run needs no pin
+
+
+def test_update_preserves_the_pinned_warp_routing_and_sends_the_full_body(ingress_file, tmp_path, no_token):
+    pf = tmp_path / "prior.json"
+    pf.write_text(json.dumps(PRIOR_WARP))
+    cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config=PRIOR_WARP, dns=DNS_OK)
+    run(cf, ingress_file, "--update-ingress", "--expect-tunnel-id", "tid", "--prior-ingress", str(pf), apply=True)
+    puts = [b for b in cf.bodies if b[0] == "PUT"]
+    want = dict(json.load(open(ingress_file)), **{"warp-routing": {"enabled": True}})
+    assert len(puts) == 1 and puts[0][2] == {"config": want}
+    # the rerun is a no-op once the remote carries the new ingress with warp-routing intact
+    cf2 = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config=want, dns=DNS_OK)
+    run(cf2, ingress_file, "--expect-tunnel-id", "tid", apply=True)
+    assert cf2.writes == []
+
+
+def test_a_config_that_changed_between_read_and_write_is_not_overwritten(ingress_file, tmp_path, no_token):
+    pf = tmp_path / "prior.json"
+    pf.write_text(json.dumps(PRIOR_WARP))
+
+    class Racing(Cf):
+        reads = 0
+
+        def __call__(self, method, path, body=None, allow=()):
+            if method == "GET" and path.endswith("/configurations"):
+                Racing.reads += 1
+                if Racing.reads > 1:                                   # someone else wrote after our preflight read
+                    return {"config": dict(PRIOR_WARP, **{"warp-routing": {"enabled": False}})}
+            return super().__call__(method, path, body, allow)
+    cf = Racing(tunnels=[{"id": "tid", "name": TUNNEL}], config=PRIOR_WARP, dns=DNS_OK)
+    with pytest.raises(SystemExit, match="changed"):
+        run(cf, ingress_file, "--update-ingress", "--expect-tunnel-id", "tid", "--prior-ingress", str(pf), apply=True)
+    assert [w for w in cf.writes if w[0] == "PUT"] == []
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="the credential is root-owned")
+def test_token_replacement_is_complete_unique_and_cleans_up(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "cred"
+    tmp_path.mkdir()
+    dest = tmp_path / "tok"
+    dest.write_text("OLD-CREDENTIAL")
+    real_write = os.write
+    monkeypatch.setattr(T.os, "write", lambda fd, data: real_write(fd, data[:3]))              # a short write per call
+    T.write_token(str(dest), "0123456789abc")                                                    # loops until complete
+    assert dest.read_text() == "0123456789abc" and oct(dest.stat().st_mode & 0o777) == "0o600"
+    assert sorted(os.listdir(tmp_path)) == ["tok"]                                              # no stray temp files
+    monkeypatch.setattr(T.os, "write", lambda fd, data: 0)                                       # a write that makes no progress
+    with pytest.raises(SystemExit, match="incomplete"):
+        T.write_token(str(dest), "NEW-CREDENTIAL")
+    assert dest.read_text() == "0123456789abc" and sorted(os.listdir(tmp_path)) == ["tok"]      # existing credential kept
+
+
+def test_a_second_writer_is_refused_while_one_holds_the_lock(ingress_file, no_token):
+    T.take_lock(TUNNEL)
+    try:
+        with pytest.raises(SystemExit, match="holds the lock"):
+            run(Cf(), ingress_file, apply=True)
+    finally:
+        T.release_locks()

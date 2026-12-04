@@ -352,22 +352,37 @@ class Relay:
         return {"gmail_id": gid}
 
     # --- restriction gate (called by the host tool with the ADMIN bearer, never by Send) ---
+    @staticmethod
+    def _intent(intent):
+        """Normalised compare-and-set the host tool will perform, or None when malformed."""
+        if not (isinstance(intent, dict) and type(intent.get("expect_epoch")) is int and intent.get("mode") in ("off", "pilot", "open")):
+            return None
+        allow = intent.get("allow", [])
+        if not isinstance(allow, list) or not all(isinstance(a, str) for a in allow):
+            return None
+        return {"mode": intent["mode"], "expect_epoch": intent["expect_epoch"],
+                "allow": sorted({a.strip().lower() for a in allow if a.strip()}) if intent["mode"] == "pilot" else []}
+
     def quiesce(self, intent=None):
-        """`intent` = {"mode": ..., "expect_epoch": N}: the exact compare-and-set this restriction will perform. It is stored
-        with the transition so a later `recover` can verify THAT write committed before it reopens the relay."""
+        """`intent` = {"mode", "expect_epoch", "allow"}: the exact compare-and-set this restriction will perform. It is stored
+        with the transition so a later `recover` can verify THAT write committed before it reopens the relay. An identical
+        re-run keeps the transition id; a DIFFERENT intent gets a new id, so a delayed resume from the earlier operation is
+        refused (transition_mismatch)."""
         with self.mutex:                                   # waits for an in-flight submission to finish
             gate = self.st.d["gate"]
-            if not gate["quiesced"]:                       # a repeat (tool re-run) keeps the SAME transition id
+            norm = self._intent(intent)
+            if not gate["quiesced"] or (norm is not None and norm != gate.get("intent")):
                 gate["quiesced"], gate["transition"] = True, uuid.uuid4().hex
-            if isinstance(intent, dict) and type(intent.get("expect_epoch")) is int and intent.get("mode") in ("off", "pilot", "open"):
-                gate["intent"] = {"mode": intent["mode"], "expect_epoch": intent["expect_epoch"]}
+            if norm is not None:
+                gate["intent"] = norm
             self.st.save()
             out = {"quiesced": True, "transition": gate["transition"]}
         self.audit("relay.quiesce", sender=self.ap["mailbox"], transition=out["transition"])
         return out
 
     def resume(self, epoch, transition):
-        """Idempotent: resuming an already-resumed gate is a no-op 200; a stale or foreign transition id is refused."""
+        """Idempotent: resuming an already-resumed gate is a no-op 200; a stale or foreign transition id is refused, and so is
+        an epoch other than the recorded target (expect_epoch + 1)."""
         if type(epoch) is not int or epoch < 0 or not isinstance(transition, str):
             raise Refused("bad_request", 400)
         with self.mutex:
@@ -376,6 +391,9 @@ class Relay:
                 return {"quiesced": False, "min_epoch": gate["min_epoch"]}
             if not hmac.compare_digest(gate["transition"], transition):
                 raise Refused("transition_mismatch", 409)
+            intent = gate.get("intent")
+            if intent and epoch != intent["expect_epoch"] + 1:
+                raise Refused("epoch_mismatch", 409)
             gate["min_epoch"] = max(gate["min_epoch"], epoch)
             gate["quiesced"], gate["transition"] = False, ""
             gate.pop("intent", None)

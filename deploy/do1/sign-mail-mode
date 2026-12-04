@@ -22,6 +22,7 @@ import getpass
 import ipaddress
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -67,6 +68,15 @@ def relay_call(path, body=None):
             return r.status, json.loads(r.read() or b"{}")
     except Exception:
         return 0, {}
+
+
+def ts_key(value):
+    """Docker RFC3339 timestamp -> (epoch seconds, nanoseconds), so same-second values compare chronologically."""
+    m = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z", value or "")
+    if not m:
+        return (0, 0)
+    secs = int(datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp())
+    return (secs, int((m.group(2) or "0").ljust(9, "0")))
 
 
 def sh(args, **kw):
@@ -115,7 +125,7 @@ class Tool:
         while self.clock() < deadline:
             before = self.generation()
             if before[0] == "running":
-                logs = self.run(["docker", "logs", "--since", max(since, before[1]), POLL])   # never earlier than THIS generation's start
+                logs = self.run(["docker", "logs", "--since", max(since, before[1], key=ts_key), POLL])   # never earlier than THIS generation's start
                 if ("mail mode loaded epoch=%d " % epoch) in (logs.stdout + logs.stderr) and self.generation() == before:
                     return True
             self.sleep(1)
@@ -149,7 +159,9 @@ class Tool:
         if not intent:
             print("refused: the relay holds no recorded intent for this transition; re-run `set` with the current epoch (nothing reopened)")
             return 3
-        if int(info["epoch"]) != intent["expect_epoch"] + 1 or info.get("mode") != intent["mode"]:
+        committed_allow = sorted({a.strip().lower() for a in info.get("pilot", "").split(",") if a.strip()})
+        if int(info["epoch"]) != intent["expect_epoch"] + 1 or info.get("mode") != intent["mode"] \
+                or (intent["mode"] == "pilot" and committed_allow != sorted(intent.get("allow") or [])):
             print("refused: the database is not at the result of the recorded change (mode %s epoch %d); the write has not committed or something else changed the mode. "
                   "The relay stays quiesced; re-run `set` with the current epoch." % (intent["mode"], intent["expect_epoch"] + 1))
             return 3
@@ -180,7 +192,8 @@ class Tool:
             if not self.stop_dispatcher():
                 print("refused: send-poll did not stop; nothing changed")
                 return 3
-            code, q = self.relay("/quiesce", {"intent": {"mode": mode, "expect_epoch": expect}})
+            code, q = self.relay("/quiesce", {"intent": {"mode": mode, "expect_epoch": expect,
+                                                         "allow": sorted({a.strip().lower() for a in allow}) if mode == "pilot" else []}})
             if code != 200 or not q.get("transition"):
                 print("refused: the relay did not quiesce; send-poll stays STOPPED (fail safe), nothing changed. Re-run the tool.")
                 return 3

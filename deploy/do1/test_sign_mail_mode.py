@@ -73,7 +73,8 @@ class Relay:
             if not self.quiesce_ok:
                 return 0, {}
             self.quiesced, self.transition = True, self.transition or "t-1"
-            self.intent = (body or {}).get("intent") or self.intent
+            self.sent_intent = (body or {}).get("intent")
+            self.intent = self.sent_intent or self.intent
             return 200, {"quiesced": True, "transition": self.transition}
         if path == "/resume":
             if not self.resume_ok:
@@ -240,3 +241,54 @@ def test_logs_are_scoped_to_the_inspected_generation():
     tool = smm.Tool(run=old_generation_logged, sleep=lambda s: None, clock=lambda: next(ticks), relay=Relay(docker=d))
     d.gen = 2                                                            # the container restarted: StartedAt ...:02Z
     assert tool.applied(2, "2026-12-04T05:00:00Z") is False
+
+
+def test_recover_refuses_when_a_different_pilot_allowlist_won_the_write():
+    # the first interrupted run wanted {a,b}; a re-run recorded {a}; the first write committed and left pilot=a,b
+    d = Docker(mode="pilot", epoch=2, pilot="a@x.test,b@x.test")
+    relay = Relay(docker=d, quiesced=True)
+    relay.intent = {"mode": "pilot", "expect_epoch": 1, "allow": ["a@x.test"]}
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 3 and relay.quiesced and "start" not in d.log
+
+
+def test_recover_accepts_the_exact_recorded_pilot_allowlist():
+    d = Docker(mode="pilot", epoch=2, pilot="b@x.test,A@x.test")
+    relay = Relay(docker=d, quiesced=True)
+    relay.intent = {"mode": "pilot", "expect_epoch": 1, "allow": ["a@x.test", "b@x.test"]}
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 0 and not relay.quiesced
+
+
+def test_set_sends_the_normalised_allowlist_with_the_intent():
+    code, d, relay = run(Docker(mode="open"), "set", "pilot", "--allow", "B@x.test", "--allow", "a@x.test", "--expect-epoch", "1")
+    assert code == 0 and relay.sent_intent == {"mode": "pilot", "expect_epoch": 1, "allow": ["a@x.test", "b@x.test"]}
+
+
+def _same_second_docker(started):
+    d = Docker()
+    orig = d.__call__
+
+    def fake(args, **kw):
+        if args[:2] == ["docker", "inspect"]:
+            return types.SimpleNamespace(returncode=0, stdout="running %s\n" % started, stderr="")
+        if args[:2] == ["docker", "logs"]:
+            since = args[args.index("--since") + 1]
+            # the previous dispatcher acknowledged at 05:00:02.500Z; the current one started at 05:00:02.900Z
+            if smm.ts_key(since) <= smm.ts_key("2026-12-04T05:00:02.500Z"):
+                return types.SimpleNamespace(returncode=0, stdout="mail mode loaded epoch=2 mode=off\n", stderr="")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        return orig(args, **kw)
+    ticks = iter(range(0, 10000, 25))
+    return smm.Tool(run=fake, sleep=lambda s: None, clock=lambda: next(ticks), relay=Relay(docker=d))
+
+
+def test_same_second_restart_does_not_admit_the_previous_acknowledgement():
+    tool = _same_second_docker("2026-12-04T05:00:02.900123456Z")
+    assert tool.applied(2, "2026-12-04T05:00:02Z") is False
+
+
+def test_timestamps_compare_chronologically_at_nanosecond_precision():
+    k = smm.ts_key
+    assert k("2026-12-04T05:00:02Z") < k("2026-12-04T05:00:02.9Z") < k("2026-12-04T05:00:02.900000001Z") < k("2026-12-04T05:00:03Z")
+    assert k("2026-12-04T05:00:02.5Z") == k("2026-12-04T05:00:02.500000000Z")

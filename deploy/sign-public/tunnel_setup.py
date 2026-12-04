@@ -70,7 +70,66 @@ def verify_edge(api, zone, host):
     return True
 
 
+LOCK_DIR = "/run/lock"
+_LOCKS = []
+
+
+def take_lock(tunnel):
+    """One writer at a time per tunnel for --apply; held until main() returns, released if the process dies."""
+    import fcntl
+    fd = os.open(os.path.join(LOCK_DIR, "tunnel_setup-" + tunnel + ".lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise SystemExit("refusing: another tunnel_setup run holds the lock for this tunnel")
+    _LOCKS.append(fd)
+
+
+def release_locks():
+    while _LOCKS:
+        os.close(_LOCKS.pop())
+
+
+def write_token(path, token):
+    """Atomic, complete, root-owned 0600 replacement through a UNIQUE temp file in the destination directory."""
+    import tempfile
+    data = token.encode()
+    d = os.path.dirname(path)
+    os.makedirs(d, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".new", dir=d)
+    try:
+        os.fchmod(fd, 0o600)
+        os.fchown(fd, 0, 0)                                          # root-owned: connectors read it through systemd LoadCredential only
+        done = 0
+        while done < len(data):
+            n = os.write(fd, data[done:])
+            if n <= 0:
+                raise SystemExit("refusing: incomplete credential write; the existing credential is kept")
+            done += n
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+
+
 def main(argv=None, _api=None, _token=None):
+    try:
+        return _main(argv, _api, _token)
+    finally:
+        release_locks()
+
+
+def _main(argv=None, _api=None, _token=None):
     p = argparse.ArgumentParser()
     p.add_argument("--host", required=True)
     p.add_argument("--tunnel", required=True)
@@ -94,6 +153,8 @@ def main(argv=None, _api=None, _token=None):
     want_rules = [{"hostname": a.host, "path": r["regex"], "service": "unix:" + socket_path, "originRequest": {}} for r in PROJECTION]
     if ingress != {"ingress": want_rules + [{"service": "http_status:404"}]}:
         raise SystemExit("refusing: --ingress does not equal the projection generated from routes.py for this host and socket")
+    if a.apply:
+        take_lock(a.tunnel)
     api = _api or make_api(_token or get_token())
 
     def write(method, path, body, what):
@@ -112,11 +173,14 @@ def main(argv=None, _api=None, _token=None):
     if len(tun) > 1 or len(recs) > 1 or (a.expect_tunnel_id and not tun) or (tun and a.expect_tunnel_id and tun[0]["id"] != a.expect_tunnel_id):
         raise SystemExit("refusing: ambiguous or unexpected tunnel/DNS lookup (pin --expect-tunnel-id)")
     tid = tun[0]["id"] if tun else None
+    if a.apply and tid and a.expect_tunnel_id != tid:
+        raise SystemExit("refusing: the tunnel already exists; applying anything to it needs --expect-tunnel-id equal to the discovered id (pin --expect-tunnel-id)")
     want = {"type": "CNAME", "name": a.host, "content": f"{tid or 'NEW'}.cfargotunnel.com", "proxied": True,
             "comment": "AmForge Sign public recipient origin (tunnel " + a.tunnel + ")"}
     if recs and not (tid and recs[0]["type"] == "CNAME" and recs[0]["content"] == want["content"] and recs[0].get("proxied")):
         raise SystemExit(f"{a.host} already exists as {recs[0]['type']} {recs[0]['content']}: not touching it, nothing changed")
     put_ingress = True
+    have = {}
     if tid:
         have = (api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations") or {}).get("config") or {}
         existing = have.get("ingress") or []
@@ -136,7 +200,14 @@ def main(argv=None, _api=None, _token=None):
         tid = write("POST", f"/accounts/{acct}/cfd_tunnel", {"name": a.tunnel, "config_src": "cloudflare"}, "create tunnel").get("id", "DRY")
         print("tunnel", "created:" if a.apply else "would be created:", a.tunnel)
     if put_ingress:
-        write("PUT", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations", {"config": ingress}, f"ingress: {len(ingress['ingress']) - 1} anchored routes + 404")
+        body = dict(ingress)
+        if have.get("warp-routing") is not None:
+            body["warp-routing"] = have["warp-routing"]                 # the pinned remote value survives the update
+        if a.apply and tid != "DRY":
+            now = (api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations") or {}).get("config") or {}
+            if now != have:                                           # read-to-write interval: nobody else may have changed it
+                raise SystemExit("refusing: the tunnel configuration changed since the preflight read; nothing written, re-run")
+        write("PUT", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations", {"config": body}, f"ingress: {len(ingress['ingress']) - 1} anchored routes + 404")
     if recs:
         print("dns ok")
     else:
@@ -150,16 +221,7 @@ def main(argv=None, _api=None, _token=None):
         if incomplete:
             print("edge controls NOT verified: need ENABLED rules scoped exactly to the host for config (transforms off), cache bypass and rate limiting; set them in the dashboard")
     if a.apply:
-        t = api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/token")
-        os.makedirs(os.path.dirname(a.token_file), exist_ok=True)
-        tmp = a.token_file + ".new"                                  # atomic replace: a failed write keeps the existing credential
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        os.fchmod(fd, 0o600)
-        os.fchown(fd, 0, 0)                                          # root-owned: connectors read it through systemd LoadCredential only
-        os.write(fd, t.encode())
-        os.fsync(fd)
-        os.close(fd)
-        os.replace(tmp, a.token_file)
+        write_token(a.token_file, api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/token"))
         print("tunnel token written to", a.token_file, "(0600)")
     print(json.dumps({"tunnel_id": tid, "applied": a.apply, "edge_rules_verified": verified}))
     if a.edge_rules and incomplete:

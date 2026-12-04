@@ -400,10 +400,32 @@ def test_dsn_with_body_text_message_id_and_split_scopes_is_not_a_hit():
 def test_quiesce_records_the_intent_and_resume_clears_it(env):
     r = env.make()
     q = r.quiesce({"mode": "off", "expect_epoch": 4})
-    assert r.gate_status()["intent"] == {"mode": "off", "expect_epoch": 4}
-    r.quiesce({"mode": "open", "expect_epoch": 9})                      # a repeat keeps the transition; the latest intent wins
-    assert r.gate_status()["transition"] == q["transition"]
+    assert r.gate_status()["intent"] == {"mode": "off", "expect_epoch": 4, "allow": []}
+    assert r.quiesce({"mode": "off", "expect_epoch": 4})["transition"] == q["transition"]    # an identical re-run keeps the id
     r.resume(5, q["transition"])
     assert r.gate_status()["intent"] is None
     r.quiesce({"mode": "bogus", "expect_epoch": "x"})
     assert r.gate_status()["intent"] is None
+
+
+def test_a_changed_intent_rotates_the_transition_so_a_delayed_resume_is_refused(env):
+    r = env.make()
+    first = r.quiesce({"mode": "pilot", "expect_epoch": 1, "allow": ["B@x.test", "a@x.test"]})
+    assert r.gate_status()["intent"]["allow"] == ["a@x.test", "b@x.test"]          # normalised: lower-case, sorted
+    second = r.quiesce({"mode": "pilot", "expect_epoch": 2, "allow": ["a@x.test"]})
+    assert second["transition"] != first["transition"]
+    with pytest.raises(R.Refused) as e:                                             # the first operation's delayed resume
+        r.resume(2, first["transition"])
+    assert e.value.code == "transition_mismatch" and r.gate_status()["quiesced"]
+    other = r.quiesce({"mode": "pilot", "expect_epoch": 2, "allow": ["z@x.test"]})   # same epoch, different list: also a new transition
+    assert other["transition"] != second["transition"]
+
+
+def test_resume_must_carry_the_recorded_target_epoch(env):
+    r = env.make()
+    q = r.quiesce({"mode": "off", "expect_epoch": 4})
+    with pytest.raises(R.Refused) as e:
+        r.resume(9, q["transition"])                                                # not expect_epoch + 1
+    assert e.value.code == "epoch_mismatch" and r.gate_status()["quiesced"] and r.gate_status()["min_epoch"] != 9
+    r.resume(5, q["transition"])
+    assert not r.gate_status()["quiesced"]
