@@ -115,7 +115,7 @@ class Tool:
         while self.clock() < deadline:
             before = self.generation()
             if before[0] == "running":
-                logs = self.run(["docker", "logs", "--since", since, POLL])
+                logs = self.run(["docker", "logs", "--since", max(since, before[1]), POLL])   # never earlier than THIS generation's start
                 if ("mail mode loaded epoch=%d " % epoch) in (logs.stdout + logs.stderr) and self.generation() == before:
                     return True
             self.sleep(1)
@@ -145,6 +145,14 @@ class Tool:
         if cur.returncode != 0 or "epoch" not in info:
             print("refused: cannot read the current mode")
             return 3
+        intent = gate.get("intent")
+        if not intent:
+            print("refused: the relay holds no recorded intent for this transition; re-run `set` with the current epoch (nothing reopened)")
+            return 3
+        if int(info["epoch"]) != intent["expect_epoch"] + 1 or info.get("mode") != intent["mode"]:
+            print("refused: the database is not at the result of the recorded change (mode %s epoch %d); the write has not committed or something else changed the mode. "
+                  "The relay stays quiesced; re-run `set` with the current epoch." % (intent["mode"], intent["expect_epoch"] + 1))
+            return 3
         if self.state() != "running":
             self.run(["docker", "start", POLL])
         started = self.generation()[1] or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -172,7 +180,7 @@ class Tool:
             if not self.stop_dispatcher():
                 print("refused: send-poll did not stop; nothing changed")
                 return 3
-            code, q = self.relay("/quiesce", {})
+            code, q = self.relay("/quiesce", {"intent": {"mode": mode, "expect_epoch": expect}})
             if code != 200 or not q.get("transition"):
                 print("refused: the relay did not quiesce; send-poll stays STOPPED (fail safe), nothing changed. Re-run the tool.")
                 return 3

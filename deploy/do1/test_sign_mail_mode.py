@@ -61,24 +61,26 @@ class Relay:
     def __init__(self, quiesce_ok=True, resume_ok=True, quiesced=False, docker=None):
         self.calls, self.quiesce_ok, self.resume_ok = [], quiesce_ok, resume_ok
         self.quiesced, self.transition, self.min_epoch, self.docker = quiesced, "t-1" if quiesced else "", 0, docker
+        self.intent = {"mode": "off", "expect_epoch": 1} if quiesced else None
 
     def __call__(self, path, body=None):
         self.calls.append(path.strip("/") + (":%d" % body["epoch"] if body and "epoch" in body else ""))
         if self.docker is not None:
             self.docker.log.append(self.calls[-1])
         if path == "/gate":
-            return 200, {"quiesced": self.quiesced, "min_epoch": self.min_epoch, "transition": self.transition}
+            return 200, {"quiesced": self.quiesced, "min_epoch": self.min_epoch, "transition": self.transition, "intent": self.intent}
         if path == "/quiesce":
             if not self.quiesce_ok:
                 return 0, {}
             self.quiesced, self.transition = True, self.transition or "t-1"
+            self.intent = (body or {}).get("intent") or self.intent
             return 200, {"quiesced": True, "transition": self.transition}
         if path == "/resume":
             if not self.resume_ok:
                 return 0, {}
             if self.quiesced and body["transition"] != self.transition:
                 return 409, {"error": "transition_mismatch"}
-            self.quiesced, self.min_epoch = False, max(self.min_epoch, body["epoch"])
+            self.quiesced, self.min_epoch, self.intent = False, max(self.min_epoch, body["epoch"]), None
             return 200, {}
 
 
@@ -199,3 +201,42 @@ def test_second_holder_refuses_with_no_wait():
                                     ("http://relay.example", False), ("http://8.8.8.8", False), ("ftp://127.0.0.1", False)])
 def test_admin_client_only_talks_https_or_tailnet(url, ok):
     assert smm.check_url(url) is ok
+
+
+def test_recover_refuses_when_the_recorded_change_has_not_committed():
+    d = Docker(mode="open", epoch=1)                                  # the CAS (open@1 -> off@2) never landed
+    relay = Relay(docker=d, quiesced=True)
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 3 and relay.quiesced and relay.min_epoch == 0 and "start" not in d.log
+
+
+def test_recover_refuses_when_something_else_changed_the_mode():
+    d = Docker(mode="pilot", epoch=2)                                 # epoch matches, mode does not
+    relay = Relay(docker=d, quiesced=True)
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 3 and relay.quiesced
+
+
+def test_recover_without_a_recorded_intent_never_reopens():
+    d = Docker(mode="off", epoch=2)
+    relay = Relay(docker=d, quiesced=True)
+    relay.intent = None
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 3 and relay.quiesced
+
+
+def test_logs_are_scoped_to_the_inspected_generation():
+    d = Docker()
+    orig = d.__call__
+    def old_generation_logged(args, **kw):
+        if args[:2] == ["docker", "logs"]:
+            since = args[args.index("--since") + 1]
+            # the previous generation (started 05:00:01Z) logged epoch 2; the current one (05:00:02Z) has logged nothing
+            if since < "2026-12-04T05:00:02Z":
+                return types.SimpleNamespace(returncode=0, stdout="mail mode loaded epoch=2 mode=off\n", stderr="")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        return orig(args, **kw)
+    ticks = iter(range(0, 10000, 25))
+    tool = smm.Tool(run=old_generation_logged, sleep=lambda s: None, clock=lambda: next(ticks), relay=Relay(docker=d))
+    d.gen = 2                                                            # the container restarted: StartedAt ...:02Z
+    assert tool.applied(2, "2026-12-04T05:00:00Z") is False

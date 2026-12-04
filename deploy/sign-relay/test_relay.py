@@ -395,3 +395,15 @@ def test_dsn_with_body_text_message_id_and_split_scopes_is_not_a_hit():
     assert R.parse_dsn(forged)["original_id"] == MID                      # a Message-ID in the human text part is never read
     two = dsn_bytes(MID).replace(b"--B--", b"--B\r\nContent-Type: text/rfc822-headers\r\n\r\nMessage-ID: <other@amforge.com>\r\n\r\n--B--")
     assert R.parse_dsn(two) is None                                       # two returned-header sections are ambiguous
+
+
+def test_quiesce_records_the_intent_and_resume_clears_it(env):
+    r = env.make()
+    q = r.quiesce({"mode": "off", "expect_epoch": 4})
+    assert r.gate_status()["intent"] == {"mode": "off", "expect_epoch": 4}
+    r.quiesce({"mode": "open", "expect_epoch": 9})                      # a repeat keeps the transition; the latest intent wins
+    assert r.gate_status()["transition"] == q["transition"]
+    r.resume(5, q["transition"])
+    assert r.gate_status()["intent"] is None
+    r.quiesce({"mode": "bogus", "expect_epoch": "x"})
+    assert r.gate_status()["intent"] is None

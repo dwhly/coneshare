@@ -144,3 +144,21 @@ def test_edge_controls_are_verified_not_assumed(ingress_file):
     other = json.loads(json.dumps(good))
     other["http_config_settings"]["rules"][0]["expression"] = '(http.host eq "evil.amforge.com")'
     assert T.verify_edge(Cf(rulesets=other), "zone", HOST) is False
+
+
+def test_a_mismatched_expected_id_refuses_even_without_update(ingress_file):
+    cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}])
+    with pytest.raises(SystemExit, match="ambiguous or unexpected"):
+        run(cf, ingress_file, "--expect-tunnel-id", "someone-elses", apply=True)
+    assert cf.writes == []
+
+
+def test_prior_must_equal_the_complete_remote_config(ingress_file, tmp_path):
+    prior = {"ingress": [{"hostname": HOST, "service": "unix:" + SOCK}, {"service": "http_status:404"}]}
+    pf = tmp_path / "prior.json"
+    pf.write_text(json.dumps(prior))
+    remote = dict(prior, **{"warp-routing": {"enabled": False}})              # the remote carries a key the prior omits
+    cf = Cf(tunnels=[{"id": "tid", "name": TUNNEL}], config=remote, dns=[{"type": "CNAME", "content": "tid.cfargotunnel.com", "proxied": True}])
+    with pytest.raises(SystemExit, match="different configuration"):
+        run(cf, ingress_file, "--update-ingress", "--expect-tunnel-id", "tid", "--prior-ingress", str(pf), apply=True)
+    assert cf.writes == []

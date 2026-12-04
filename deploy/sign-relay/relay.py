@@ -352,11 +352,15 @@ class Relay:
         return {"gmail_id": gid}
 
     # --- restriction gate (called by the host tool with the ADMIN bearer, never by Send) ---
-    def quiesce(self):
+    def quiesce(self, intent=None):
+        """`intent` = {"mode": ..., "expect_epoch": N}: the exact compare-and-set this restriction will perform. It is stored
+        with the transition so a later `recover` can verify THAT write committed before it reopens the relay."""
         with self.mutex:                                   # waits for an in-flight submission to finish
             gate = self.st.d["gate"]
             if not gate["quiesced"]:                       # a repeat (tool re-run) keeps the SAME transition id
                 gate["quiesced"], gate["transition"] = True, uuid.uuid4().hex
+            if isinstance(intent, dict) and type(intent.get("expect_epoch")) is int and intent.get("mode") in ("off", "pilot", "open"):
+                gate["intent"] = {"mode": intent["mode"], "expect_epoch": intent["expect_epoch"]}
             self.st.save()
             out = {"quiesced": True, "transition": gate["transition"]}
         self.audit("relay.quiesce", sender=self.ap["mailbox"], transition=out["transition"])
@@ -374,6 +378,7 @@ class Relay:
                 raise Refused("transition_mismatch", 409)
             gate["min_epoch"] = max(gate["min_epoch"], epoch)
             gate["quiesced"], gate["transition"] = False, ""
+            gate.pop("intent", None)
             self.st.save()
         self.audit("relay.resume", sender=self.ap["mailbox"], min_epoch=epoch)
         return {"quiesced": False, "min_epoch": epoch}
@@ -381,7 +386,7 @@ class Relay:
     def gate_status(self):
         with self.mutex:
             g = self.st.d["gate"]
-            return {"quiesced": g["quiesced"], "min_epoch": g["min_epoch"], "transition": g["transition"]}
+            return {"quiesced": g["quiesced"], "min_epoch": g["min_epoch"], "transition": g["transition"], "intent": g.get("intent")}
 
     # --- status ---
     def status(self, message_id):
@@ -507,7 +512,7 @@ def make_handler(relay, token, admin_token=None):
                 try:
                     n = int(self.headers.get("Content-Length", "0"))
                     data = json.loads(self.rfile.read(n) or b"{}") if 0 <= n <= 4096 else {}
-                    return self._reply(200, relay.quiesce() if path == "/quiesce" else relay.resume(data.get("epoch"), data.get("transition")))
+                    return self._reply(200, relay.quiesce(data.get("intent")) if path == "/quiesce" else relay.resume(data.get("epoch"), data.get("transition")))
                 except Refused as exc:
                     return self._reply(exc.status, {"error": exc.code})
                 except ValueError:

@@ -109,7 +109,7 @@ def main(argv=None, _api=None, _token=None):
     # ---- preflight: every read, every refusal, BEFORE any write ----
     recs = api("GET", f"/zones/{zone}/dns_records?name={a.host}")
     tun = [t for t in api("GET", f"/accounts/{acct}/cfd_tunnel?is_deleted=false&name={a.tunnel}") if t["name"] == a.tunnel]
-    if len(tun) > 1 or len(recs) > 1 or (a.expect_tunnel_id and not tun) or (tun and a.update_ingress and tun[0]["id"] != a.expect_tunnel_id):
+    if len(tun) > 1 or len(recs) > 1 or (a.expect_tunnel_id and not tun) or (tun and a.expect_tunnel_id and tun[0]["id"] != a.expect_tunnel_id):
         raise SystemExit("refusing: ambiguous or unexpected tunnel/DNS lookup (pin --expect-tunnel-id)")
     tid = tun[0]["id"] if tun else None
     want = {"type": "CNAME", "name": a.host, "content": f"{tid or 'NEW'}.cfargotunnel.com", "proxied": True,
@@ -120,14 +120,14 @@ def main(argv=None, _api=None, _token=None):
     if tid:
         have = (api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations") or {}).get("config") or {}
         existing = have.get("ingress") or []
-        if have and set(have) - {"ingress"} - {"warp-routing"}:
+        if have and set(have) - {"ingress", "warp-routing"}:
             raise SystemExit("the tunnel carries other configuration (" + ",".join(sorted(set(have) - {"ingress"})) + "): refusing to replace it")
         if existing == ingress["ingress"]:
             put_ingress = False
             print("ingress already equal: no-op")
         elif existing or have:
             prior = json.load(open(a.prior_ingress)) if a.prior_ingress else None
-            if not (a.update_ingress and prior is not None and {"ingress": existing} == prior and (have.get("warp-routing") in (None, {"enabled": False}))):
+            if not (a.update_ingress and prior is not None and have == prior):                # the COMPLETE config, every key
                 raise SystemExit("the tunnel already has a different configuration: refusing (update only a config that EQUALS --prior-ingress, with --expect-tunnel-id)")
     # ---- writes (additive, idempotent) ----
     if tid:
@@ -152,11 +152,14 @@ def main(argv=None, _api=None, _token=None):
     if a.apply:
         t = api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/token")
         os.makedirs(os.path.dirname(a.token_file), exist_ok=True)
-        fd = os.open(a.token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        os.fchmod(fd, 0o600)                                         # also when the file already existed
+        tmp = a.token_file + ".new"                                  # atomic replace: a failed write keeps the existing credential
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.fchmod(fd, 0o600)
         os.fchown(fd, 0, 0)                                          # root-owned: connectors read it through systemd LoadCredential only
         os.write(fd, t.encode())
+        os.fsync(fd)
         os.close(fd)
+        os.replace(tmp, a.token_file)
         print("tunnel token written to", a.token_file, "(0600)")
     print(json.dumps({"tunnel_id": tid, "applied": a.apply, "edge_rules_verified": verified}))
     if a.edge_rules and incomplete:
