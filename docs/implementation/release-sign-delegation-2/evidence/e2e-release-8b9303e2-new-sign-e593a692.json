@@ -1,0 +1,65 @@
+{
+  "sign_image": "sha256:e593a6929fc9efa1b5e35f22cb1cc2474d9571fdba87b4ca23199f2253415936",
+  "send_revision": "8b9303e20467d3949f5efe816abb6545b8134dcc",
+  "steps": [
+    {
+      "step": "request_a_released",
+      "envelope": "envelope_yabwxdhckitxrksa"
+    },
+    {
+      "step": "grant",
+      "public_id": "DG-6RKTVK0M"
+    },
+    {
+      "step": "sign_for",
+      "op": "cd6a7b18-a321-4a29-92af-401fd6ec3f25",
+      "state": "signed"
+    },
+    {
+      "step": "timestamps",
+      "manifest_sealed": {
+        "time": "2026-12-04T08:34:20+00:00",
+        "serial": "285d1ff99417f655b928c23428e8ebf9"
+      },
+      "sealed_pdf": {
+        "document_timestamp": {
+          "time": "2026-12-04T08:34:20+00:00",
+          "serial": "6f8c6083f851d4aaf66cb6fd6c261c39"
+        },
+        "seal_signature_timestamp": {
+          "time": "2026-12-04T08:34:20+00:00",
+          "serial": "285d1ff99417f655b928c23428e8ebf9"
+        }
+      },
+      "delegation_certificate": {
+        "document_timestamp": {
+          "time": "2026-12-04T08:34:27+00:00",
+          "serial": "20c74bd84bc240537917151a1bbafe4f"
+        }
+      }
+    },
+    {
+      "step": "sign_certificate_line",
+      "delegate_line": false,
+      "grant_on_line": false,
+      "hash_line": true
+    },
+    {
+      "step": "certificate",
+      "mark": "Signed for Dan Example by Becki Example (authorized)"
+    },
+    {
+      "step": "fenced",
+      "op": "9727fd42-1f21-4471-92a4-6d192e688be0",
+      "error": "outcome_unknown"
+    },
+    {
+      "step": "refused_after_revoke",
+      "code": "revoked"
+    },
+    {
+      "step": "void",
+      "native_status": "CANCELLED"
+    }
+  ]
+}

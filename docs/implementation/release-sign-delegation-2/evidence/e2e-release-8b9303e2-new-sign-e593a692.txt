@@ -1,0 +1,220 @@
+ Container fleet-e2e-dg2-send-e2e-run-af4ca5f5aabf Creating 
+ Container fleet-e2e-dg2-send-e2e-run-af4ca5f5aabf Created 
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_sign_for_lifecycle_against_pinned_image _________________
+
+real = <pytest_django.fixtures.SettingsWrapper object at 0x782953b05d30>
+
+    def test_sign_for_lifecycle_against_pinned_image(real):
+        from dealroom_sign import sign_for, storage, timestamps
+        from dealroom_sign.client import Documenso
+        from dealroom_sign.counterparty_mail import final_files
+        from dealroom_sign.models import DelegatedSigning, ExecutedArtifact, SignCredential, SigningGrant, Workflow
+        settings = real
+        digest = os.environ['SIGN_E2E_IMAGE_DIGEST']
+        report = {'sign_image': digest, 'send_revision': os.environ.get('SEND_REVISION', ''), 'steps': []}
+        note = lambda step, **data: report['steps'].append({'step': step, **data})       # noqa: E731
+    
+        # ---- the provisioning record names THIS Sign image, and the TSA is ready
+        assert settings.SIGN_IMAGE_DIGEST == digest and settings.SIGN_DELEGATION_CERTIFICATE['tested_image_digest'] == digest
+        assert timestamps.ready() and sign_for.provisioned()
+        tag = uuid.uuid4().hex[:8]
+        people, room, document = seed(settings, tag)
+        dan, becki = people['dan'].email, people['becki'].email
+    
+        # ---- request A reaches Dan's slot in real Sign
+        row_a = request(people, room, document('Agreement A'), tag, 'a')
+        row_a = drive(row_a, lambda r: r.workflow.state == 'awaiting_signature' and slot(r) is not None)
+        access_a = slot(row_a)
+        note('request_a_released', envelope=row_a.workflow.envelope_id)
+    
+        # ---- grant: Dan (principal) gives Becki authority, from a human board session
+        given = board_call(settings, 'POST', PREFIX + '/delegation/grants', dan,
+                           {'delegate_login': becki, 'scope_kind': 'all', 'notify_principal': True, 'idempotency_key': 'g-' + tag})
+        assert given.status_code == 201, given.content
+        grant = SigningGrant.objects.get(public_id=given.data['public_id'])
+        note('grant', public_id=grant.public_id)
+    
+        # ---- sign-for on A: Becki's panel, then the decision, then the real dispatcher against real Sign
+        url_a = f'{PREFIX}/requests/{row_a.pk}/signers/{access_a.pk}/sign-for'
+        panel = board_call(settings, 'GET', url_a, becki)
+        assert panel.status_code == 200 and panel.data['blocked'] is None, panel.data
+        assert panel.data['mark_text'] and panel.data['disclosure']['hash']
+        decided = board_call(settings, 'POST', url_a, becki, {'values': {}, 'disclosure_hash': panel.data['disclosure']['hash'],
+            'pages_viewed': [1], 'client': {'ip': '100.64.0.9', 'user_agent': 'fleet-e2e/1'}, 'idempotency_key': 's-' + tag})
+        assert decided.status_code == 202, decided.content
+        op = DelegatedSigning.objects.get(pk=decided.data['op_id'])
+        op = wait('sign-for dispatch', lambda: settled(op.pk, ('decided', 'staging', 'completing')), timeout=180, every=1)
+        assert op.state == 'signed', (op.state, op.error)
+        note('sign_for', op=str(op.pk), state=op.state)
+    
+        # ---- Sign seals with its TSA; Send verifies both seal checks, then files the evidence
+        row_a = drive(row_a, lambda r: r.workflow.state == 'done', timeout=420)
+        work_a = row_a.workflow
+        artifacts = {a.kind: a for a in ExecutedArtifact.objects.filter(workflow=work_a)}
+        assert {'sealed_pdf', 'certificate', 'audit', 'delegation_certificate'} <= set(artifacts), sorted(artifacts)
+        for kind in ('sealed_pdf', 'delegation_certificate'):
+            assert artifacts[kind].tsa_time and artifacts[kind].tsa_serial, kind          # timestamps on both artifacts
+        files = dict(zip(['final', 'certificate', 'delegation_certificate'], [c for _, c in final_files(slot(row_a))]))
+        sealed, delegation_pdf = files['final'], files['delegation_certificate']
+        assert hashlib.sha256(sealed).hexdigest() == artifacts['sealed_pdf'].sha256
+        assert hashlib.sha256(delegation_pdf).hexdigest() == artifacts['delegation_certificate'].sha256
+        assert timestamps.has_document_timestamp(sealed)                       # Sign's B-LTA layout, accepted by both checks
+        assert storage.verify_seal(sealed)['signature_valid'] and timestamps.verify_seal(sealed)['serial'] == artifacts['sealed_pdf'].tsa_serial
+        sealed_tokens = verify_independently('sealed_pdf', sealed, settings.SIGN_TSA_ROOTS)
+        cert_tokens = verify_independently('delegation_certificate', delegation_pdf, settings.SIGN_TSA_ROOTS)
+        # The manifest's (time, serial) is ONE token's own pair: the one Send's seal check recorded.
+        recorded = (artifacts['sealed_pdf'].tsa_time, artifacts['sealed_pdf'].tsa_serial)
+        assert recorded in sealed_tokens.values(), (recorded, sealed_tokens)
+        assert (artifacts['delegation_certificate'].tsa_time, artifacts['delegation_certificate'].tsa_serial) \
+            == cert_tokens['document_timestamp'], cert_tokens
+        note('timestamps', manifest_sealed={'time': recorded[0].isoformat(), 'serial': recorded[1]},
+             sealed_pdf={k: {'time': t.isoformat(), 'serial': n} for k, (t, n) in sealed_tokens.items()},
+             delegation_certificate={k: {'time': t.isoformat(), 'serial': n} for k, (t, n) in cert_tokens.items()})
+    
+        # ---- the certificate: the mark is rendered on the sealed page; Sign's certificate carries its delegation line;
+        #      the Dealroom delegation certificate names the grant, both people and the sealed file's hash
+        page = text_of(sealed)
+        assert op.plan['mark_text'] in ' '.join(page.split()), 'delegation mark not rendered on the sealed PDF'
+        # Sign's own certificate line (EDD §7.2, Sign fork `chief/certificate/extras-core.ts` `certificateLine`/`hashLine`):
+        # checked here, asserted at the END so one run also proves every later step on this image.
+        sign_certificate = ' '.join(text_of(files['certificate']).split())
+        sign_line = {'delegate_line': f'Signed by {DELEGATE} ({becki}) for {PRINCIPAL}' in sign_certificate,
+                     'grant_on_line': grant.public_id in sign_certificate,
+                     'hash_line': 'Document as sent' in sign_certificate}
+        note('sign_certificate_line', **sign_line)
+        ours = ' '.join(text_of(delegation_pdf).split())
+        assert grant.public_id in ours and PRINCIPAL in ours and DELEGATE in ours
+        assert artifacts['sealed_pdf'].sha256[:16] in ours.replace(' ', '') or artifacts['sealed_pdf'].sha256 in ours.replace(' ', '')
+        note('certificate', mark=op.plan['mark_text'])
+    
+        # ---- request B: a sign-for whose dispatch stalls past its budget is fenced (the case Void exists for)
+        row_b = drive(request(people, room, document('Agreement B'), tag, 'b'),
+                      lambda r: r.workflow.state == 'awaiting_signature' and slot(r) is not None)
+        access_b = slot(row_b)
+        url_b = f'{PREFIX}/requests/{row_b.pk}/signers/{access_b.pk}/sign-for'
+        panel_b = board_call(settings, 'GET', url_b, becki)
+        assert panel_b.status_code == 200 and panel_b.data['blocked'] is None, panel_b.data
+        decided_b = board_call(settings, 'POST', url_b, becki, {'values': {}, 'disclosure_hash': panel_b.data['disclosure']['hash'],
+            'pages_viewed': [1], 'client': {'ip': '100.64.0.9', 'user_agent': 'fleet-e2e/1'}, 'idempotency_key': 'sb-' + tag})
+        assert decided_b.status_code == 202, decided_b.content
+        op_b = DelegatedSigning.objects.get(pk=decided_b.data['op_id'])
+    
+        class Dies(sign_for.NativeGateway):
+            """The worker process dies right after its first native write landed (the marks exist in Sign)."""
+            def create_marks(self, specs):
+                created = super().create_marks(specs)
+                raise WorkerDied(created)
+        with pytest.raises(WorkerDied):
+            sign_for.advance(op_b, Dies(access_b, '100.64.0.9', 'fleet-e2e/1'))
+        assert DelegatedSigning.objects.get(pk=op_b.pk).dispatched_at is not None
+        time.sleep(sign_for.DEADLINE_SECONDS + 2)                                    # nobody picks it up within its budget
+        op_b = wait('fence', lambda: settled(op_b.pk, ('decided', 'staging')), timeout=90, every=1)
+        assert op_b.state == 'fenced', (op_b.state, op_b.error)
+        note('fenced', op=str(op_b.pk), error=op_b.error)
+    
+        # ---- revoke, then refusal
+        revoked = board_call(settings, 'POST', f'{PREFIX}/delegation/grants/{grant.pk}/revoke', dan, {})
+        assert revoked.status_code == 200 and revoked.data.get('revoked_at'), revoked.content
+        row_c = drive(request(people, room, document('Agreement C'), tag, 'c'),
+                      lambda r: r.workflow.state == 'awaiting_signature' and slot(r) is not None)
+        url_c = f'{PREFIX}/requests/{row_c.pk}/signers/{slot(row_c).pk}/sign-for'
+        assert board_call(settings, 'GET', url_c, becki).data['blocked']['code'] == 'no_grant'
+        refused = board_call(settings, 'POST', url_c, becki, {'values': {}, 'disclosure_hash': 'f' * 64, 'pages_viewed': [1],
+            'client': {'ip': '100.64.0.9', 'user_agent': 'fleet-e2e/1'}, 'idempotency_key': 'sc-' + tag})
+        assert refused.status_code == 409 and refused.data['code'] == 'revoked', refused.content
+        assert not DelegatedSigning.objects.filter(access__workflow=row_c.workflow).exists()
+        note('refused_after_revoke', code=refused.data['code'])
+    
+        # ---- Void B (the principal), then the dispatcher cancels it in real Sign; nothing is published for B
+        voided = board_call(settings, 'POST', f'{PREFIX}/requests/{row_b.pk}/delegation/void', dan)
+        assert voided.status_code == 200 and voided.data['voided'], voided.content
+        wait('native cancel', lambda: (sign_for.run_once(), Workflow.objects.get(pk=row_b.workflow_id).state == 'cancelled')[1], timeout=120, every=2)
+        with Documenso(SignCredential.objects.get(owner=people['owner'])) as client:
+            native = client.get(row_b.workflow.envelope_id)
+        assert native['status'] in ('CANCELLED', 'REJECTED') or native.get('deletedAt'), native.get('status')
+        assert not ExecutedArtifact.objects.filter(workflow_id=row_b.workflow_id).exists()
+        assert DelegatedSigning.objects.get(pk=op_b.pk).state == 'terminal'
+        note('void', native_status=native['status'])
+    
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / f'e2e-{tag}.json').write_text(json.dumps(report, indent=2, default=str))
+        (OUT / f'e2e-{tag}-sealed.pdf').write_bytes(sealed)
+        (OUT / f'e2e-{tag}-delegation-certificate.pdf').write_bytes(delegation_pdf)
+        (OUT / f'e2e-{tag}-sign-certificate.pdf').write_bytes(files['certificate'])
+        # The provisioning record may name this Sign image only if Sign renders its delegation line (EDD amendment 1 R4).
+>       assert all(sign_line.values()), f'Sign certificate has no delegation line on this image: {sign_line}'
+E       AssertionError: Sign certificate has no delegation line on this image: {'delegate_line': False, 'grant_on_line': False, 'hash_line': True}
+E       assert False
+E        +  where False = all(dict_values([False, False, True]))
+E        +    where dict_values([False, False, True]) = <built-in method values of dict object at 0x782949ef8380>()
+E        +      where <built-in method values of dict object at 0x782949ef8380> = {'delegate_line': False, 'grant_on_line': False, 'hash_line': True}.values
+
+dealroom_sign/tests/test_pinned_image_e2e.py:369: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-04 08:34:28,547 [INFO] celery.app.trace:128 info() - Task documents.tasks.generate_pdf_pages_task[7c5ea32a-25d5-4dc5-a284-6fcc455dd5c2] succeeded in 0.6225347218569368s: None
+2026-12-04 08:34:28,898 [INFO] celery.app.trace:128 info() - Task documents.tasks.generate_pdf_pages_task[bd1595d5-efe9-4296-9408-08ec4f7df15c] succeeded in 0.34356930712237954s: None
+2026-12-04 08:34:29,488 [INFO] celery.app.trace:128 info() - Task documents.tasks.generate_pdf_pages_task[0e8aa539-0954-4800-8e2f-547dc2f2fb81] succeeded in 0.585512227145955s: None
+2026-12-04 08:34:29,730 [INFO] celery.app.trace:128 info() - Task documents.tasks.generate_pdf_pages_task[71cc0445-2275-4855-8c9e-a93b91e59a89] succeeded in 0.23560555279254913s: None
+2026-12-04 08:34:33,424 [WARNING] pyhanko.sign.validation.generic_cms:1227 _warn() - Validation error [cert context: Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US]: The X.509 certificate provided is self-signed - "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US"
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/__init__.py", line 31, in find_valid_path
+    async for candidate_path in paths:
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/registry.py", line 758, in __anext__
+    raise PathBuildingError(
+pyhanko_certvalidator.errors.PathBuildingError: Unable to build a validation path for the certificate "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US" - no issuer matching "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US" was found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/pyhanko/sign/validation/generic_cms.py", line 1232, in handle_certvalidator_errors
+    return CertvalidatorOperationResult(success_result=await coro)
+                                                       ^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pyhanko/sign/validation/generic_cms.py", line 626, in _check
+    path: ValidationPath = await find_valid_path(
+                           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/__init__.py", line 41, in find_valid_path
+    raise InvalidCertificateError(
+pyhanko_certvalidator.errors.InvalidCertificateError: The X.509 certificate provided is self-signed - "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US"
+2026-12-04 08:35:16,955 [WARNING] django.request:253 log_response() - Conflict: /api/v1/dealroom-sign/requests/cb2bbd1e-4bc6-49ff-a030-e5ccdb5acabe/signers/0352af8e-e9fd-4712-bc4e-9d4db2b82059/sign-for
+------------------------------ Captured log call -------------------------------
+INFO     celery.app.trace:trace.py:128 Task documents.tasks.generate_pdf_pages_task[7c5ea32a-25d5-4dc5-a284-6fcc455dd5c2] succeeded in 0.6225347218569368s: None
+INFO     celery.app.trace:trace.py:128 Task documents.tasks.generate_pdf_pages_task[bd1595d5-efe9-4296-9408-08ec4f7df15c] succeeded in 0.34356930712237954s: None
+INFO     celery.app.trace:trace.py:128 Task documents.tasks.generate_pdf_pages_task[0e8aa539-0954-4800-8e2f-547dc2f2fb81] succeeded in 0.585512227145955s: None
+INFO     celery.app.trace:trace.py:128 Task documents.tasks.generate_pdf_pages_task[71cc0445-2275-4855-8c9e-a93b91e59a89] succeeded in 0.23560555279254913s: None
+WARNING  pyhanko.sign.validation.generic_cms:generic_cms.py:1227 Validation error [cert context: Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US]: The X.509 certificate provided is self-signed - "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US"
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/__init__.py", line 31, in find_valid_path
+    async for candidate_path in paths:
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/registry.py", line 758, in __anext__
+    raise PathBuildingError(
+pyhanko_certvalidator.errors.PathBuildingError: Unable to build a validation path for the certificate "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US" - no issuer matching "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US" was found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/pyhanko/sign/validation/generic_cms.py", line 1232, in handle_certvalidator_errors
+    return CertvalidatorOperationResult(success_result=await coro)
+                                                       ^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pyhanko/sign/validation/generic_cms.py", line 626, in _check
+    path: ValidationPath = await find_valid_path(
+                           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/__init__.py", line 41, in find_valid_path
+    raise InvalidCertificateError(
+pyhanko_certvalidator.errors.InvalidCertificateError: The X.509 certificate provided is self-signed - "Common Name: Fleet Dealroom Sign (e2e), Organization: Fleet, Country: US"
+WARNING  django.request:log.py:253 Conflict: /api/v1/dealroom-sign/requests/cb2bbd1e-4bc6-49ff-a030-e5ccdb5acabe/signers/0352af8e-e9fd-4712-bc4e-9d4db2b82059/sign-for
+=============================== warnings summary ===============================
+dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+  /usr/local/lib/python3.12/site-packages/pyhanko_certvalidator/registry.py:305: DeprecationWarning: Relying on the operating system's trust list is deprecated and will stop working in a future release; pass 'trust_roots' explicitly
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED dealroom_sign/tests/test_pinned_image_e2e.py::test_sign_for_lifecycle_against_pinned_image
+1 failed, 5 warnings in 83.52s (0:01:23)
+
