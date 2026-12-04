@@ -33,7 +33,7 @@ def test_proxy_forwarding_is_an_allowlist(access, settings, tmp_path):
 def test_unsessioned_native_url_has_help_without_upstream_or_metadata(access):
     with patch('dealroom_sign.recipient_proxy.Documenso') as native:
         result = Client().get('/sign/'+access.native_token, HTTP_HOST='recipient.test:9445',
-            HTTP_X_FLEET_RECIPIENT_LISTENER='1')
+            HTTP_X_FLEET_RECIPIENT_LISTENER='1', HTTP_X_FORWARDED_FOR='192.0.2.1')
     assert result.status_code == 403
     assert b'Open the link in your Fleet Dealroom email' in result.content
     assert access.workflow.title.encode() not in result.content

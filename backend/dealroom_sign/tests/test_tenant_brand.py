@@ -194,9 +194,9 @@ def test_logo_is_available_on_visitor_origin_without_a_signer_session(client, lo
     monkeypatch.setenv('FLEET_TENANT_CHROME', '#123456')
     monkeypatch.setenv('FLEET_TENANT_LOGO', str(logo))
     response = client.get(get_tenant_brand().logo_url, HTTP_HOST=urlsplit(settings.SIGN_RECIPIENT_ORIGIN).netloc,
-        HTTP_X_FLEET_RECIPIENT_LISTENER='1')
+        HTTP_X_FLEET_RECIPIENT_LISTENER='1', HTTP_X_FORWARDED_FOR='192.0.2.1')
     assert response.status_code == 200 and response.content == PNG
     assert not response.cookies and 'immutable' in response['Cache-Control']
     page = client.get('/s/access', HTTP_HOST=urlsplit(settings.SIGN_RECIPIENT_ORIGIN).netloc,
-        HTTP_X_FLEET_RECIPIENT_LISTENER='1')
+        HTTP_X_FLEET_RECIPIENT_LISTENER='1', HTTP_X_FORWARDED_FOR='192.0.2.1')
     assert "default-src 'self'" in page['Content-Security-Policy']

@@ -65,7 +65,10 @@ def boundary(request):
 
 def client_ip(request):
     try:
-        return str(ipaddress.ip_address(request.META.get('HTTP_X_FORWARDED_FOR', '')))
+        value = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        if '%' in value:                       # Python accepts an IPv6 zone id ('fe80::1%eth0'); a client address never has one
+            raise ValueError(value)
+        return str(ipaddress.ip_address(value))
     except ValueError:
         raise SignError('recipient_hop_unavailable') from None
 
@@ -254,6 +257,7 @@ def final_download(request, session, kind):
 def handle(request):
     if not boundary(request):
         return page(request, 'help', status=403)
+    client_ip(request)               # ONE strict check of the hop's address at the boundary: every recipient route enforces the same contract
     path = request.path
     if '%' in path or '\\' in path or '//' in path or any(p in {'.', '..'} for p in path.split('/')):
         raise SignError('recipient_route_denied')

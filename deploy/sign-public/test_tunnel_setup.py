@@ -128,6 +128,73 @@ def test_equal_ingress_is_a_noop_and_ambiguity_is_refused(ingress_file):
         run(Cf(zones=2), ingress_file)
 
 
+EXPR = '(http.host eq "%s")' % HOST
+
+
+def rate_rule(method="GET", prefix="/s/", count=60, period=60, characteristics=("cf.colo.id", "ip.src"), expr=None, **extra):
+    return dict({"enabled": True, "action": "block",
+                 "expression": expr or EXPR + ' and http.request.method eq "%s" and starts_with(http.request.uri.path, "%s")' % (method, prefix),
+                 "ratelimit": {"characteristics": list(characteristics), "period": period, "requests_per_period": count, "mitigation_timeout": 60}}, **extra)
+
+
+RATE_RULES = [rate_rule("GET", "/s/", 60), rate_rule("POST", "/s/", 20)]
+
+
+def good_rulesets():
+    return {
+        "http_config_settings": {"rules": [{"enabled": True, "action": "set_config", "expression": EXPR, "action_parameters": {
+            "rocket_loader": False, "email_obfuscation": False, "server_side_excludes": False, "automatic_https_rewrites": False, "rum": False}}]},
+        "http_request_cache_settings": {"rules": [{"enabled": True, "action": "set_cache_settings", "expression": EXPR, "action_parameters": {"cache": False}}]},
+        "http_ratelimit": {"rules": json.loads(json.dumps(RATE_RULES))},
+    }
+
+
+def test_edge_verification_checks_effective_scope_order_and_rate_parameters():
+    assert T.verify_edge(Cf(rulesets=good_rulesets()), "zone", HOST) is True
+    cases = {}
+    # hostname scope is exact, not a substring: an `or` for another host, or a negation, is not scoped to this host
+    wide = good_rulesets()
+    wide["http_config_settings"]["rules"][0]["expression"] = EXPR + ' or (http.host eq "evil.amforge.com")'
+    cases["host or other host (config)"] = wide
+    wide = good_rulesets()
+    wide["http_request_cache_settings"]["rules"][0]["expression"] = EXPR + ' and not http.request.uri.path eq "/s/"'
+    cases["negated narrowing (cache)"] = wide
+    # a LATER enabled rule that matches the host and re-enables caching overrides the earlier bypass
+    later = good_rulesets()
+    later["http_request_cache_settings"]["rules"].append({"enabled": True, "action": "set_cache_settings", "expression": "true",
+                                                           "action_parameters": {"cache": True}})
+    cases["later cache-enabling rule"] = later
+    later = good_rulesets()
+    later["http_config_settings"]["rules"].append({"enabled": True, "action": "set_config", "expression": EXPR, "action_parameters": {"rocket_loader": True}})
+    cases["later config rule"] = later
+    # rate parameters
+    for name, mutate in {
+        "threshold too high (GET)": lambda r: r.__setitem__(0, rate_rule("GET", "/s/", 6000)),
+        "window too long": lambda r: r.__setitem__(0, rate_rule("GET", "/s/", 60, period=3600)),
+        "not per IP": lambda r: r.__setitem__(1, rate_rule("POST", "/s/", 20, characteristics=("cf.colo.id",))),
+        "wrong method": lambda r: r.__setitem__(1, rate_rule("GET", "/s/", 20)),
+        "wrong path": lambda r: r.__setitem__(0, rate_rule("GET", "/health", 60)),
+        "POST rule absent": lambda r: r.pop(1),
+        "GET rule absent": lambda r: r.pop(0),
+        "other host only": lambda r: r.__setitem__(0, rate_rule("GET", "/s/", 60, expr='(http.host eq "evil.amforge.com") and http.request.method eq "GET" and starts_with(http.request.uri.path, "/s/")')),
+        "log not block": lambda r: r[0].__setitem__("action", "log"),
+        "no ratelimit block": lambda r: r[0].pop("ratelimit"),
+        "any ip branch": lambda r: r.__setitem__(0, rate_rule("GET", "/s/", 60, expr=EXPR + ' and http.request.method eq "GET" and starts_with(http.request.uri.path, "/s/") or true')),
+    }.items():
+        bad = good_rulesets()
+        mutate(bad["http_ratelimit"]["rules"])
+        cases[name] = bad
+    for name, rulesets in cases.items():
+        assert T.verify_edge(Cf(rulesets=rulesets), "zone", HOST) is False, name
+    # a rule for ANOTHER host after ours does not override ours, and a stricter-than-required limit is fine
+    ok = good_rulesets()
+    ok["http_request_cache_settings"]["rules"].append({"enabled": True, "action": "set_cache_settings", "expression": '(http.host eq "other.amforge.com")',
+                                                        "action_parameters": {"cache": True}})
+    ok["http_ratelimit"]["rules"][0] = rate_rule("GET", "/s/", 30)
+    ok["http_ratelimit"]["rules"][1] = rate_rule("POST", "/s/", 100, period=600)       # 10 per minute
+    assert T.verify_edge(Cf(rulesets=ok), "zone", HOST) is True
+
+
 def test_edge_controls_are_verified_not_assumed(ingress_file):
     cf = Cf()
     with pytest.raises(SystemExit) as e:
@@ -138,7 +205,7 @@ def test_edge_controls_are_verified_not_assumed(ingress_file):
         "http_config_settings": {"rules": [{"enabled": True, "action": "set_config", "expression": expr, "action_parameters": {
             "rocket_loader": False, "email_obfuscation": False, "server_side_excludes": False, "automatic_https_rewrites": False, "rum": False}}]},
         "http_request_cache_settings": {"rules": [{"enabled": True, "action": "set_cache_settings", "expression": expr, "action_parameters": {"cache": False}}]},
-        "http_ratelimit": {"rules": [{"enabled": True, "action": "block", "expression": expr + ' and starts_with(http.request.uri.path, "/s/")'}]},
+        "http_ratelimit": {"rules": RATE_RULES},
     }
     assert T.verify_edge(Cf(rulesets=good), "zone", HOST) is True
     for phase in good:

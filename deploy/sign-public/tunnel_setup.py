@@ -12,6 +12,7 @@ The API token is read from 1Password into memory and never printed; the tunnel t
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -50,24 +51,63 @@ def make_api(tok):
     return api
 
 
+RATE_REQUIRED = [   # (method, path prefix, max requests per minute per client IP): README item 3, sized from the measured phone walk
+    ("GET", "/s/", 60),
+    ("POST", "/s/", 20),
+]
+HOST_SCOPE = re.compile(r'^\(http\.host eq "([^"]+)"\)( and .*)?$')
+
+
+def scoped_to(expr, host):
+    """True only when the expression is EXACTLY the host condition, optionally narrowed by further `and` terms (never `or`/`not`)."""
+    want = f'(http.host eq "{host}")'
+    return expr == want or (expr.startswith(want + " and ") and not re.search(r"\b(or|not)\b", expr[len(want):]))
+
+
+def may_match(expr, host):
+    """Could this rule apply to `host`? A rule for another single host cannot; anything we cannot parse, or without a host term, can."""
+    m = HOST_SCOPE.match(expr)
+    if m and not re.search(r"\b(or|not)\b", expr):
+        return m.group(1) == host
+    return True
+
+
+def rate_ok(rule, host, method, prefix, per_minute):
+    expr, rl = rule.get("expression", ""), rule.get("ratelimit") or {}
+    period, count = rl.get("period"), rl.get("requests_per_period")
+    if not (rule.get("enabled") and rule.get("action") == "block" and scoped_to(expr, host)):
+        return False
+    if f'http.request.method eq "{method}"' not in expr or f'starts_with(http.request.uri.path, "{prefix}")' not in expr \
+            or re.search(r"\b(or|not)\b", expr.split(" and ", 1)[1] if " and " in expr else ""):
+        return False
+    if not (isinstance(period, int) and isinstance(count, int) and 0 < period <= 600 and count > 0):
+        return False
+    return "ip.src" in (rl.get("characteristics") or []) and count * 60 / period <= per_minute
+
+
 def verify_edge(api, zone, host):
-    """True only when ENABLED rules scoped to exactly this host exist for transforms-off, cache bypass and rate limiting."""
-    want_expr = f'(http.host eq "{host}")'
+    """True only when, for exactly this host: the transforms-off configuration and the cache bypass are the EFFECTIVE (last
+    matching, enabled) rule of their phase, and every required rate limit exists with its method, path, per-IP key and a
+    threshold/window no looser than the README's."""
     need = {"http_config_settings": ("set_config", {"rocket_loader": False, "email_obfuscation": False, "server_side_excludes": False,
                                                    "automatic_https_rewrites": False, "rum": False}),
-            "http_request_cache_settings": ("set_cache_settings", {"cache": False}),
-            "http_ratelimit": ("block", None)}
+            "http_request_cache_settings": ("set_cache_settings", {"cache": False})}
     for phase, (action, params) in need.items():
         try:
             entry = api("GET", f"/zones/{zone}/rulesets/phases/{phase}/entrypoint", allow=("10003",))
         except SystemExit:
             return False
-        rules = (entry or {}).get("rules", [])
-        ok = [r for r in rules if r.get("enabled") and r.get("action") == action and want_expr in r.get("expression", "")
-              and (params is None or all(r.get("action_parameters", {}).get(k) == v for k, v in params.items()))]
-        if not ok:
+        applying = [r for r in (entry or {}).get("rules", []) if r.get("enabled") and may_match(r.get("expression", ""), host)]
+        last = applying[-1] if applying else None                       # a later rule overrides an earlier one
+        if not last or last.get("action") != action or not scoped_to(last.get("expression", ""), host) \
+                or not all(last.get("action_parameters", {}).get(k) == v for k, v in params.items()):
             return False
-    return True
+    try:
+        entry = api("GET", f"/zones/{zone}/rulesets/phases/http_ratelimit/entrypoint", allow=("10003",))
+    except SystemExit:
+        return False
+    rules = (entry or {}).get("rules", [])
+    return all(any(rate_ok(r, host, m, p, n) for r in rules) for m, p, n in RATE_REQUIRED)
 
 
 LOCK_DIR = "/run/lock"

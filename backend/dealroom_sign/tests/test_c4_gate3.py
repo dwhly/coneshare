@@ -36,7 +36,7 @@ def test_h1_logo_uses_already_proxied_prefix_on_staff_and_recipient(client, logo
     brand = tenant_brand.get_tenant_brand()
     assert brand.logo_url.startswith('/signing/tenant-logo?v=')
     for url in [brand.logo_url, brand.logo_url.replace('/signing/', '/chief/')]:
-        for headers in [{}, {'HTTP_HOST': 'recipient.test', 'HTTP_X_FLEET_RECIPIENT_LISTENER': '1'}]:
+        for headers in [{}, {'HTTP_HOST': 'recipient.test', 'HTTP_X_FLEET_RECIPIENT_LISTENER': '1', 'HTTP_X_FORWARDED_FOR': '192.0.2.1'}]:
             response = client.get(url, **headers)
             assert response.status_code == 200 and response.content == PNG
             assert response['Content-Type'] == 'image/png'
