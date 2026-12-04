@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""sign-mail-mode: the ONLY way to change the outside-mail mode (off | pilot | open). Host tool for the Send stack.
+
+  sign-mail-mode status
+  sign-mail-mode set off|pilot|open [--allow a@x ...] --expect-epoch N [--confirm-owner-go "note"]
+
+Restricting change (off, narrowing the pilot list, open -> pilot): stop send-poll, confirm it exited, compare-and-set in
+send-web, start send-poll, report "applied" only after the new process logs the epoch it loaded. Widening needs no stop.
+A kernel flock serialises tool runs (released on process death). If the tool dies mid-change, send-poll stays STOPPED
+(fail safe, no mail); `status` shows it and re-running the tool recovers. No lock is held across SMTP or Gmail calls.
+Kill switch for the whole outside path: `sign-mail-mode set off --expect-epoch N` here, plus (public) `systemctl stop cloudflared-sign`.
+"""
+import argparse
+import fcntl
+import getpass
+import json
+import os
+import subprocess
+import sys
+import time
+
+PROJECT = os.environ.get("SIGN_STACK_PROJECT", "fleet-dealroom-proto")
+POLL = os.environ.get("SIGN_POLL_CONTAINER", PROJECT + "-send-poll-1")
+WEB = os.environ.get("SIGN_WEB_CONTAINER", PROJECT + "-send-web-1")
+LOCK = os.environ.get("SIGN_MODE_LOCK", "/run/fleet-sign/mail-mode.lock")
+APPLY_WAIT = 60
+
+
+def sh(args, **kw):
+    return subprocess.run(args, capture_output=True, text=True, **kw)
+
+
+class Tool:
+    def __init__(self, run=sh, sleep=time.sleep, clock=time.monotonic):
+        self.run, self.sleep, self.clock = run, sleep, clock
+
+    def state(self):
+        r = self.run(["docker", "inspect", "-f", "{{.State.Status}}", POLL])
+        return r.stdout.strip() if r.returncode == 0 else "missing"
+
+    def manage(self, *args, stopped=False):
+        env = ["-e", "SIGN_MODE_INVOKER=" + (os.environ.get("SUDO_USER") or getpass.getuser())]
+        if stopped:
+            env += ["-e", "SIGN_MODE_DISPATCHER_STOPPED=1"]
+        return self.run(["docker", "exec", *env, WEB, "python", "manage.py", "sign_mail_mode", *args])
+
+    def status(self):
+        r = self.manage("status")
+        print(r.stdout.strip() or r.stderr.strip(), "| send-poll:", self.state())
+        return r.returncode
+
+    def stop_dispatcher(self):
+        self.run(["docker", "stop", "-t", "10", POLL])
+        for _ in range(10):
+            if self.state() == "exited":      # a pending start is re-checked right before the CAS by the caller
+                return True
+            self.sleep(1)
+        return False
+
+    def applied(self, epoch):
+        deadline = self.clock() + APPLY_WAIT
+        while self.clock() < deadline:
+            logs = self.run(["docker", "logs", "--tail", "50", POLL])
+            if ("mail mode loaded epoch=%d " % epoch) in (logs.stdout + logs.stderr):
+                return True
+            self.sleep(1)
+        return False
+
+    def set(self, mode, allow, expect, confirm):
+        cur = self.manage("status")
+        if cur.returncode != 0:
+            print("refused: cannot read the current mode:", cur.stderr.strip()[:200])
+            return 2
+        info = dict(p.split("=", 1) for p in cur.stdout.split() if "=" in p)
+        current_pilot = [a for a in info.get("pilot", "").split(",") if a]
+        restricting = (mode == "off" and info.get("mode") != "off") or \
+            (mode == "pilot" and (info.get("mode") == "open" or (info.get("mode") == "pilot" and not set(a.lower() for a in allow) >= set(current_pilot))))
+        args = ["set", mode, "--expect-epoch", str(expect), "--via-tool"]
+        for a in allow:
+            args += ["--allow", a]
+        if confirm:
+            args += ["--confirm-owner-go", confirm]
+        if restricting:
+            if not self.stop_dispatcher():
+                print("refused: send-poll did not stop; nothing changed")
+                return 3
+            if self.state() != "exited":
+                print("refused: send-poll is not stopped at the CAS; nothing changed")
+                return 3
+        r = self.manage(*args, stopped=restricting)
+        if r.returncode != 0:
+            print((r.stderr or r.stdout).strip()[-200:])
+            if restricting:
+                print("send-poll stays STOPPED (fail safe). Re-run the tool with the current epoch; see `status`.")
+            return 1
+        epoch = int(r.stdout.strip().rsplit("epoch=", 1)[1])
+        if restricting or self.state() != "running":
+            self.run(["docker", "start", POLL])
+        if not self.applied(epoch):
+            print("NOT confirmed: send-poll has not logged epoch %d; check `status`" % epoch)
+            return 4
+        print("applied", mode, "epoch", epoch)
+        return 0
+
+
+def main(argv=None, tool=None):
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    s = sub.add_parser("set")
+    s.add_argument("mode", choices=["off", "pilot", "open"])
+    s.add_argument("--allow", action="append", default=[])
+    s.add_argument("--expect-epoch", type=int, required=True)
+    s.add_argument("--confirm-owner-go", default="")
+    s.add_argument("--no-wait", action="store_true")
+    a = p.parse_args(argv)
+    tool = tool or Tool()
+    if a.cmd == "status":
+        return tool.status()
+    os.makedirs(os.path.dirname(LOCK), mode=0o750, exist_ok=True)
+    with open(LOCK, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if a.no_wait else 0))
+        except BlockingIOError:
+            print("refused: another sign-mail-mode run holds the lock")
+            return 5
+        return tool.set(a.mode, a.allow, a.expect_epoch, a.confirm_owner_go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

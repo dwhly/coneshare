@@ -24,7 +24,7 @@ Signed by
 {% for person in parties %}{{ person.name }}{% if person.company %} · {{ person.company }}{% endif %}: {{ person.signed_at }}
 {% endfor %}{% endif %}
 
-Is this legit? {% if invitation %}This invitation uses{% else %}Your completed documents are available at{% endif %} {{ origin }}. This is a private preview.
+Is this legit? {% if invitation %}This invitation was sent by {{ sender }} through {{ tenant.name }} Sign.{% else %}Your completed documents are available through your personal link.{% endif %}
 If the {% if invitation %}button{% else %}link{% endif %} doesn't work, open {{ origin }}/s/access and enter {{ alternate }}.
 {% if invitation %}Report a concern: mailto:{{ report }}{% else %}Reply to report a concern.{% endif %}
 Reply to contact {{ sender }} or arrange a paper copy.

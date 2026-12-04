@@ -1,0 +1,20 @@
+# PREVIEW connector for sign-preview.amforge.com (fictional preview-boardroom stack). Not the live connector.
+[Unit]
+Description=Cloudflare Tunnel for the AmForge Sign PREVIEW recipient origin (sign-preview.amforge.com -> unix socket)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel warn run --token-file /root/.config/amforge/cloudflared-sign-preview.token
+Restart=on-failure
+RestartSec=5
+MemoryMax=200M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=no
+ReadOnlyPaths=/run/fleet-sign-preview
+
+[Install]
+WantedBy=multi-user.target

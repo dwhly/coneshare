@@ -1,0 +1,24 @@
+# Public recipient origin connector (go-live EDD D3). Outbound-only; the origin is a Unix socket, never TCP.
+# Install as cloudflared-sign.service (live) or cloudflared-sign-preview.service (preview; different token file + socket dir).
+# Kill switch: systemctl stop cloudflared-sign   (public down in seconds; existing public links stop working by design)
+[Unit]
+Description=Cloudflare Tunnel for the AmForge Sign recipient origin (sign.amforge.com -> unix socket)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cloudflared-sign
+Group=fleet-sign-public
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --loglevel warn run --token-file /root/.config/amforge/cloudflared-sign.token
+Restart=on-failure
+RestartSec=5
+MemoryMax=200M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ReadOnlyPaths=/run/fleet-sign-public
+
+[Install]
+WantedBy=multi-user.target

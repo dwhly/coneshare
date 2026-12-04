@@ -56,6 +56,9 @@ class Workflow(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     # D3: Void commits this before the native cancel; the publication transaction rechecks it under the same lock.
     voided_at = models.DateTimeField(null=True, blank=True)
+    # Go-live D1: stamped ONCE at a human release that creates this workflow (never by migration, retry or replay).
+    external = models.BooleanField(default=False)
+    external_epoch = models.PositiveBigIntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['owner', 'idempotency_key'], name='sign_command_idempotency')]
@@ -242,6 +245,12 @@ class CounterpartyEffect(models.Model):
     payload_hash = models.CharField(max_length=64, blank=True)
     last_error = models.CharField(max_length=100, blank=True)
     delivery = models.CharField(max_length=16, blank=True)      # 'attached' | 'link_only': how the copy was composed (D4)
+    # Go-live G2: delivery evidence recorded AT the attempt (never looked up from the current config).
+    provider = models.CharField(max_length=16, blank=True)      # '' (SMTP/Mailpit) | 'gmail'
+    provider_id = models.CharField(max_length=64, blank=True)   # Gmail message id returned by the relay
+    provider_state = models.CharField(max_length=16, blank=True)  # accepted | bounced | unknown
+    provider_detail = models.CharField(max_length=200, blank=True)
+    provider_checked_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -371,3 +380,24 @@ class DelegationEffect(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['kind', 'target_email', 'source_id'], name='sign_delegation_effect')]
+
+
+class SignMailMode(models.Model):
+    """The ONE authoritative outside-mail switch (singleton, pk=1). A missing row means `off`."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    mode = models.CharField(max_length=8, default='off', choices=[('off', 'off'), ('pilot', 'pilot'), ('open', 'open')])
+    pilot = models.JSONField(default=list)
+    epoch = models.PositiveBigIntegerField(default=0)
+    last_off_epoch = models.PositiveBigIntegerField(default=0)
+    changed_by = models.CharField(max_length=200, blank=True)
+    changed_at = models.DateTimeField(default=timezone.now)
+
+
+class SignMailModeEvent(models.Model):
+    """Append-only history of every mode change."""
+    epoch = models.PositiveBigIntegerField(unique=True)
+    mode = models.CharField(max_length=8)
+    pilot = models.JSONField(default=list)
+    changed_by = models.CharField(max_length=200)
+    note = models.CharField(max_length=200, blank=True)
+    at = models.DateTimeField(default=timezone.now)

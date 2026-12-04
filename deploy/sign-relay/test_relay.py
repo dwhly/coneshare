@@ -1,0 +1,232 @@
+"""Relay tests: fakes only (no Google, no network). Run: python3 -m pytest deploy/sign-relay/test_relay.py"""
+import base64
+import json
+import os
+import sys
+import threading
+import urllib.request
+from email.message import EmailMessage
+from http.server import HTTPServer
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(__file__))
+import relay as R  # noqa: E402
+
+MAILBOX, DOMAIN, MID = "dwhaley@amforge.com", "amforge.com", "<abc123@amforge.com>"
+AP = {"mailbox": MAILBOX, "message_domain": DOMAIN, "scope": R.FULL_SCOPE}
+
+
+def message(to="signer@example.test", mid=MID, frm=MAILBOX, extra=None):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "Req via AmForge Sign <%s>" % frm, to, "Hello", mid
+    for k, v in (extra or {}).items():
+        m[k] = v
+    m.set_content("hi")
+    return m.as_bytes()
+
+
+def body(raw=None, to="signer@example.test", mid=MID):
+    raw = raw if raw is not None else message()
+    return {"raw": base64.urlsafe_b64encode(raw).decode(), "message_id": mid, "to": [to]}
+
+
+class Fake:
+    def __init__(self):
+        self.calls, self.fail = [], None
+
+    def __call__(self, method, url, token, body=None):
+        self.calls.append((method, url))
+        if self.fail:
+            raise self.fail
+        if url.endswith("/messages/send"):
+            return {"id": "gid-1"}
+        if "format=metadata" in url:
+            return {"payload": {"headers": [{"name": "Message-ID", "value": "<rfc-gid-1@mail.gmail.com>"}]}}
+        return {}
+
+
+@pytest.fixture
+def env(tmp_path):
+    mode = tmp_path / "mode.json"
+    audit, tokens = [], []
+    fake = Fake()
+    def make(live=True, state="s.json", **kw):
+        return R.Relay(approval=AP, mode_file=str(mode), state=R.State(str(tmp_path / state)),
+                       audit=lambda ev, **k: audit.append((ev, k)), access_token=lambda s, sc: tokens.append((s, sc)) or "tok",
+                       live=live, http=fake, **kw)
+    class E: pass
+    e = E()
+    e.mode, e.audit, e.tokens, e.fake, e.make, e.tmp = mode, audit, tokens, fake, make, tmp_path
+    return e
+
+
+def setmode(env, mode, pilot=()):
+    env.mode.write_text(json.dumps({"mode": mode, "pilot": list(pilot)}))
+
+
+def refused(relay, payload, code):
+    with pytest.raises(R.Refused) as e:
+        relay.send(payload)
+    assert e.value.code == code
+    return e.value
+
+
+def test_missing_or_garbage_mode_is_off(env):
+    r = env.make()
+    refused(r, body(), "relay_mode_off")
+    env.mode.write_text("{not json")
+    refused(r, body(), "relay_mode_off")
+    setmode(env, "weird")
+    refused(r, body(), "relay_mode_off")
+    assert not env.fake.calls
+
+
+def test_pilot_allowlist_and_open(env):
+    r = env.make()
+    setmode(env, "pilot", ["other@example.test"])
+    refused(r, body(), "recipient_not_allowlisted")
+    setmode(env, "pilot", ["SIGNER@example.test"])
+    assert r.send(body())["gmail_id"] == "gid-1"
+    setmode(env, "open")
+    assert r.send(body(message(mid="<b@amforge.com>", to="x@y.test"), "x@y.test", "<b@amforge.com>"))["gmail_id"] == "gid-1"
+
+
+def test_send_audited_before_the_call_and_scope_and_subject_only(env):
+    setmode(env, "open")
+    r = env.make()
+    r.send(body())
+    events = [e for e, _ in env.audit]
+    assert events == ["gmail.send.attempt", "gmail.send.invite"]
+    assert env.tokens == [(MAILBOX, [R.FULL_SCOPE])]
+    assert all("hi" not in json.dumps(k) for _, k in env.audit)       # no body in the audit
+    assert env.audit[1][1]["gmail_id"] == "gid-1"
+
+
+def test_idempotent_and_uncertain_never_resend(env):
+    setmode(env, "open")
+    r = env.make()
+    assert r.send(body())["gmail_id"] == "gid-1"
+    again = r.send(body())
+    assert again == {"gmail_id": "gid-1", "duplicate": True}
+    assert sum(1 for m, u in env.fake.calls if u.endswith("/send")) == 1
+    env.fake.fail = TimeoutError()
+    other = "<other@amforge.com>"
+    refused(r, body(message(mid=other), mid=other), "gmail_unresolved")
+    env.fake.fail = None
+    assert refused(r, body(message(mid=other), mid=other), "earlier_attempt_unresolved").status == 409
+    assert sum(1 for m, u in env.fake.calls if u.endswith("/send")) == 2
+
+
+@pytest.mark.parametrize("raw,code", [
+    (message(frm="someone@amforge.com"), "from_not_mailbox"),
+    (message(extra={"Bcc": "x@y.test"}), "header_not_allowed"),
+    (message(extra={"Cc": "x@y.test"}), "header_not_allowed"),
+    (message(extra={"Resent-To": "x@y.test"}), "header_not_allowed"),
+    (message(extra={"X-Whatever": "1"}), "header_not_allowed"),
+    (message(to="signer@example.test, b@example.test"), "to_not_exactly_recipient"),
+    (message().replace(b"To: signer@example.test", b"To: =?utf-8?q?x?= <signer@example.test>"), "encoded_word_in_to"),
+    (message(mid="<abc123@evil.test>"), "message_id_mismatch"),
+    (message().replace(b"Hello", "Héllo".encode()), "header_not_ascii"),
+    (message().replace(b"To:", b"To :"), "malformed_header_name"),
+    (b"no separator at all", "no_header_body_separator"),
+])
+def test_validation_refuses(env, raw, code):
+    setmode(env, "open")
+    r = env.make()
+    refused(r, body(raw), code)
+    assert not env.fake.calls and not env.audit
+
+
+def test_declared_recipient_must_match_header_and_be_single(env):
+    setmode(env, "open")
+    r = env.make()
+    refused(r, body(to="elsewhere@example.test"), "to_not_exactly_recipient")
+    p = body()
+    p["to"] = ["a@b.test", "c@d.test"]
+    refused(r, p, "bad_request")
+    refused(r, {"raw": "!!!", "message_id": MID, "to": ["a@b.test"]}, "bad_request")
+
+
+def test_daily_cap_and_dry_run(env):
+    setmode(env, "open")
+    r = env.make(max_per_day=1)
+    r.send(body())
+    refused(r, body(message(mid="<z@amforge.com>"), mid="<z@amforge.com>"), "daily_cap")
+    dry = env.make(live=False, state='dry.json')
+    out = dry.send(body(message(mid="<dry@amforge.com>"), mid="<dry@amforge.com>"))
+    assert out["dry_run"] and not any(u.endswith("/send") for m, u in env.fake.calls[1:])
+
+
+def dsn_bytes(original, action="failed", status="5.1.1"):
+    return ("From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nTo: %s\r\nSubject: Delivery Status Notification (Failure)\r\n"
+            "MIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"B\"\r\n\r\n"
+            "--B\r\nContent-Type: text/plain\r\n\r\nfailed\r\n"
+            "--B\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; googlemail.com\r\n\r\n"
+            "Final-Recipient: rfc822; signer@example.test\r\nAction: %s\r\nStatus: %s\r\nDiagnostic-Code: smtp; 550 5.1.1 user unknown\r\n\r\n"
+            "--B\r\nContent-Type: message/rfc822\r\n\r\nMessage-ID: %s\r\nFrom: x\r\n\r\n\r\n--B--\r\n" % (MAILBOX, action, status, original)).encode()
+
+
+class Mailbox(Fake):
+    def __init__(self, dsns):
+        super().__init__()
+        self.dsns = dsns
+
+    def __call__(self, method, url, token, body=None):
+        if method == "GET" and "/messages?maxResults" in url:
+            return {"messages": [{"id": "d%d" % i} for i in range(len(self.dsns))]}
+        if method == "GET" and "format=raw" in url:
+            i = int(url.split("/messages/d")[1].split("?")[0])
+            return {"raw": base64.urlsafe_b64encode(self.dsns[i]).decode()}
+        return super().__call__(method, url, token, body)
+
+
+def test_status_accepted_then_bounced_by_original_or_gmail_message_id(env):
+    setmode(env, "open")
+    box = Mailbox([])
+    r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "b.json")), audit=lambda e, **k: env.audit.append((e, k)),
+                access_token=lambda s, sc: "t", live=True, http=box)
+    r.send(body())
+    assert r.status(MID) == {"state": "accepted"}
+    assert r.status("<never@amforge.com>") == {"state": "unknown"}
+    box.dsns[:] = [dsn_bytes("<rfc-gid-1@mail.gmail.com>")]          # Gmail's own Message-ID in the report
+    r.last_dsn = 0
+    out = r.status(MID)
+    assert out["state"] == "bounced" and out["detail"].startswith("5.1.1")
+    assert any(e == "gmail.dsn.bounce" for e, _ in env.audit)
+
+
+def test_dsn_parser_ignores_delays_and_other_mail():
+    assert R.parse_dsn(dsn_bytes(MID, action="delayed")) is None
+    assert R.parse_dsn(b"From: a@b.test\r\nSubject: hi\r\n\r\nbody") is None
+    assert R.parse_dsn(dsn_bytes(MID))["original_id"] == MID
+
+
+def test_http_auth_routes_and_no_wildcard_bind(env):
+    setmode(env, "open")
+    relay = env.make()
+    server = HTTPServer(("127.0.0.1", 0), R.make_handler(relay, "t" * 40))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % server.server_port
+    def call(path, data=None, token="t" * 40):
+        req = urllib.request.Request(base + path, data=json.dumps(data).encode() if data is not None else None,
+                                     headers={"Authorization": "Bearer " + token} if token else {})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    assert call("/send", body(), token="wrong")[0] == 401
+    assert call("/send", body(), token="")[0] == 401
+    assert call("/other", {})[0] == 404
+    assert call("/send", body())[:2] == (200, {"gmail_id": "gid-1"})
+    assert call("/status?message_id=" + MID)[1]["state"] == "accepted"
+    server.shutdown()
+    with pytest.raises(SystemExit):
+        R.main(["--bind", "0.0.0.0:1", "--dwd-dir", "/x", "--mode-file", "m", "--state", "s", "--token-file", "t"])
+
+
+def test_no_send_path_in_dwd_and_only_two_imports():
+    src = open(os.path.join(os.path.dirname(__file__), "relay.py")).read()
+    import re
+    assert set(re.findall(r"dwd\.(\w+)", src)) - {"py"} == {"_audit", "access_token"}

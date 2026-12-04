@@ -22,7 +22,7 @@ from .counterparty import (access_state, alternate_code, capability, display_tim
     revision, sender_snapshot, set_lookups)
 from .models import CounterpartyEffect, ObservedSignEvent, SignerAccess
 from .presentation import clean_title, display_name
-from . import timestamps
+from . import mail_mode, mail_relay, timestamps
 from .storage import manifest, source_bytes
 from .tenant_brand import get_tenant_brand
 
@@ -138,7 +138,9 @@ def copy_status(workflow):
         latest[effect.access_id] = effect
     parties = [{'party': e.access.name or e.access.email, 'email': e.access.email, 'effect_id': str(e.pk),
                 'role': 'requester' if e.access.native_recipient_id == 'requester' else 'cc' if e.access.role == 'CC' else 'signer',
-                'state': _state(e.state, e.delivery)} for e in latest.values()]
+                'state': 'bounced' if e.provider_state == 'bounced' else _state(e.state, e.delivery),
+                'provider': e.provider, 'provider_id': e.provider_id, 'provider_state': e.provider_state,
+                'provider_detail': e.provider_detail} for e in latest.values()]
     for effect in DelegationEffect.objects.filter(kind='delegate_copy', payload__workflow=str(workflow.pk)).order_by('target_email', 'pk'):
         parties.append({'party': effect.payload.get('delegate') or effect.target_email, 'email': effect.target_email, 'effect_id': str(effect.pk),
                         'role': 'delegate', 'state': _state(effect.state, effect.payload.get('delivery', ''))})
@@ -299,6 +301,38 @@ def retry_email(effect, actor):
     return effect
 
 
+EXTERNAL_KINDS = {'invitation', 'fully_signed'}
+
+
+class _Held(Exception):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def is_external(effect):
+    """The ONE decision whether an effect may use the relay (grep-tested: no other path reaches mail_relay.send).
+
+    Only a standalone (non-NDA) workflow stamped at a human release under pilot/open, and only the two known kinds.
+    Effects made before the switch, NDA effects and unknown kinds are never external.
+    """
+    workflow = effect.access.workflow
+    return bool(workflow.external and workflow.purpose != 'nda' and effect.kind in EXTERNAL_KINDS)
+
+
+def relay_ready():
+    """send-poll alone dispatches external mail (SIGN_MAIL_DISPATCHER=1) and alone holds the relay credential."""
+    return bool(getattr(settings, 'SIGN_MAIL_DISPATCHER', False) and getattr(settings, 'SIGN_RELAY_URL', '')
+                and getattr(settings, 'SIGN_RELAY_TOKEN', ''))
+
+
+def external_hold(effect):
+    """'' when the effect may be submitted now, else the hold code (mode off, superseded stamp, not on the pilot list)."""
+    if effect.access.required_auth != 'link':
+        return 'external_requires_link_auth'                      # link-only launch: no email-code issuer exists (D4)
+    return mail_mode.gate(stamp_epoch=effect.access.workflow.external_epoch, recipient=effect.access.email)
+
+
 def send_effect(effect_id):
     from .recipient_proxy import eligible, reconcile_native
     from .workflows import record_fact
@@ -307,6 +341,18 @@ def send_effect(effect_id):
         attempts = attempt_history(effect)
         if effect.state != 'pending' or ready_at(effect, attempts) > timezone.now():
             return
+        external = is_external(effect)
+        if external:
+            if not relay_ready():
+                return                      # not the dispatcher (worker sweep, web): never claims, leases or logs an attempt
+            hold = external_hold(effect)
+            if hold == 'external_mail_off':
+                CounterpartyEffect.objects.filter(pk=effect.pk).exclude(last_error=hold).update(last_error=hold)
+                return                      # stays pending; no lease, no attempt, no updated_at change
+            if hold:
+                effect.state, effect.last_error = 'held', hold
+                effect.save(update_fields=['state', 'last_error', 'updated_at'])
+                return
         effect.state = 'running'
         effect.save(update_fields=['state', 'updated_at'])
     connection = None
@@ -336,15 +382,22 @@ def send_effect(effect_id):
             return False
         if not record_attempt('mail.attempt'):
             return False
-        connection = get_connection(fail_silently=False)
-        connection.open()
-        smtp = getattr(connection, 'connection', None)
-        if smtp:
-            smtp.ehlo_or_helo_if_needed()
-        advertised = (getattr(smtp, 'esmtp_features', {}) or {}).get('size', '')
-        smtp_size = int(advertised) if str(advertised).isdigit() else 0
-        message = compose(effect, smtp_size=smtp_size)
-        message.connection = connection
+        smtp_size = 0
+        if external:
+            message = compose(effect)
+            raw = message.message().as_bytes(linesep='\r\n')
+            from .recipient_proxy import origin as recipient_origin
+            mail_relay.validate_final(raw, origin=recipient_origin(), report=settings.SIGN_REPORT_EMAIL, recipient=access.email)
+        else:
+            connection = get_connection(fail_silently=False)
+            connection.open()
+            smtp = getattr(connection, 'connection', None)
+            if smtp:
+                smtp.ehlo_or_helo_if_needed()
+            advertised = (getattr(smtp, 'esmtp_features', {}) or {}).get('size', '')
+            smtp_size = int(advertised) if str(advertised).isdigit() else 0
+            message = compose(effect, smtp_size=smtp_size)
+            message.connection = connection
         effect.payload_hash = hashlib.sha256(message.message().as_bytes(linesep='\r\n')).hexdigest()
         effect.delivery = getattr(message, 'delivery', '')
         effect.save(update_fields=['payload_hash', 'delivery', 'updated_at'])
@@ -356,22 +409,42 @@ def send_effect(effect_id):
             return False
         effect.state = 'pending' if attempts < 6 else 'failed'
         effect.last_error = exc.code if isinstance(exc, SignError) else 'mail_preparation_' + type(exc).__name__[:60]
+        if isinstance(exc, mail_relay.LinkRefused):
+            effect.state, effect.last_error = 'failed', exc.code       # held for review; the board shows it
     else:
         try:
-            try:
-                accepted = message.send(fail_silently=False)
-            except (smtplib.SMTPDataError, smtplib.SMTPSenderRefused) as exc:
-                if exc.smtp_code != 552 or not message.attachments:
-                    raise
-                message = compose(effect, force_link=True, smtp_size=smtp_size)
-                message.connection = connection
-                effect.payload_hash = hashlib.sha256(message.message().as_bytes(linesep='\r\n')).hexdigest()
-                effect.delivery = message.delivery
-                effect.save(update_fields=['payload_hash', 'delivery', 'updated_at'])
-                accepted = message.send(fail_silently=False)
+            if external:
+                # Re-check immediately before submission: no new submission starts under a superseded mode.
+                hold = external_hold(effect)
+                if hold:
+                    raise _Held(hold)
+                effect.provider, effect.provider_state, effect.provider_id = 'gmail', '', ''
+                effect.save(update_fields=['provider', 'provider_state', 'provider_id', 'updated_at'])
+                effect.provider_id = mail_relay.send(raw, message_id=effect.message_id, recipient=access.email)
+                effect.provider_state = 'accepted'
+                accepted = 1
+                effect.provider_checked_at = timezone.now()
+            else:
+                try:
+                    accepted = message.send(fail_silently=False)
+                except (smtplib.SMTPDataError, smtplib.SMTPSenderRefused) as exc:
+                    if exc.smtp_code != 552 or not message.attachments:
+                        raise
+                    message = compose(effect, force_link=True, smtp_size=smtp_size)
+                    message.connection = connection
+                    effect.payload_hash = hashlib.sha256(message.message().as_bytes(linesep='\r\n')).hexdigest()
+                    effect.delivery = message.delivery
+                    effect.save(update_fields=['payload_hash', 'delivery', 'updated_at'])
+                    accepted = message.send(fail_silently=False)
             if accepted != 1:
                 raise smtplib.SMTPRecipientsRefused({access.email: (550, b'rejected')})
             effect.state, effect.last_error = 'succeeded', ''
+        except _Held as exc:
+            effect.state, effect.last_error = ('pending' if exc.code == 'external_mail_off' else 'held'), exc.code
+        except mail_relay.RelayRefused as exc:
+            effect.state, effect.last_error = 'failed', ('relay_' + exc.code)[:100]
+        except mail_relay.RelayNotReached:
+            effect.state, effect.last_error = ('pending' if attempts < 6 else 'failed'), 'relay_unreachable'
         except SignError as exc:
             effect.state = 'pending' if attempts < 6 else 'failed'
             effect.last_error = exc.code
@@ -393,7 +466,7 @@ def send_effect(effect_id):
         current = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
         if current.state != 'running':
             return
-        effect.save(update_fields=['state', 'last_error', 'updated_at'])
+        effect.save(update_fields=['state', 'last_error', 'updated_at', 'provider', 'provider_id', 'provider_state', 'provider_checked_at'])
         if effect.kind == 'invitation':
             effect.access.invite_state = effect.state
             effect.access.save(update_fields=['invite_state'])
@@ -422,3 +495,25 @@ def drain(limit=20, waiting_limit=20):
             sent += bool(send_effect(effect.pk))
             if sent >= limit:
                 break
+
+
+def poll_delivery(limit=50, now=None):
+    """Bounded evidence poll for relayed mail: every 2 min for 1 h, then hourly until 72 h (EDD D1, owner amendment).
+
+    Reads the relay by Message-ID. The states are accepted | bounced(reason) | unknown. Gmail gives no positive
+    delivery signal, so `delivered` does not exist: a miss stays `unknown`, never delivered.
+    """
+    now = now or timezone.now()
+    oldest = now - timedelta(hours=72)
+    rows = CounterpartyEffect.objects.filter(provider='gmail', state='succeeded', provider_state__in=['accepted', 'unknown'],
+                                             updated_at__gte=oldest).order_by('provider_checked_at')[:limit]
+    for effect in rows:
+        age = now - effect.updated_at
+        gap = timedelta(minutes=2) if age <= timedelta(hours=1) else timedelta(hours=1)
+        if effect.provider_checked_at and now - effect.provider_checked_at < gap:
+            continue
+        result = mail_relay.status(effect.message_id)
+        keep = effect.provider_state if result['state'] == 'unknown' and effect.provider_state == 'accepted' else result['state']
+        CounterpartyEffect.objects.filter(pk=effect.pk, provider='gmail').update(
+            provider_state=keep, provider_detail=result['detail'] if result['state'] != 'unknown' else effect.provider_detail,
+            provider_checked_at=now)

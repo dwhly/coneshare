@@ -1,0 +1,103 @@
+{
+ "ingress": [
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/[A-Za-z0-9_-]{43}(/enter)?$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/access$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/nda/[A-Za-z0-9_-]+$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/session/(context|consent|original|download|sign)$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/return/[0-9a-fA-F-]{36}$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/s/assets/(entry\\.js|(fds|dealroom)/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\\.(css|js|woff2?|svg))$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/(chief|signing)/tenant-logo$|^/chief/sign-tenant-logo$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/articles/signature-disclosure$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/sign/[A-Za-z0-9_-]+(/(complete|waiting|rejected|expired))?(\\.data)?$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/api/trpc/[A-Za-z0-9.,_-]+$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/api/files/token/[^/]+/envelopeItem/[^/]+(/download/(original|pending|signed))?$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/api/files/token/[^/]+/envelope/[^/]+/envelopeItem/[^/]+/dataId/[^/]+/(initial|current)/item\\.pdf$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/api/branding/logo/team/[0-9]+$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/api/auth/session-json$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/__manifest$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/(assets|static|fonts|chief)/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "service": "http_status:404"
+  }
+ ]
+}

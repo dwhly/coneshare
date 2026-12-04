@@ -615,6 +615,12 @@ SIGN_REPORT_EMAIL = os.environ.get('SIGN_REPORT_EMAIL', 'support@fleet.test')
 SIGN_MESSAGE_DOMAIN = os.environ.get('SIGN_MESSAGE_DOMAIN', 'fleet.test')
 SIGN_MAIL_MAX_BYTES = int(os.environ.get('SIGN_MAIL_MAX_BYTES', str(14 * 1024 * 1024)))
 SIGN_SMTP_SIZE = int(os.environ.get('SIGN_SMTP_SIZE', '0'))
+# Go-live G2: external signer mail goes ONLY through the reviewed Gmail relay (deploy/sign-relay). The relay URL/bearer
+# are mounted into send-poll alone, which alone sets SIGN_MAIL_DISPATCHER=1. The mode itself lives in the DB, never here.
+SIGN_RELAY_URL = os.environ.get('SIGN_RELAY_URL', '')
+SIGN_RELAY_TOKEN = os.environ.get('SIGN_RELAY_TOKEN', '')
+SIGN_MAIL_DISPATCHER = os.environ.get('SIGN_MAIL_DISPATCHER', '') == '1'
+SIGN_MAIL_ALLOWED_LINKS = tuple(u for u in os.environ.get('SIGN_MAIL_ALLOWED_LINKS', '').split() if u)
 # Evidence independence (EDD §8, D4). One independent RFC 3161 TSA; roots are pinned, never trusted on first use.
 SIGN_TSA_URL = os.environ.get('SIGN_TSA_URL', '')
 SIGN_TSA_ROOTS = os.environ.get('SIGN_TSA_ROOTS', '')

@@ -51,7 +51,7 @@ def record_private_fact(workflow, kind, source_id, data=None):
 
 
 def command(*, owner, room, version, recipients, idempotency_key, purpose='room_document',
-            member=None, policy=None, board_id=None, task_ref=None, requester=None, title=None, placement=None, doc_type=None, designated_delegates=None):
+            member=None, policy=None, board_id=None, task_ref=None, requester=None, title=None, placement=None, doc_type=None, designated_delegates=None, human=False):
     automatic = placement == 'auto' or (placement is None and isinstance(recipients, list) and all(not r.get('fields') for r in recipients))
     if automatic and purpose != 'room_document':
         raise ValidationError('Automatic placement is limited to document sends.')
@@ -126,6 +126,18 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
         })
         if workflow.request_sha256 != fingerprint:
             raise ValidationError('Idempotency key already used with different inputs.')
+        if created:
+            # D1: stamped ONCE, here, at a human release that creates the workflow. An idempotent replay returns the
+            # existing row above and never reaches this line.
+            from . import mail_mode
+            destinations = [r['email'] for r in recipients] + ([requester['email']] if requester and requester.get('email') else [])
+            try:
+                workflow.external, workflow.external_epoch = mail_mode.stamp_for_release(
+                    human=human, purpose=purpose, destinations=destinations)
+            except mail_mode.ModeRefused as exc:
+                raise ValidationError(exc.code)
+            if workflow.external:
+                workflow.save(update_fields=['external', 'external_epoch'])
         if board_id:
             legacy_request(workflow, board_id, task_ref, requester=requester, title=title,
                            doc_type=doc_type, designated_delegates=metadata.get('designated_delegates'))

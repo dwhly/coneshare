@@ -128,10 +128,17 @@ class SigningEnvelopeViewSet(viewsets.ReadOnlyModelViewSet):
             workflow = command(owner=request.user, room=room, version=version, recipients=data['recipients'],
                 idempotency_key=data['idempotency_key'], board_id=data.get('board_id'), task_ref=data.get('task_ref'),
                 requester=data.get('requester'), title=data.get('title'), placement=data.get('placement'),
-                doc_type=data.get('doc_type'), designated_delegates=data.get('designated_delegates'))
+                doc_type=data.get('doc_type'), designated_delegates=data.get('designated_delegates'),
+                human=released_by_human(request))
         except PlacementRequired as exc:
             return Response(exc.result, status=409)
         return Response(WorkflowSerializer(workflow).data, status=201)
+
+
+def released_by_human(request):
+    """A signed staff binding with a human `via`, or a human staff JWT. Never an agent, service token or API key."""
+    from dealroom.hooks import human_staff
+    return bool(human_staff(request))
 
 
 class SignCredentialView(APIView):
