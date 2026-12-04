@@ -32,6 +32,7 @@ import os
 import re
 import sys
 import threading
+import uuid
 import time
 import urllib.error
 import urllib.parse
@@ -50,6 +51,11 @@ KEEP_HEADERS = {"from", "to", "subject", "date", "message-id", "mime-version", "
 STRICT = policy.clone(raise_on_defect=True)
 ADDR = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 DSN_QUERY = "from:(mailer-daemon OR postmaster) newer_than:4d"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
 
 
 class Refused(Exception):
@@ -81,22 +87,84 @@ def raw_headers(raw: bytes):
     return [(n.decode().lower(), v.decode()) for n, v in out]
 
 
-MIME_OK = {"multipart/alternative", "multipart/related", "multipart/mixed", "text/plain", "text/html", "application/pdf",
-           "image/png", "image/jpeg", "image/gif"}
+PART_HEADERS = {"content-type", "content-transfer-encoding", "content-disposition", "content-id", "mime-version"}
+IMAGE_OK = {"image/png", "image/jpeg", "image/gif"}
 
 
-def check_tree(msg, depth=0):
-    """The whole MIME tree must be the shape Send produces: no nested messages, no unknown types, shallow."""
-    if depth > 4:
-        raise Refused("mime_too_deep")
-    kind = msg.get_content_type()
-    if kind not in MIME_OK:
-        raise Refused("mime_type_not_allowed")
-    if msg.is_multipart():
-        for part in msg.iter_parts():
-            check_tree(part, depth + 1)
-    elif msg.defects:
+def _part_ok(part, root=False):
+    """Every part: explicit Content-Type, each part header once and allowlisted, no parser defects.
+    (The root's own header block was already validated name by name in `validate`.)"""
+    names = [k.lower() for k, _ in part.items()]
+    if "content-type" not in names:
+        raise Refused("part_content_type_missing")
+    if not root and (any(n not in PART_HEADERS for n in names) or len(names) != len(set(names))):
+        raise Refused("part_header_not_allowed")
+    if part.defects:
         raise Refused("mime_defect")
+
+
+def _leaf_ok(part):
+    kind = part.get_content_type()
+    _part_ok(part)
+    if kind in ("text/plain", "text/html"):
+        try:
+            part.get_content()                              # decodes the transfer encoding and charset or raises
+        except Exception:
+            raise Refused("part_payload_undecodable")
+    elif kind == "application/pdf":
+        data = part.get_payload(decode=True) or b""
+        if not data.startswith(b"%PDF-"):
+            raise Refused("pdf_payload_invalid")
+    elif kind in IMAGE_OK:
+        if not part.get_payload(decode=True):
+            raise Refused("image_payload_empty")
+    else:
+        raise Refused("mime_type_not_allowed")
+
+
+def _kids(part, kinds):
+    if not part.is_multipart() or [p.get_content_type() for p in part.iter_parts()] != kinds:
+        raise Refused("mime_shape")
+    return list(part.iter_parts())
+
+
+def check_tree(msg):
+    """The whole MIME tree must be EXACTLY one of the structures Send produces (counterparty_mail.compose):
+         alternative(text/plain, text/html)                       invitation, link-only copy
+         alternative(text/plain, related(text/html, image/*))     the same with the inline brand logo
+         mixed(<one of the above>, application/pdf, ...)          fully-signed copy with attachments
+    Nothing else: no nested messages, no extra parts, no reordering."""
+    _part_ok(msg, root=True)
+    kind = msg.get_content_type()
+    if kind == "multipart/mixed":
+        kids = list(msg.iter_parts())
+        if len(kids) < 2 or not all(k.get_content_type() == "application/pdf" for k in kids[1:]):
+            raise Refused("mime_shape")
+        for pdf in kids[1:]:
+            _leaf_ok(pdf)
+        return check_alternative(kids[0])
+    return check_alternative(msg, root=True)
+
+
+def check_alternative(part, root=False):
+    _part_ok(part, root=root)
+    if part.get_content_type() != "multipart/alternative":
+        raise Refused("mime_shape")
+    kinds = [p.get_content_type() for p in part.iter_parts()]
+    kids = list(part.iter_parts())
+    if kinds == ["text/plain", "text/html"]:
+        for k in kids:
+            _leaf_ok(k)
+    elif kinds == ["text/plain", "multipart/related"]:
+        _leaf_ok(kids[0])
+        _part_ok(kids[1])
+        inner = list(kids[1].iter_parts())
+        if len(inner) != 2 or inner[0].get_content_type() != "text/html" or inner[1].get_content_type() not in IMAGE_OK:
+            raise Refused("mime_shape")
+        for k in inner:
+            _leaf_ok(k)
+    else:
+        raise Refused("mime_shape")
 
 
 def validate(raw: bytes, *, mailbox, recipient, message_id, domain):
@@ -175,7 +243,7 @@ class State:
         self.d.setdefault("messages", {})
         self.d.setdefault("days", {})
         self.d.setdefault("dsn_seen", [])
-        self.d.setdefault("gate", {"quiesced": False, "min_epoch": 0})
+        self.d.setdefault("gate", {"quiesced": False, "min_epoch": 0, "transition": ""})
 
     def save(self):
         """Crash-durable: write, fsync the file, rename, fsync the directory."""
@@ -204,9 +272,12 @@ class Relay:
 
     @staticmethod
     def _http(method, url, token, body=None):
+        if not url.startswith("https://gmail.googleapis.com/"):
+            raise RuntimeError("refusing a non-Gmail URL")
         req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
+        # The delegated bearer never follows a redirect and never goes through an environment proxy.
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect).open(req, timeout=60) as r:
             return json.loads(r.read())
 
     # --- send ---
@@ -283,21 +354,34 @@ class Relay:
     # --- restriction gate (called by the host tool with the ADMIN bearer, never by Send) ---
     def quiesce(self):
         with self.mutex:                                   # waits for an in-flight submission to finish
-            self.st.d["gate"]["quiesced"] = True
+            gate = self.st.d["gate"]
+            if not gate["quiesced"]:                       # a repeat (tool re-run) keeps the SAME transition id
+                gate["quiesced"], gate["transition"] = True, uuid.uuid4().hex
             self.st.save()
-        self.audit("relay.quiesce", sender=self.ap["mailbox"])
-        return {"quiesced": True}
+            out = {"quiesced": True, "transition": gate["transition"]}
+        self.audit("relay.quiesce", sender=self.ap["mailbox"], transition=out["transition"])
+        return out
 
-    def resume(self, epoch):
-        if type(epoch) is not int or epoch < 0:
+    def resume(self, epoch, transition):
+        """Idempotent: resuming an already-resumed gate is a no-op 200; a stale or foreign transition id is refused."""
+        if type(epoch) is not int or epoch < 0 or not isinstance(transition, str):
             raise Refused("bad_request", 400)
         with self.mutex:
             gate = self.st.d["gate"]
+            if not gate["quiesced"]:
+                return {"quiesced": False, "min_epoch": gate["min_epoch"]}
+            if not hmac.compare_digest(gate["transition"], transition):
+                raise Refused("transition_mismatch", 409)
             gate["min_epoch"] = max(gate["min_epoch"], epoch)
-            gate["quiesced"] = False
+            gate["quiesced"], gate["transition"] = False, ""
             self.st.save()
         self.audit("relay.resume", sender=self.ap["mailbox"], min_epoch=epoch)
         return {"quiesced": False, "min_epoch": epoch}
+
+    def gate_status(self):
+        with self.mutex:
+            g = self.st.d["gate"]
+            return {"quiesced": g["quiesced"], "min_epoch": g["min_epoch"], "transition": g["transition"]}
 
     # --- status ---
     def status(self, message_id):
@@ -326,12 +410,13 @@ class Relay:
             if rec.get("rfc_id"):
                 by_id[rec["rfc_id"]] = mid
         page_token, items = "", []
-        for _ in range(5):
+        for _ in range(20):                                    # up to 2000 reports; stops early at a page that is all seen already
             url = f"{API}/messages?maxResults=100&q=" + urllib.parse.quote(DSN_QUERY) + ("&pageToken=" + urllib.parse.quote(page_token) if page_token else "")
             listing = self.http("GET", url, token)
-            items += listing.get("messages", [])
+            got = listing.get("messages", [])
+            items += got
             page_token = listing.get("nextPageToken", "")
-            if not page_token:
+            if not page_token or (got and all(g["id"] in self.st.d["dsn_seen"] for g in got)):
                 break
         for item in items:
             gid = item["id"]
@@ -357,34 +442,40 @@ REASONS = {"5.1.1": "recipient address rejected", "5.1.2": "recipient domain not
 
 def parse_dsn(raw: bytes):
     """-> {'original_id', 'failed': {recipient: '5.x.x reason'}} for a failed-delivery report, else None.
-    Blocks are never merged: each failed block must carry its own Final-Recipient and a 5.x.x status."""
+    Only the report's DIRECT children are read (the delivery-status section and the returned-headers section), blocks are
+    never merged, and the original id must be ONE real Message-ID header of the returned message."""
     try:
         msg = email.message_from_bytes(raw, policy=policy)
     except Exception:
         return None
     if msg.get_content_type() != "multipart/report" or msg.get_param("report-type") != "delivery-status":
         return None
-    failed, originals = {}, set()
-    for part in msg.walk():
-        kind = part.get_content_type()
-        if kind == "message/delivery-status":
-            for block in part.get_payload():
-                if str(block.get("Action", "")).strip().lower() != "failed":
-                    continue
-                final = str(block.get("Final-Recipient", ""))
-                addr = final.split(";", 1)[-1].strip().lower()
-                status = str(block.get("Status", "")).strip()
-                if not ADDR.match(addr) or not re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status):
-                    continue
-                failed[addr] = status + " " + REASONS.get(status, "delivery failed")
-        elif kind in ("message/rfc822", "text/rfc822-headers"):
-            body = part.get_payload()
-            inner = body[0] if isinstance(body, list) and body else None
-            text = str(inner) if inner is not None else str(body)
-            originals |= set(re.findall(r"(?im)^message-id:\s*(<[^>\r\n]+>)", text))
-    if not failed or len(originals) != 1:
+    kids = list(msg.iter_parts())
+    status_parts = [k for k in kids if k.get_content_type() == "message/delivery-status"]
+    returned = [k for k in kids if k.get_content_type() in ("message/rfc822", "text/rfc822-headers")]
+    if len(status_parts) != 1 or len(returned) != 1:
         return None
-    return {"original_id": originals.pop(), "failed": failed}
+    failed = {}
+    for block in status_parts[0].get_payload():
+        if str(block.get("Action", "")).strip().lower() != "failed":
+            continue
+        addr = str(block.get("Final-Recipient", "")).split(";", 1)[-1].strip().lower()
+        status = str(block.get("Status", "")).strip()
+        if ADDR.match(addr) and re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status):
+            failed[addr] = status + " " + REASONS.get(status, "delivery failed")
+    body = returned[0].get_payload()
+    inner = body[0] if isinstance(body, list) and body else None
+    try:
+        if inner is not None:
+            ids = inner.get_all("message-id", [])
+        else:
+            ids = email.message_from_string(str(body) + "\n\n", policy=policy).get_all("message-id", [])
+    except Exception:
+        return None
+    ids = [str(i).strip() for i in ids]
+    if not failed or len(ids) != 1 or not re.fullmatch(r"<[^>\s]+>", ids[0]):
+        return None
+    return {"original_id": ids[0], "failed": failed}
 
 
 # ---------------- HTTP ----------------
@@ -416,7 +507,7 @@ def make_handler(relay, token, admin_token=None):
                 try:
                     n = int(self.headers.get("Content-Length", "0"))
                     data = json.loads(self.rfile.read(n) or b"{}") if 0 <= n <= 4096 else {}
-                    return self._reply(200, relay.quiesce() if path == "/quiesce" else relay.resume(data.get("epoch")))
+                    return self._reply(200, relay.quiesce() if path == "/quiesce" else relay.resume(data.get("epoch"), data.get("transition")))
                 except Refused as exc:
                     return self._reply(exc.status, {"error": exc.code})
                 except ValueError:
@@ -441,9 +532,13 @@ def make_handler(relay, token, admin_token=None):
                 self._reply(exc.status, {"error": exc.code})
 
         def do_GET(self):
+            parts = urllib.parse.urlsplit(self.path)
+            if parts.path == "/gate":                         # the host tool only (ADMIN bearer)
+                if not self._auth(admin_token):
+                    return
+                return self._reply(200, relay.gate_status())
             if not self._auth(token):
                 return
-            parts = urllib.parse.urlsplit(self.path)
             if parts.path != "/status":
                 return self._reply(404, {"error": "not_found"})
             mid = urllib.parse.parse_qs(parts.query).get("message_id", [""])[0]

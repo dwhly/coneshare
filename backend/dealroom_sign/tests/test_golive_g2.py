@@ -16,6 +16,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from dealroom_sign import mail_mode, mail_relay
+from dealroom_sign.counterparty import observe_completion
 from dealroom_sign.counterparty_mail import compose, copy_status, drain, enqueue, poll_delivery, send_effect
 from dealroom_sign.models import CounterpartyEffect, ObservedSignEvent, SignMailMode, SignMailModeEvent, Workflow
 from dealroom_sign.tests.test_counterparty import access  # noqa: F401  (fixture)
@@ -473,16 +474,100 @@ def test_pilot_release_checks_the_default_requester_copy_address(fixture, pdf, r
     assert release(fixture, pdf, recipients, 'with-owner').external is True
 
 
-def test_a_real_django_invitation_passes_the_relay_validator(access):
+def load_relay():
     import importlib.util
     path = Path(__file__).resolve().parents[3] / 'deploy' / 'sign-relay' / 'relay.py'
     spec = importlib.util.spec_from_file_location('sign_relay', path)
-    relay_mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(relay_mod)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.usefixtures('neutral_evidence')
+@pytest.mark.parametrize('shape', ['invitation', 'final_attached', 'final_link_only'])
+def test_every_real_django_message_passes_both_validators_with_the_deployed_identity(access, settings, shape):
+    settings.SIGN_MESSAGE_DOMAIN, settings.SIGN_FROM_EMAIL = 'amforge.com', 'dwhaley@amforge.com'    # configured BEFORE composition
+    relay_mod = load_relay()
+    if shape == 'invitation':
+        effect = enqueue(access, 'invitation', 'release')
+        message = compose(effect)
+    else:
+        observe_completion(access, timezone.now())
+        access.workflow.state = 'done'
+        access.workflow.save()
+        effect = enqueue(access, 'fully_signed', 'completion')
+        files = [('Mutual NDA — signed.pdf', b'%PDF-' + b'x' * 100), ('Signing certificate.pdf', b'%PDF-' + b'y' * 100)]
+        message = compose(effect, files=files, force_link=shape == 'final_link_only')
+        assert bool(message.attachments) is (shape == 'final_attached')
+    raw = message.message().as_bytes(linesep='\r\n')
+    check(access, raw)                                                         # Send's link contract
+    relay_mod.validate(raw, mailbox='dwhaley@amforge.com', recipient=access.email, message_id=effect.message_id, domain='amforge.com')
+
+
+def test_a_decision_and_its_epoch_come_from_one_snapshot(access, relay):
+    go('open', expect=0)
+    external(access)
     effect = enqueue(access, 'invitation', 'release')
-    raw = compose(effect).message().as_bytes(linesep='\r\n')
-    # The deployed identity: From = the mailbox, Message-ID on amforge.com.
-    import re
-    raw = raw.replace(b'@fleet.test>', b'@amforge.com>')
-    mid = re.search(rb'Message-ID:\s*(<[^>]+>)', raw.replace(b'\r\n ', b' ')).group(1).decode()
-    relay_mod.validate(raw, mailbox='dwhaley@amforge.com', recipient=access.email, message_id=mid, domain='amforge.com')
+    real = mail_mode.read
+    calls = []
+    def restricting_after_read(*a, **k):
+        out = real(*a, **k)
+        calls.append(1)
+        if len(calls) == 2:                                                    # claim read, then the authorising pre-submission read
+            mail_mode.set_mode('off', expect_epoch=1, by='t')                  # a restriction lands right after the authorising read
+        return out
+    with patch('dealroom_sign.mail_mode.read', restricting_after_read):
+        effect = dispatch(effect, access)
+    assert effect.state == 'succeeded' and relay.calls[0][1]['mode_epoch'] == 1  # exactly the authorising epoch, never the new one (2)
+    assert mail_mode.read()[2] == 2                                              # the relay's epoch floor (2) would refuse this submission
+
+
+def test_repeated_dry_run_and_quiesce_never_exhaust_the_attempt_budget(access):
+    go('open', expect=0)
+    external(access)
+    effect = enqueue(access, 'invitation', 'release')
+    with patch('dealroom_sign.mail_relay._request', return_value=(202, {'dry_run': True})):
+        for _ in range(8):
+            CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+            effect = dispatch(effect, access)
+            assert (effect.state, effect.last_error) == ('pending', 'relay_dry_run')
+    CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+    with patch('dealroom_sign.mail_relay._request', return_value=(200, {'gmail_id': 'g-live'})):
+        effect = dispatch(effect, access)
+    assert (effect.state, effect.provider_id) == ('succeeded', 'g-live')
+
+
+def test_poll_picks_due_rows_before_the_limit(access, relay):
+    effect = sent_effect(access, relay)
+    now = timezone.now() + timedelta(minutes=10)
+    other = CounterpartyEffect.objects.filter(pk=effect.pk)
+    for i in range(3):                                                         # three recently-checked rows ahead of the due one
+        clone = enqueue(access, 'invitation', 'clone-%d' % i)
+        CounterpartyEffect.objects.filter(pk=clone.pk).update(state='succeeded', provider='gmail', provider_state='accepted',
+                                                             provider_checked_at=now - timedelta(seconds=5))
+    other.update(provider_checked_at=None)
+    with patch('dealroom_sign.mail_relay.status', return_value={'state': 'bounced', 'detail': '5.1.1 x', 'gmail_id': ''}) as lookup:
+        poll_delivery(limit=1, now=now)
+    effect.refresh_from_db()
+    assert lookup.call_count == 1 and effect.provider_state == 'bounced'
+
+
+def test_requester_copy_address_is_the_one_checked_at_release(fixture, pdf, recipients):
+    go('open', expect=0)
+    workflow = release(fixture, pdf, recipients, 'snap')
+    assert workflow.external_requester == fixture.user.email
+    fixture.user.email = 'changed-later@elsewhere.test'
+    fixture.user.save()
+    from dealroom_sign.counterparty import sender_snapshot
+    assert sender_snapshot(workflow)[2]['email'] == workflow.external_requester
+    assert sender_snapshot(Workflow.objects.get(pk=fixture.work.pk))[2]['email'] == 'changed-later@elsewhere.test'   # pre-switch workflows are untouched
+
+
+@pytest.mark.parametrize('text', ['Reply to mailto:support@fleet.test?cc=x@evil.test', 'see evil.museum', 'visit evil.technology',
+                                  'x@evil.museum', 'Report: mailto:other@fleet.test', 'xmpp:evil@x.test'])
+def test_free_text_uris_and_long_suffix_domains_are_refused(access, text):
+    raw = final_bytes(access)
+    mutated = raw.replace(b'Review and sign', b'Review and sign ' + text.encode(), 1)
+    assert mutated != raw
+    with pytest.raises(mail_relay.LinkRefused):
+        check(access, mutated)

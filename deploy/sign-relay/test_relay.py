@@ -23,6 +23,7 @@ def message(to="signer@example.test", mid=MID, frm=MAILBOX, extra=None):
     for k, v in (extra or {}).items():
         m[k] = v
     m.set_content("hi")
+    m.add_alternative("<p>hi</p>", subtype="html")
     return m.as_bytes()
 
 
@@ -30,6 +31,7 @@ def nested():
     m = EmailMessage()
     m["From"], m["To"], m["Subject"], m["Message-ID"] = "R <%s>" % MAILBOX, "signer@example.test", "Hello", MID
     m.set_content("hi")
+    m.add_alternative("<p>hi</p>", subtype="html")
     inner = EmailMessage()
     inner["Subject"] = "inner"
     inner.set_content("x")
@@ -117,15 +119,17 @@ def test_send_audited_before_the_call_and_scope_and_subject_only(env):
 def test_idempotent_and_uncertain_never_resend(env):
     setmode(env, "open")
     r = env.make()
-    assert r.send(body())["gmail_id"] == "gid-1"
-    again = r.send(body())
+    first = body()
+    assert r.send(first)["gmail_id"] == "gid-1"
+    again = r.send(first)
     assert again == {"gmail_id": "gid-1", "duplicate": True}
     assert sum(1 for m, u in env.fake.calls if u.endswith("/send")) == 1
     env.fake.fail = TimeoutError()
     other = "<other@amforge.com>"
-    refused(r, body(message(mid=other), mid=other), "gmail_unresolved")
+    payload = body(message(mid=other), mid=other)                     # Send's boundaries are deterministic: a replay is byte-identical
+    refused(r, payload, "gmail_unresolved")
     env.fake.fail = None
-    assert refused(r, body(message(mid=other), mid=other), "earlier_attempt_unresolved").status == 409
+    assert refused(r, payload, "earlier_attempt_unresolved").status == 409
     assert sum(1 for m, u in env.fake.calls if u.endswith("/send")) == 2
 
 
@@ -143,8 +147,10 @@ def test_idempotent_and_uncertain_never_resend(env):
     (b"no separator at all", "no_header_body_separator"),
     (message().replace(b"Subject: Hello", b"Subject: Hello\r\nSubject: Again"), "header_duplicate_subject"),
     (message(extra={"Reply-To": "a@x.test, b@x.test"}), "reply_to_invalid"),
-    (nested(), "mime_type_not_allowed"),
-    (message().replace(b"Content-Type: text/plain", b"Content-Type: application/zip"), "mime_type_not_allowed"),
+    (nested(), "mime_shape"),
+    (message().replace(b"Content-Type: text/html", b"Content-Type: application/zip"), "mime_shape"),
+    (message().replace(b"Content-Type: multipart/alternative", b"Content-Type: multipart/mixed"), "mime_shape"),
+    (message().replace(b"Content-Type: text/plain; charset=\"utf-8\"", b"X-Evil: 1\r\nContent-Type: text/plain; charset=\"utf-8\""), "part_header_not_allowed"),
 ])
 def test_validation_refuses(env, raw, code):
     setmode(env, "open")
@@ -238,9 +244,13 @@ def test_http_auth_routes_and_no_wildcard_bind(env):
     assert call("/status?message_id=" + MID)[1]["state"] == "accepted"
     assert call("/quiesce", {}, token="t" * 40)[0] == 401                  # Send's bearer cannot quiesce or resume
     assert call("/resume", {"epoch": 3}, token="t" * 40)[0] == 401
-    assert call("/quiesce", {}, token="a" * 40)[1] == {"quiesced": True}
+    assert call("/gate", token="t" * 40)[0] == 401
+    q = call("/quiesce", {}, token="a" * 40)[1]
+    assert q["quiesced"] is True and q["transition"]
+    assert call("/gate", token="a" * 40)[1]["quiesced"] is True
     assert call("/send", body(message(mid="<q@amforge.com>"), mid="<q@amforge.com>"))[0] == 423
-    assert call("/resume", {"epoch": 3}, token="a" * 40)[1]["quiesced"] is False
+    assert call("/resume", {"epoch": 3, "transition": q["transition"]}, token="a" * 40)[1]["quiesced"] is False
+    assert call("/resume", {"epoch": 3, "transition": "anything"}, token="a" * 40)[0] == 200      # idempotent once open
     server.shutdown()
     with pytest.raises(SystemExit):
         R.main(["--bind", "0.0.0.0:1", "--dwd-dir", "/x", "--mode-file", "m", "--state", "s", "--token-file", "t", "--admin-token-file", "a"])
@@ -266,9 +276,14 @@ def test_reused_message_id_with_different_payload_or_recipient_is_refused(env):
 def test_quiesce_blocks_every_send_until_resume_and_stale_epochs_are_refused(env):
     setmode(env, "open")
     r = env.make()
-    r.quiesce()
+    first = r.quiesce()
+    assert r.quiesce()["transition"] == first["transition"]            # a tool re-run keeps the same transition id
     assert refused(r, body(), "relay_quiesced").status == 423
-    r.resume(5)
+    with pytest.raises(R.Refused) as e:
+        r.resume(5, "not-the-transition")
+    assert e.value.code == "transition_mismatch" and r.gate_status()["quiesced"]
+    q = r.quiesce()
+    r.resume(5, q['transition'])
     assert refused(r, body(), "epoch_stale").status == 423          # a dispatcher that read the mode at epoch 1
     p = body()
     p["mode_epoch"] = 5
@@ -349,3 +364,34 @@ def test_dsn_listing_is_paginated(env):
     r.send(body())
     r.last_dsn = 0
     assert r.status(MID)["state"] == "bounced"
+
+
+def related_with_logo_and_pdf(pdf=b"%PDF-1.4 test", pdf_subtype="pdf", image_subtype="png"):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "R <%s>" % MAILBOX, "signer@example.test", "Hello", MID
+    m.set_content("hi")
+    m.add_alternative("<p>hi</p>", subtype="html")
+    m.get_payload()[1].add_related(b"\x89PNG\r\n\x1a\n" + b"x" * 20, "image", image_subtype, cid="<logo@fleet>", disposition="inline")
+    m.add_attachment(pdf, maintype="application", subtype=pdf_subtype, filename="x.pdf")
+    return m.as_bytes()
+
+
+def test_the_three_shapes_send_produces_are_accepted():
+    for raw in (message(), related_with_logo_and_pdf()):
+        R.validate(raw, mailbox=MAILBOX, recipient="signer@example.test", message_id=MID, domain=DOMAIN)
+
+
+def test_shape_violations_are_refused():
+    for bad, code in [(related_with_logo_and_pdf(pdf=b"JUNK"), "pdf_payload_invalid"),
+                      (related_with_logo_and_pdf(pdf_subtype="zip"), "mime_shape"),
+                      (related_with_logo_and_pdf(image_subtype="svg+xml"), "mime_shape")]:
+        with pytest.raises(R.Refused) as e:
+            R.validate(bad, mailbox=MAILBOX, recipient="signer@example.test", message_id=MID, domain=DOMAIN)
+        assert e.value.code == code
+
+
+def test_dsn_with_body_text_message_id_and_split_scopes_is_not_a_hit():
+    forged = dsn_bytes(MID).replace(b"failed\r\n--B", b"failed Message-ID: <fake@amforge.com>\r\n--B", 1)
+    assert R.parse_dsn(forged)["original_id"] == MID                      # a Message-ID in the human text part is never read
+    two = dsn_bytes(MID).replace(b"--B--", b"--B\r\nContent-Type: text/rfc822-headers\r\n\r\nMessage-ID: <other@amforge.com>\r\n\r\n--B--")
+    assert R.parse_dsn(two) is None                                       # two returned-header sections are ambiguous

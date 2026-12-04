@@ -130,14 +130,16 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
             # D1: stamped ONCE, here, at a human release that creates the workflow. An idempotent replay returns the
             # existing row above and never reaches this line.
             from . import mail_mode
-            destinations = [r['email'] for r in recipients] + [requester['email'] if requester and requester.get('email') else owner.email]
+            effective = (requester['email'] if requester and requester.get('email') else owner.email).strip().lower()
+            destinations = [r['email'] for r in recipients] + [effective]
             try:
                 workflow.external, workflow.external_epoch = mail_mode.stamp_for_release(
                     human=human, purpose=purpose, destinations=destinations)
             except mail_mode.ModeRefused as exc:
                 raise ValidationError(exc.code)
             if workflow.external:
-                workflow.save(update_fields=['external', 'external_epoch'])
+                workflow.external_requester = effective
+                workflow.save(update_fields=['external', 'external_epoch', 'external_requester'])
         if board_id:
             legacy_request(workflow, board_id, task_ref, requester=requester, title=title,
                            doc_type=doc_type, designated_delegates=metadata.get('designated_delegates'))

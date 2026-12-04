@@ -1,0 +1,18 @@
+# G4 review, round 3 (the last round for this slice)
+
+Round 2 (g4-r2.md) was CHANGES-REQUIRED (3 BLOCKER, 4 MAJOR, 2 SHOULD). Verify each fix; say what is still wrong. Same brief as g4-brief.md.
+
+| r2 | Response |
+|---|---|
+| 1 BLOCKER preview links point to loopback | NOT FIXED, by design of this slice, and stated in README: the existing preview stack's `SIGN_RECIPIENT_ORIGIN` is its own loopback origin and recreating that other stack is out of this slice (it is the G7 rebuild with `SIGN_RECIPIENT_ORIGIN=https://sign-preview.amforge.com`). What changed: the preview-only shim now also BLOCKS a caller-supplied loopback Origin (`https://blocked.invalid`), so only the public Origin maps to Send's own. Live has no rewrite. No phone walk of the signing flow is claimed. Please rule whether this is acceptable for a PREVIEW listener that carries no real invitation. |
+| 2 BLOCKER update-ingress ownership | `--update-ingress` now needs `--expect-tunnel-id` (must equal the single tunnel found) and `--prior-ingress` (the complete earlier config; the live config must EQUAL it); any other top-level config key, an empty-with-extras config, an ambiguous tunnel or DNS lookup is refused before any write; the token file is bound to the selected tunnel and the file is root-owned 0600. Fake-API tests in test_tunnel_setup.py (8). The preview update was applied this way (prior config taken from git history). |
+| 3 BLOCKER bearer URLs in logs | Both connector units run `--loglevel fatal --transport-loglevel fatal`. Measured on the preview with synthetic 43-char markers: upstream-down (502) and normal requests give 0 hits in the cloudflared journal, the listener log and Sign's log. The gunicorn access format fix is in the repo (method/status/size/time only; static test) but the PREVIEW send-web image is the old build and still logs the path: it needs the G7 image rebuild. Please say if that residual blocks acceptance of the preview. |
+| 4 edge rules completion | `verify_edge` requires ENABLED rules scoped exactly to the host for config (all five transforms off), cache bypass AND rate limiting; anything else exits 3. Tests for each broken variant. The API token cannot read or write rulesets, so on the preview this reports NOT verified (true). |
+| 5 shared users/sockets | Separate users and groups: `cloudflared-sign`/`fleet-sign-public` (live) and `cloudflared-sign-preview`/`fleet-sign-preview` (preview); tmpfiles per directory. Verified on h-do1: the live connector's user gets EACCES on the preview socket; the preview connector's user passes; public probe OK after restart. |
+| 6 /chief/ | Reduced to the two exact tenant-logo leaves (+ `/signing/tenant-logo`); no family. The A4 phone trace may add exact files. RISK: if the signing UI needs other /chief/ files they 404 until traced. |
+| 7 mutation specificity | Each mutation must produce a FAIL line naming ITS control with an observed result and no transport error; the echo now returns JSON/PDF/HTML by path, raw header lines, the received path+query; new checks: query unchanged, JSON/PDF header values and counts, one canonical XFF. 17 mutations. |
+| 8 client-IP / duplicates | Raw duplicate `CF-Connecting-IP` lines -> 400 (asserted), duplicate Host -> 400, duplicate XFF -> exactly one canonical XFF reaches the upstream (asserted on all header lines). The IPv6 regex stays structural; Send's `ipaddress` parse is the strict check. |
+| 9 drift test | Unchanged (SHOULD). |
+
+Run: `uv run --with pytest python -m pytest deploy/sign-public -q` (needs docker), `python3 deploy/sign-public/edge_probe_public.py --url https://sign-preview.amforge.com`.
+Output: verdict first, then numbered findings with severity, file:line, fix.

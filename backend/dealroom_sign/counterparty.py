@@ -101,6 +101,8 @@ def sender_snapshot(workflow):
     row = SignatureRequest.objects.filter(workflow=workflow).first()
     staff = {'name': display_name(workflow.owner.get_full_name()),
              'email': workflow.owner.email, 'company': workflow.room.organization.name}
+    if workflow.external and workflow.external_requester:
+        staff['email'] = workflow.external_requester             # the address that was checked at release (not the owner's later edit)
     sender = staff
     context = row.source_context if row else {}
     if row and row.kind == 'in':

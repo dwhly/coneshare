@@ -1,4 +1,5 @@
-"""sign-mail-mode ordering and fail-safe tests with a fake docker. Run: python3 -m pytest deploy/do1/test_sign_mail_mode.py"""
+"""sign-mail-mode ordering and fail-safe tests with a fake docker and a fake relay gate.
+Run: python3 -m pytest deploy/do1/test_sign_mail_mode.py"""
 import importlib.machinery
 import importlib.util
 import os
@@ -13,30 +14,37 @@ spec.loader.exec_module(smm)
 
 
 class Docker:
-    def __init__(self, mode="open", epoch=1, pilot="", cas_fails=False, stops=True, die_in_cas=False):
+    def __init__(self, mode="open", epoch=1, pilot="", cas_fails=False, stops=True, die_in_cas=False, dies_after_log=False):
         self.log, self.mode, self.epoch, self.pilot = [], mode, epoch, pilot
-        self.poll, self.cas_fails, self.stops, self.die = "running", cas_fails, stops, die_in_cas
-        self.relay = None
+        self.poll, self.gen, self.cas_fails, self.stops, self.die = "running", 1, cas_fails, stops, die_in_cas
+        self.dies_after_log = dies_after_log
+        self.inspects = 0
+        self.logged_epoch = None
 
     def __call__(self, args, **kw):
         out = types.SimpleNamespace(returncode=0, stdout="", stderr="")
         if args[:2] == ["docker", "inspect"]:
-            out.stdout = self.poll + "\n"
+            self.inspects += 1
+            out.stdout = "%s 2026-12-04T05:00:0%dZ\n" % (self.poll, self.gen)
         elif args[:2] == ["docker", "stop"]:
             self.log.append("stop")
             if self.stops:
                 self.poll = "exited"
         elif args[:2] == ["docker", "start"]:
             self.log.append("start")
-            self.poll = "running"
+            self.poll, self.gen = "running", self.gen + 1
         elif args[:2] == ["docker", "logs"]:
-            out.stdout = "mail mode loaded epoch=%d mode=%s\n" % (self.epoch, self.mode) if self.poll == "running" else ""
+            self.log_args = args
+            if self.poll == "running":
+                out.stdout = "mail mode loaded epoch=%d mode=%s\n" % (self.epoch, self.mode)
+                if self.dies_after_log:
+                    self.poll = "exited"                 # the process logged the epoch and then died before the tool re-checked
         elif args[:2] == ["docker", "exec"]:
             rest = args[args.index("sign_mail_mode") + 1:]
             if rest[0] == "status":
                 out.stdout = "mode=%s epoch=%d last_off_epoch=0 pilot=%s" % (self.mode, self.epoch, self.pilot)
             else:
-                self.log.append("cas:" + " ".join(rest[:2]) + (":poll=" + self.poll))
+                self.log.append("cas:" + " ".join(rest[:2]) + ":poll=" + self.poll)
                 if self.die:
                     raise KeyboardInterrupt
                 if self.cas_fails:
@@ -48,132 +56,146 @@ class Docker:
         return out
 
 
+class Relay:
+    """The relay admin gate: quiesce / resume(epoch, transition) / gate."""
+    def __init__(self, quiesce_ok=True, resume_ok=True, quiesced=False, docker=None):
+        self.calls, self.quiesce_ok, self.resume_ok = [], quiesce_ok, resume_ok
+        self.quiesced, self.transition, self.min_epoch, self.docker = quiesced, "t-1" if quiesced else "", 0, docker
+
+    def __call__(self, path, body=None):
+        self.calls.append(path.strip("/") + (":%d" % body["epoch"] if body and "epoch" in body else ""))
+        if self.docker is not None:
+            self.docker.log.append(self.calls[-1])
+        if path == "/gate":
+            return 200, {"quiesced": self.quiesced, "min_epoch": self.min_epoch, "transition": self.transition}
+        if path == "/quiesce":
+            if not self.quiesce_ok:
+                return 0, {}
+            self.quiesced, self.transition = True, self.transition or "t-1"
+            return 200, {"quiesced": True, "transition": self.transition}
+        if path == "/resume":
+            if not self.resume_ok:
+                return 0, {}
+            if self.quiesced and body["transition"] != self.transition:
+                return 409, {"error": "transition_mismatch"}
+            self.quiesced, self.min_epoch = False, max(self.min_epoch, body["epoch"])
+            return 200, {}
+
+
 @pytest.fixture(autouse=True)
 def lock(tmp_path, monkeypatch):
     monkeypatch.setattr(smm, "LOCK", str(tmp_path / "lock"))
 
 
-class Relay:
-    def __init__(self, quiesce_ok=True, resume_ok=True):
-        self.calls, self.ok = [], {"/quiesce": quiesce_ok, "/resume": resume_ok}
-
-    def __call__(self, path, body):
-        self.calls.append((path, body))
-        return self.ok[path]
-
-
 def run(docker, *argv, relay=None):
-    rel = relay or Relay()
-    def traced(path, body):
-        docker.log.append(path.strip("/") + (":%d" % body["epoch"] if "epoch" in body else ""))
-        return rel(path, body)
-    tool = smm.Tool(run=docker, sleep=lambda s: None, relay=traced)
-    return smm.main(list(argv), tool=tool), docker
+    relay = relay or Relay(docker=docker)
+    if relay.docker is None:
+        relay.docker = docker
+    tool = smm.Tool(run=docker, sleep=lambda s: None, relay=relay)
+    return smm.main(list(argv), tool=tool), docker, relay
 
 
-def test_restriction_is_stop_then_cas_then_start_then_applied():
-    code, d = run(Docker(), "set", "off", "--expect-epoch", "1")
-    assert code == 0 and d.log == ["stop", "quiesce", "cas:set off:poll=exited", "start", "resume:2"]
+def test_restriction_is_stop_quiesce_cas_start_applied_resume():
+    code, d, r = run(Docker(), "set", "off", "--expect-epoch", "1")
+    gate = [x for x in d.log if not x.startswith("gate")]
+    assert code == 0 and gate == ["stop", "quiesce", "cas:set off:poll=exited", "start", "resume:2"]
+    assert not r.quiesced and r.min_epoch == 2
 
 
-def test_widening_needs_no_stop():
-    code, d = run(Docker(mode="off", epoch=2), "set", "open", "--expect-epoch", "2", "--confirm-owner-go", "dan")
-    assert code == 0 and d.log == ["cas:set open:poll=running"]
+def test_widening_needs_no_stop_and_no_quiesce():
+    code, d, r = run(Docker(mode="off", epoch=2), "set", "open", "--expect-epoch", "2", "--confirm-owner-go", "dan")
+    assert code == 0 and d.log[0].startswith("gate") and not any(x in d.log for x in ("stop", "quiesce", "start"))
 
 
 def test_narrowing_pilot_list_stops_and_adding_does_not():
-    code, d = run(Docker(mode="pilot", pilot="a@x.test,b@x.test"), "set", "pilot", "--allow", "a@x.test", "--expect-epoch", "1")
-    assert code == 0 and d.log[0] == "stop"
-    code, d = run(Docker(mode="pilot", pilot="a@x.test"), "set", "pilot", "--allow", "a@x.test", "--allow", "b@x.test", "--expect-epoch", "1")
+    code, d, _ = run(Docker(mode="pilot", pilot="a@x.test,b@x.test"), "set", "pilot", "--allow", "a@x.test", "--expect-epoch", "1")
+    assert code == 0 and "stop" in d.log
+    code, d, _ = run(Docker(mode="pilot", pilot="a@x.test"), "set", "pilot", "--allow", "a@x.test", "--allow", "b@x.test", "--expect-epoch", "1")
     assert code == 0 and "stop" not in d.log
 
 
 def test_open_to_pilot_is_restricting():
-    code, d = run(Docker(mode="open"), "set", "pilot", "--allow", "a@x.test", "--expect-epoch", "1")
-    assert code == 0 and d.log[0] == "stop"
+    code, d, _ = run(Docker(mode="open"), "set", "pilot", "--allow", "a@x.test", "--expect-epoch", "1")
+    assert code == 0 and "stop" in d.log
 
 
 def test_dispatcher_that_will_not_stop_means_nothing_changes():
-    code, d = run(Docker(stops=False), "set", "off", "--expect-epoch", "1")
-    assert code == 3 and not any(x.startswith("cas") for x in d.log) and "start" not in d.log
-
-
-def test_stale_epoch_leaves_the_dispatcher_stopped(capsys):
-    code, d = run(Docker(cas_fails=True), "set", "off", "--expect-epoch", "0")
-    assert code == 1 and d.poll == "exited" and "start" not in d.log
-    assert "STOPPED" in capsys.readouterr().out
-
-
-def test_tool_killed_after_stop_leaves_dispatcher_stopped_and_status_shows_it(capsys):
-    d = Docker(die_in_cas=True)
-    with pytest.raises(KeyboardInterrupt):
-        run(d, "set", "off", "--expect-epoch", "1")
-    assert d.poll == "exited" and "start" not in d.log
-    smm.Tool(run=d, sleep=lambda s: None).status()
-    assert "send-poll: exited" in capsys.readouterr().out
-    d.die = False                                                       # re-running recovers: stop (no-op), CAS, start
-    code, _ = run(d, "set", "off", "--expect-epoch", "1")
-    assert code == 0 and d.poll == "running"
-
-
-def test_not_applied_is_not_reported_as_applied(capsys):
-    d = Docker()
-    tool = smm.Tool(run=d, sleep=lambda s: None, clock=iter(range(0, 1000, 30)).__next__, relay=lambda p, b: True)
-    d.poll = "running"
-    orig = d.__call__
-    def deaf(args, **kw):
-        if args[:2] == ["docker", "logs"]:
-            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-        return orig(args, **kw)
-    tool.run = deaf
-    assert smm.main(["set", "off", "--expect-epoch", "1"], tool=tool) == 4
-    assert "applied" not in capsys.readouterr().out.replace("NOT confirmed", "")
-
-
-def test_second_holder_refuses_with_no_wait(tmp_path):
-    import fcntl
-    with open(smm.LOCK, "a") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        code, d = run(Docker(), "set", "off", "--expect-epoch", "1", "--no-wait")
-    assert code == 5 and d.log == []
+    code, d, r = run(Docker(stops=False), "set", "off", "--expect-epoch", "1")
+    assert code == 3 and not any(x.startswith("cas") for x in d.log) and "start" not in d.log and "quiesce" not in d.log
 
 
 def test_relay_that_will_not_quiesce_means_no_cas_and_dispatcher_stays_stopped():
-    code, d = run(Docker(), "set", "off", "--expect-epoch", "1", relay=Relay(quiesce_ok=False))
+    code, d, _ = run(Docker(), "set", "off", "--expect-epoch", "1", relay=Relay(quiesce_ok=False))
     assert code == 3 and not any(x.startswith("cas") for x in d.log) and d.poll == "exited" and "start" not in d.log
 
 
-def test_pending_start_crossing_the_cas_window_is_caught_by_the_recheck():
+def test_stale_epoch_leaves_dispatcher_stopped_and_relay_quiesced(capsys):
+    code, d, r = run(Docker(cas_fails=True), "set", "off", "--expect-epoch", "0")
+    assert code == 1 and d.poll == "exited" and "start" not in d.log and r.quiesced
+    assert "STOPPED" in capsys.readouterr().out
+
+
+def test_tool_killed_after_quiesce_then_rerun_recovers(capsys):
+    d = Docker(die_in_cas=True)
+    relay = Relay(docker=d)
+    with pytest.raises(KeyboardInterrupt):
+        run(d, "set", "off", "--expect-epoch", "1", relay=relay)
+    assert d.poll == "exited" and "start" not in d.log and relay.quiesced
+    smm.Tool(run=d, sleep=lambda s: None, relay=relay).status()
+    out = capsys.readouterr().out
+    assert "send-poll: exited" in out and "relay gate: quiesced" in out
+    d.die = False                                       # a re-run with the current epoch: stop (no-op), quiesce (same transition), CAS, start, resume
+    code, _, _ = run(d, "set", "off", "--expect-epoch", "1", relay=relay)
+    assert code == 0 and d.poll == "running" and not relay.quiesced
+
+
+def test_cas_committed_but_resume_lost_is_finished_by_recover(capsys):
     d = Docker()
-    states = iter(["exited", "running"])                 # the first inspect (stop confirmed) says exited, the re-check right before the CAS says running
-    orig = d.__call__
-    def racing(args, **kw):
-        if args[:2] == ["docker", "inspect"]:
-            return types.SimpleNamespace(returncode=0, stdout=next(states, "running") + "\n", stderr="")
-        return orig(args, **kw)
-    tool = smm.Tool(run=racing, sleep=lambda s: None, relay=lambda p, b: True)
-    assert smm.main(["set", "off", "--expect-epoch", "1"], tool=tool) == 3
-    assert not any(x.startswith("cas") for x in d.log)
+    relay = Relay(docker=d, resume_ok=False)
+    code, _, _ = run(d, "set", "off", "--expect-epoch", "1", relay=relay)
+    assert code == 4 and relay.quiesced and d.mode == "off" and d.epoch == 2          # committed, relay still closed (fail safe)
+    relay.resume_ok = True
+    code, _, _ = run(d, "recover", relay=relay)
+    assert code == 0 and not relay.quiesced and relay.min_epoch == 2
+    assert run(d, "recover", relay=relay)[0] == 0                                    # idempotent
 
 
-def test_relay_resumes_with_the_applied_epoch_only_after_the_dispatcher_confirmed():
-    code, d = run(Docker(), "set", "off", "--expect-epoch", "1")
-    assert d.log.index("start") < d.log.index("resume:2")
+def test_a_rerun_set_after_a_committed_restriction_is_treated_as_unfinished():
+    d = Docker(mode="off", epoch=2)
+    relay = Relay(docker=d, quiesced=True)                                           # an earlier tool run quiesced and died before resume
+    code, _, _ = run(d, "set", "off", "--expect-epoch", "2", relay=relay)
+    assert code == 0 and not relay.quiesced and "stop" in d.log
 
 
-def test_widening_does_not_touch_the_relay_gate():
-    code, d = run(Docker(mode="off", epoch=2), "set", "open", "--expect-epoch", "2", "--confirm-owner-go", "dan")
-    assert code == 0 and not any(x in d.log for x in ("quiesce", "resume:3"))
+def test_acknowledgement_from_a_dispatcher_that_then_exits_is_not_accepted(capsys):
+    tool_clock = iter(range(0, 10000, 20))
+    d = Docker(dies_after_log=True)
+    relay = Relay(docker=d)
+    tool = smm.Tool(run=d, sleep=lambda s: None, clock=lambda: next(tool_clock), relay=relay)
+    code = smm.main(["set", "off", "--expect-epoch", "1"], tool=tool)
+    assert code == 4 and relay.quiesced and "resume:2" not in d.log
 
 
-def test_applied_looks_only_at_logs_since_this_run():
-    seen = []
+def test_resume_binds_to_the_quiescing_transition():
+    relay = Relay(quiesced=True)
+    assert relay("/resume", {"epoch": 3, "transition": "other"})[0] == 409 and relay.quiesced
+
+
+def test_applied_looks_only_at_logs_since_this_run_and_not_tail():
     d = Docker()
-    orig = d.__call__
-    def spy(args, **kw):
-        if args[:2] == ["docker", "logs"]:
-            seen.append(args)
-        return orig(args, **kw)
-    tool = smm.Tool(run=spy, sleep=lambda s: None, relay=lambda p, b: True)
-    smm.main(["set", "off", "--expect-epoch", "1"], tool=tool)
-    assert seen and "--since" in seen[0] and "--tail" not in seen[0]
+    run(d, "set", "off", "--expect-epoch", "1")
+    assert "--since" in d.log_args and "--tail" not in d.log_args
+
+
+def test_second_holder_refuses_with_no_wait():
+    import fcntl
+    with open(smm.LOCK, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        code, d, _ = run(Docker(), "set", "off", "--expect-epoch", "1", "--no-wait")
+    assert code == 5 and d.log == []
+
+
+@pytest.mark.parametrize("url,ok", [("https://relay.example", True), ("http://100.115.171.106:8765", True), ("http://127.0.0.1:1", True),
+                                    ("http://relay.example", False), ("http://8.8.8.8", False), ("ftp://127.0.0.1", False)])
+def test_admin_client_only_talks_https_or_tailnet(url, ok):
+    assert smm.check_url(url) is ok

@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""preflight-mail: the G7 release precondition for the second-send-path gate (go-live EDD D1). Reads RENDERED container env
+(docker inspect), never the compose files. Prints names only, never a value. Exit 0 only if every check holds.
+
+  preflight-mail [--project fleet-dealroom-proto]
+"""
+import argparse
+import ipaddress
+import json
+import subprocess
+import sys
+import urllib.parse
+
+SEND_OTHERS = ["send-web", "send-worker", "send-web-room", "send-mcp"]
+
+
+def env_of(name):
+    out = subprocess.run(["docker", "inspect", name], capture_output=True, text=True)
+    if out.returncode != 0:
+        return None
+    return dict(e.split("=", 1) for e in json.loads(out.stdout)[0]["Config"]["Env"] if "=" in e)
+
+
+def url_ok(url):
+    parts = urllib.parse.urlsplit(url or "")
+    if parts.scheme == "https":
+        return True
+    try:
+        ip = ipaddress.ip_address(parts.hostname or "")
+    except ValueError:
+        return False
+    return parts.scheme == "http" and (ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10"))
+
+
+def check(get_env, project):
+    bad = []
+
+    def need(ok, msg):
+        if not ok:
+            bad.append(msg)
+
+    poll = get_env(f"{project}-send-poll-1")
+    need(poll is not None, "send-poll container missing")
+    if poll is not None:
+        need(poll.get("SIGN_MAIL_DISPATCHER") == "1", "send-poll: SIGN_MAIL_DISPATCHER must be 1")
+        need(bool(poll.get("SIGN_RELAY_TOKEN")), "send-poll: SIGN_RELAY_TOKEN missing")
+        need(url_ok(poll.get("SIGN_RELAY_URL", "")), "send-poll: SIGN_RELAY_URL must be https or a tailnet/loopback address")
+        need(poll.get("EMAIL_HOST") == "mailpit", "send-poll: EMAIL_HOST must be mailpit (non-external mail)")
+    for svc in SEND_OTHERS:
+        env = get_env(f"{project}-{svc}-1")
+        if env is None:
+            continue
+        need(not env.get("SIGN_RELAY_TOKEN") and not env.get("SIGN_RELAY_URL"), f"{svc}: must not hold the relay credential")
+        need(env.get("SIGN_MAIL_DISPATCHER") != "1", f"{svc}: must not be a dispatcher")
+        need(env.get("EMAIL_HOST") == "mailpit", f"{svc}: EMAIL_HOST must be mailpit")
+    sign = get_env(f"{project}-sign-1")
+    need(sign is not None, "sign container missing")
+    if sign is not None:
+        need((sign.get("NEXT_PRIVATE_SMTP_HOST") or "").split(":")[0] == "mailpit" or sign.get("NEXT_PRIVATE_SMTP_HOST") == "mailpit",
+             "sign: SMTP host must be mailpit")
+        need(sign.get("NEXT_PRIVATE_SMTP_TRANSPORT") == "smtp-auth", "sign: NEXT_PRIVATE_SMTP_TRANSPORT must be smtp-auth")
+        need(sign.get("FLEET_PIN_INSTANCE_MAIL") == "1", "sign: FLEET_PIN_INSTANCE_MAIL must be 1 (organisation transports ignored)")
+    mailpit = get_env(f"{project}-mailpit-1")
+    need(mailpit is not None, "mailpit container missing")
+    if mailpit is not None:
+        need(not [k for k in mailpit if k.startswith("MP_SMTP_RELAY")], "mailpit: MP_SMTP_RELAY_* must be unset (no forwarding)")
+    return bad
+
+
+def main(argv=None, get_env=env_of):
+    p = argparse.ArgumentParser()
+    p.add_argument("--project", default="fleet-dealroom-proto")
+    a = p.parse_args(argv)
+    bad = check(get_env, a.project)
+    for b in bad:
+        print("FAIL", b)
+    print("RESULT", "FAIL" if bad else "OK")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -31,8 +31,7 @@ PROJECTION = [
     {"name": "session_json", "regex": r"^/api/auth/session-json$",                              "anchor": "'/api/auth/session-json'"},
     {"name": "manifest",    "regex": r"^/__manifest$",                                          "anchor": "'/__manifest'"},
     {"name": "static",      "regex": r"^/(assets|static|fonts)/(" + SEG + r"/)*" + SEG + r"$", "anchor": "/(assets|static|fonts|chief)/"},
-    # /chief/ is Sign's branding/static family: only asset-typed leaves, never an arbitrary path (A4 phone traces may add exact files).
-    {"name": "chief_assets", "regex": r"^/chief/(" + SEG + r"/)*" + SEG + r"\.(css|js|png|svg|woff2?)$", "anchor": "/(assets|static|fonts|chief)/"},
+    # /chief/: ONLY the two tenant-logo leaves (the `logo` rule above). The phone-trace diff (A4) may add exact files, never a family.
 ]
 
 # Paths the proxy serves that are deliberately NOT public in this launch (link-only: no email-code issuer exists).
@@ -45,12 +44,12 @@ ALLOWED_SAMPLES = [
     "/sign/tok_en-1.data", "/api/trpc/envelope.field.sign", "/api/trpc/envelope.signingStatus,envelope.item.getManyByToken", "/api/files/token/t/envelopeItem/i",
     "/api/files/token/t/envelopeItem/i/download/original", "/api/files/token/t/envelope/e/envelopeItem/i/dataId/d/current/item.pdf",
     "/api/branding/logo/team/12", "/api/auth/session-json", "/__manifest", "/assets/app-1.js", "/fonts/inter.woff2",
-    "/chief/tenant-logo", "/signing/tenant-logo", "/chief/app.css", "/articles/signature-disclosure",
+    "/chief/tenant-logo", "/signing/tenant-logo", "/chief/sign-tenant-logo", "/articles/signature-disclosure",
 ]
 DENIED_SAMPLES = [
     "/", "/admin/", "/api/v1/token/", "/signing/", "/signing/room/x", "/view/x", "/api/v1/dealroom-sign/envelopes/",
     "/mcp", "/api/v2/envelope", "/api/jobs/x", "/signup", "/t/team", "/report/x", "/s/session/code/verify", "/s/nda/",
     "/s/" + "A" * 42, "/s/" + "A" * 44, "/s/x/y/z", "/s/session/other", "/api/trpc/", "/api/auth/session", "/api/files/token/t",
-    "/assets/.hidden", "/chief/", "/chief/anything", "/chief/x/y", "/api/trpc/evil.proc", "/api/trpc/envelope.signingStatus,evil", "/api/files/token/t/envelopeItem/i/download/signed", "/api/files/token/t/envelopeItem/i/download/pending", "/assets/../etc/passwd", "/assets//x", "/s/assets/fds/x.html", "/s/assets/other/x.css", "/sign/",
+    "/assets/.hidden", "/chief/", "/chief/anything", "/chief/app.css", "/chief/x/logo.png", "/chief/x/y", "/api/trpc/evil.proc", "/api/trpc/envelope.signingStatus,evil", "/api/files/token/t/envelopeItem/i/download/signed", "/api/files/token/t/envelopeItem/i/download/pending", "/assets/../etc/passwd", "/assets//x", "/s/assets/fds/x.html", "/s/assets/other/x.css", "/sign/",
     "/__manifest/x", "/mailpit/", "/api/branding/logo/team/x", "/sign/a/b/c",
 ]

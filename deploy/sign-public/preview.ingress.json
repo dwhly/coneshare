@@ -97,12 +97,6 @@
    "service": "unix:/run/fleet-sign-preview/nginx.sock"
   },
   {
-   "hostname": "sign-preview.amforge.com",
-   "originRequest": {},
-   "path": "^/chief/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\\.(css|js|png|svg|woff2?)$",
-   "service": "unix:/run/fleet-sign-preview/nginx.sock"
-  },
-  {
    "service": "http_status:404"
   }
  ]

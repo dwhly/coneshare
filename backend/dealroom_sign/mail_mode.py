@@ -91,13 +91,21 @@ def stamp_for_release(*, human, purpose, destinations):
     return True, epoch
 
 
-def gate(*, stamp_epoch, recipient):
-    """Per-submission check at every send site. -> '' when allowed, else the hold code."""
-    mode, pilot, _, last_off = read()
+def snapshot_gate(*, stamp_epoch, recipient):
+    """ONE read of the mode row -> (hold, epoch). hold is '' when allowed, else the hold code.
+
+    The decision and the epoch it was made under come from the same snapshot, and that exact epoch is what the relay
+    receives, so a submission authorised before a restriction can never carry a later epoch.
+    """
+    mode, pilot, epoch, last_off = read()
     if mode == 'off':
-        return 'external_mail_off'
+        return 'external_mail_off', epoch
     if stamp_epoch is None or stamp_epoch <= last_off:
-        return 'stamped_before_off'
+        return 'stamped_before_off', epoch
     if mode == 'pilot' and recipient.strip().lower() not in pilot:
-        return 'mail_recipient_not_allowlisted'
-    return ''
+        return 'mail_recipient_not_allowlisted', epoch
+    return '', epoch
+
+
+def gate(*, stamp_epoch, recipient):
+    return snapshot_gate(stamp_epoch=stamp_epoch, recipient=recipient)[0]

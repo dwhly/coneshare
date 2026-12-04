@@ -279,7 +279,12 @@ def attempt_history(effect):
     return attempts.count()
 
 
+NOT_SUBMITTED = {'relay_dry_run', 'relay_quiesced', 'external_mail_off'}
+
+
 def ready_at(effect, attempts):
+    if effect.last_error in NOT_SUBMITTED:
+        return effect.updated_at + timedelta(minutes=2)          # nothing was submitted: a short, flat backoff that never exhausts
     if effect.last_error == 'mail_waiting':
         return effect.updated_at + timedelta(minutes=15)
     return effect.updated_at + timedelta(minutes=45 * 2 ** (min(attempts, 6)-1)) if attempts else effect.updated_at
@@ -326,11 +331,15 @@ def relay_ready():
                 and getattr(settings, 'SIGN_RELAY_TOKEN', ''))
 
 
-def external_hold(effect):
-    """'' when the effect may be submitted now, else the hold code (mode off, superseded stamp, not on the pilot list)."""
+def external_snapshot(effect):
+    """-> (hold, epoch) from ONE mode read. hold '' means submit now, at exactly that epoch."""
     if effect.access.required_auth != 'link':
-        return 'external_requires_link_auth'                      # link-only launch: no email-code issuer exists (D4)
-    return mail_mode.gate(stamp_epoch=effect.access.workflow.external_epoch, recipient=effect.access.email)
+        return 'external_requires_link_auth', 0                  # link-only launch: no email-code issuer exists (D4)
+    return mail_mode.snapshot_gate(stamp_epoch=effect.access.workflow.external_epoch, recipient=effect.access.email)
+
+
+def external_hold(effect):
+    return external_snapshot(effect)[0]
 
 
 def send_effect(effect_id):
@@ -416,13 +425,13 @@ def send_effect(effect_id):
         try:
             if external:
                 # Re-check immediately before submission: no new submission starts under a superseded mode.
-                hold = external_hold(effect)
+                hold, snapshot_epoch = external_snapshot(effect)
                 if hold:
                     raise _Held(hold)
                 effect.provider, effect.provider_state, effect.provider_id = 'gmail', '', ''
                 effect.save(update_fields=['provider', 'provider_state', 'provider_id', 'updated_at'])
                 effect.provider_id = mail_relay.send(raw, message_id=effect.message_id, recipient=access.email,
-                                                     mode_epoch=mail_mode.read()[2])
+                                                     mode_epoch=snapshot_epoch)
                 effect.provider_state = 'accepted'
                 accepted = 1
                 effect.provider_checked_at = timezone.now()
@@ -446,7 +455,7 @@ def send_effect(effect_id):
         except mail_relay.RelayRefused as exc:
             effect.state, effect.last_error = 'failed', ('relay_' + exc.code)[:100]
         except mail_relay.RelayNotReached as exc:
-            effect.state, effect.last_error = ('pending' if attempts < 6 else 'failed'), exc.code
+            effect.state, effect.last_error = ('pending' if attempts < 6 or exc.code in NOT_SUBMITTED else 'failed'), exc.code
         except SignError as exc:
             effect.state = 'pending' if attempts < 6 else 'failed'
             effect.last_error = exc.code
@@ -508,14 +517,19 @@ def poll_delivery(limit=50, now=None):
     """
     now = now or timezone.now()
     oldest = now - timedelta(hours=72)
-    rows = CounterpartyEffect.objects.filter(provider='gmail', updated_at__gte=oldest).filter(
+    from django.db.models import F
+    rows, looked = [], 0
+    candidates = CounterpartyEffect.objects.filter(provider='gmail', updated_at__gte=oldest).filter(
         Q(state='succeeded', provider_state__in=['accepted', 'unknown']) | Q(state='delivery_uncertain')
-    ).order_by('provider_checked_at')[:limit]
-    for effect in rows:
-        age = now - effect.updated_at
-        gap = timedelta(minutes=2) if age <= timedelta(hours=1) else timedelta(hours=1)
+    ).order_by(F('provider_checked_at').asc(nulls_first=True), 'pk')
+    for effect in candidates.iterator():                         # due rows are picked BEFORE the limit, never-checked rows first
+        gap = timedelta(minutes=2) if now - effect.updated_at <= timedelta(hours=1) else timedelta(hours=1)
         if effect.provider_checked_at and now - effect.provider_checked_at < gap:
             continue
+        rows.append(effect)
+        if len(rows) >= limit:
+            break
+    for effect in rows:
         result = mail_relay.status(effect.message_id)
         if effect.state == 'delivery_uncertain':
             if result.get('gmail_id') and result['state'] in ('accepted', 'bounced'):

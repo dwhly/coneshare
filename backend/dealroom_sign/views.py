@@ -503,7 +503,8 @@ class SignatureRequestDetailView(SignatureProductView):
             'source_context':{'identity':row.source_context.get('identity', 'not_recorded')},
             'integrity':integrity(row),'settings':{},'completion':[],'artifacts':artifacts,'audit_complete':row.audit_complete,'audit_as_of':row.audit_as_of,
             'capabilities':{name:{'enabled':False,'reason':'read_only_slice'} for name in ['send','remind','void','revise','settings','evidence_report','history_evidence']},
-            'email_effects': [{'id': str(effect.pk), 'kind': effect.kind, 'state': effect.state,
+            'email_effects': [{'id': str(effect.pk), 'kind': effect.kind,
+                'state': 'bounced' if effect.provider_state == 'bounced' else effect.state, 'submission_state': effect.state,
                 'last_error': effect.last_error, 'provider': effect.provider, 'provider_id': effect.provider_id,
                 'provider_state': effect.provider_state, 'provider_detail': effect.provider_detail, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],

@@ -22,10 +22,12 @@ from django.conf import settings
 DEADLINE_SECONDS = 60
 CAPABILITY = re.compile(r'^/s/[A-Za-z0-9_-]{43}$')
 URL_TEXT = re.compile(r'(?i)\b(?:https?|ftp)://[^\s<>"\')\]]+|\bwww\.[^\s<>"\')\]]+')
+SCHEME_TOKEN = re.compile(r'(?i)(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]{1,15}):(?=[^\s])[^\s<>"\')\]]*')
+DOC_EXTENSIONS = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'csv'}
 EMAIL_TEXT = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 TLDS = ('com net org io co us uk de fr ai app dev edu gov info biz me xyz ly to cc tv ca au in nz eu ch nl se no dk jp '
         'cn ru br mx es it online site tech cloud page link sh test example invalid local').split()
-DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2}|' + '|'.join(TLDS) + r')(?![\w-])')
+DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,24})(?![\w-])')
 
 
 class LinkRefused(Exception):
@@ -122,9 +124,12 @@ def validate_final(raw, *, origin, report, recipient, personal):
     for url in explicit:
         if not _url_allowed(url, exact, cids):
             raise LinkRefused()
-    for text in texts:                       # URL-like free text: allowed only when it IS an exact destination (after trailing punctuation)
+    for text in texts:                       # any scheme token or URL-like free text: allowed only when the WHOLE token IS an exact destination
         for url in URL_TEXT.findall(text):
             if not _url_allowed(url.rstrip('.,;:)'), exact, cids):
+                raise LinkRefused()
+        for match in SCHEME_TOKEN.finditer(text):
+            if not _url_allowed(match.group(0).rstrip('.,;:)'), exact, cids):
                 raise LinkRefused()
     allowed_text = {report.lower(), recipient.lower()}
     for text in texts:
@@ -132,8 +137,10 @@ def validate_final(raw, *, origin, report, recipient, personal):
         for address in EMAIL_TEXT.findall(stripped):
             if address.lower() not in allowed_text and not _sender_address(message, address):
                 raise LinkRefused()
-        if DOMAIN_TEXT.search(EMAIL_TEXT.sub(' ', stripped)):
-            raise LinkRefused()
+        residue = SCHEME_TOKEN.sub(' ', EMAIL_TEXT.sub(' ', stripped))
+        for match in DOMAIN_TEXT.finditer(residue):                    # fail closed: any dotted word with an alphabetic suffix autolinks somewhere
+            if match.group(1).lower() not in DOC_EXTENSIONS:
+                raise LinkRefused()
     return True
 
 
@@ -162,7 +169,7 @@ def _request(path, body, timeout):
         method='POST' if body is not None else 'GET',
         headers={'Authorization': 'Bearer ' + settings.SIGN_RELAY_TOKEN, 'Content-Type': 'application/json'})
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect).open(request, timeout=timeout) as response:
             return response.status, json.loads(response.read() or b'{}')
     except urllib.error.HTTPError as exc:
         try:

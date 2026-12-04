@@ -2,23 +2,30 @@
 """sign-mail-mode: the ONLY way to change the outside-mail mode (off | pilot | open). Host tool for the Send stack.
 
   sign-mail-mode status
-  sign-mail-mode set off|pilot|open [--allow a@x ...] --expect-epoch N [--confirm-owner-go "note"]
+  sign-mail-mode set off|pilot|open [--allow a@x ...] --expect-epoch N [--confirm-owner-go "note"] [--no-wait]
+  sign-mail-mode recover            finish an interrupted restriction (committed CAS, relay still quiesced)
 
-Restricting change (off, narrowing the pilot list, open -> pilot): stop send-poll, confirm it exited, compare-and-set in
-send-web, start send-poll, report "applied" only after the new process logs the epoch it loaded. Widening needs no stop.
-A kernel flock serialises tool runs (released on process death). If the tool dies mid-change, send-poll stays STOPPED
-(fail safe, no mail); `status` shows it and re-running the tool recovers. No lock is held across SMTP or Gmail calls.
-Kill switch for the whole outside path: `sign-mail-mode set off --expect-epoch N` here, plus (public) `systemctl stop cloudflared-sign`.
+Restricting change (off, narrowing the pilot list, open -> pilot):
+  stop send-poll -> confirm it exited -> QUIESCE the relay (waits for an in-flight submission, then refuses every send)
+  -> re-check send-poll is still exited -> compare-and-set in send-web -> start send-poll -> confirm the CURRENT dispatcher
+  generation logged the new epoch and is still running -> RESUME the relay with that epoch and this transition's id.
+The relay refuses a send whose epoch is below the resumed floor, so a dispatcher that authorised a recipient before the
+change can never submit after it, even if its start slipped across the stop check. Widening needs no stop or quiesce.
+A kernel flock serialises tool runs (released on process death). If the tool dies mid-change both the dispatcher and the
+relay stay stopped (fail safe); `status` shows both, and `recover` (or a re-run) finishes it. No lock is held across
+SMTP or Gmail calls. Kill switch for the whole outside path: `set off` here, plus (public) `systemctl stop cloudflared-sign`.
 """
 import argparse
 import datetime
 import fcntl
 import getpass
+import ipaddress
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 PROJECT = os.environ.get("SIGN_STACK_PROJECT", "fleet-dealroom-proto")
@@ -26,7 +33,7 @@ POLL = os.environ.get("SIGN_POLL_CONTAINER", PROJECT + "-send-poll-1")
 WEB = os.environ.get("SIGN_WEB_CONTAINER", PROJECT + "-send-web-1")
 LOCK = os.environ.get("SIGN_MODE_LOCK", "/run/fleet-sign/mail-mode.lock")
 APPLY_WAIT = 60
-RELAY_URL = os.environ.get("SIGN_RELAY_URL", "")                       # the relay's quiesce/resume gate (ADMIN bearer, not Send's)
+RELAY_URL = os.environ.get("SIGN_RELAY_URL", "")                       # the relay's admin gate (ADMIN bearer, not Send's)
 RELAY_ADMIN_TOKEN_FILE = os.environ.get("SIGN_RELAY_ADMIN_TOKEN_FILE", "")
 
 
@@ -35,18 +42,31 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def relay_call(path, body):
-    """POST to the relay's admin gate. True only on a 200."""
-    if not RELAY_URL or not RELAY_ADMIN_TOKEN_FILE:
+def check_url(url):
+    """https, or plain http only to loopback or a tailnet (100.64.0.0/10) address."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https":
+        return True
+    try:
+        ip = ipaddress.ip_address(parts.hostname or "")
+    except ValueError:
         return False
+    return parts.scheme == "http" and (ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10"))
+
+
+def relay_call(path, body=None):
+    """-> (status, json) from the relay's admin gate, or (0, {}) when unreachable/refused. No redirects, no proxies."""
+    if not RELAY_URL or not RELAY_ADMIN_TOKEN_FILE or not check_url(RELAY_URL):
+        return 0, {}
     try:
         token = open(RELAY_ADMIN_TOKEN_FILE).read().strip()
-        req = urllib.request.Request(RELAY_URL.rstrip("/") + path, data=json.dumps(body).encode(), method="POST",
+        req = urllib.request.Request(RELAY_URL.rstrip("/") + path, data=json.dumps(body).encode() if body is not None else None,
+                                     method="POST" if body is not None else "GET",
                                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-        with urllib.request.build_opener(_NoRedirect).open(req, timeout=75) as r:   # quiesce waits for an in-flight submission
-            return r.status == 200
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect).open(req, timeout=75) as r:
+            return r.status, json.loads(r.read() or b"{}")
     except Exception:
-        return False
+        return 0, {}
 
 
 def sh(args, **kw):
@@ -57,9 +77,16 @@ class Tool:
     def __init__(self, run=sh, sleep=time.sleep, clock=time.monotonic, relay=relay_call):
         self.run, self.sleep, self.clock, self.relay = run, sleep, clock, relay
 
+    def generation(self):
+        """(status, StartedAt) of the send-poll container: one value per process generation."""
+        r = self.run(["docker", "inspect", "-f", "{{.State.Status}} {{.State.StartedAt}}", POLL])
+        if r.returncode != 0:
+            return "missing", ""
+        status, _, started = r.stdout.strip().partition(" ")
+        return status, started
+
     def state(self):
-        r = self.run(["docker", "inspect", "-f", "{{.State.Status}}", POLL])
-        return r.stdout.strip() if r.returncode == 0 else "missing"
+        return self.generation()[0]
 
     def manage(self, *args, stopped=False):
         env = ["-e", "SIGN_MODE_INVOKER=" + (os.environ.get("SUDO_USER") or getpass.getuser())]
@@ -69,26 +96,59 @@ class Tool:
 
     def status(self):
         r = self.manage("status")
-        print(r.stdout.strip() or r.stderr.strip(), "| send-poll:", self.state())
+        code, gate = self.relay("/gate")
+        relay = (("quiesced" if gate.get("quiesced") else "open") + " min_epoch=%s" % gate.get("min_epoch")) if code == 200 else "unreachable"
+        print(r.stdout.strip() or r.stderr.strip(), "| send-poll:", self.state(), "| relay gate:", relay)
         return r.returncode
 
     def stop_dispatcher(self):
         self.run(["docker", "stop", "-t", "10", POLL])
         for _ in range(10):
-            if self.state() == "exited":      # a pending start is re-checked right before the CAS by the caller
+            if self.state() == "exited":
                 return True
             self.sleep(1)
         return False
 
     def applied(self, epoch, since):
-        """The CURRENT dispatcher instance logs the epoch it loaded after `since` (not an old line from a dead process)."""
+        """The CURRENT dispatcher generation logged the epoch after `since`, and is still the same running generation."""
         deadline = self.clock() + APPLY_WAIT
         while self.clock() < deadline:
-            logs = self.run(["docker", "logs", "--since", since, POLL])
-            if ("mail mode loaded epoch=%d " % epoch) in (logs.stdout + logs.stderr):
-                return True
+            before = self.generation()
+            if before[0] == "running":
+                logs = self.run(["docker", "logs", "--since", since, POLL])
+                if ("mail mode loaded epoch=%d " % epoch) in (logs.stdout + logs.stderr) and self.generation() == before:
+                    return True
             self.sleep(1)
         return False
+
+    def finish(self, epoch, transition, since):
+        if not self.applied(epoch, since):
+            print("NOT confirmed: the running send-poll has not logged epoch %d; the relay stays quiesced; check `status`, then `recover`" % epoch)
+            return 4
+        code, _ = self.relay("/resume", {"epoch": epoch, "transition": transition})
+        if code != 200:
+            print("NOT resumed: the relay stays quiesced (fail safe); run `recover`")
+            return 4
+        print("applied epoch", epoch)
+        return 0
+
+    def recover(self):
+        code, gate = self.relay("/gate")
+        if code != 200:
+            print("refused: cannot read the relay gate")
+            return 3
+        if not gate.get("quiesced"):
+            print("nothing to recover: the relay is open")
+            return 0
+        cur = self.manage("status")
+        info = dict(p.split("=", 1) for p in cur.stdout.split() if "=" in p)
+        if cur.returncode != 0 or "epoch" not in info:
+            print("refused: cannot read the current mode")
+            return 3
+        if self.state() != "running":
+            self.run(["docker", "start", POLL])
+        started = self.generation()[1] or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self.finish(int(info["epoch"]), gate.get("transition", ""), started)
 
     def set(self, mode, allow, expect, confirm):
         cur = self.manage("status")
@@ -97,7 +157,9 @@ class Tool:
             return 2
         info = dict(p.split("=", 1) for p in cur.stdout.split() if "=" in p)
         current_pilot = [a for a in info.get("pilot", "").split(",") if a]
-        restricting = (mode == "off" and info.get("mode") != "off") or \
+        gate_code, gate = self.relay("/gate")
+        unfinished = gate_code == 200 and gate.get("quiesced")             # an earlier restriction never reached its resume
+        restricting = unfinished or (mode == "off" and info.get("mode") != "off") or \
             (mode == "pilot" and (info.get("mode") == "open" or (info.get("mode") == "pilot" and not set(a.lower() for a in allow) >= set(current_pilot))))
         args = ["set", mode, "--expect-epoch", str(expect), "--via-tool"]
         for a in allow:
@@ -105,30 +167,33 @@ class Tool:
         if confirm:
             args += ["--confirm-owner-go", confirm]
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        transition = ""
         if restricting:
             if not self.stop_dispatcher():
                 print("refused: send-poll did not stop; nothing changed")
                 return 3
-            if not self.relay("/quiesce", {}):
+            code, q = self.relay("/quiesce", {})
+            if code != 200 or not q.get("transition"):
                 print("refused: the relay did not quiesce; send-poll stays STOPPED (fail safe), nothing changed. Re-run the tool.")
                 return 3
-            if self.state() != "exited":      # re-checked right before the CAS: a pending start must not cross it
+            transition = q["transition"]
+            if self.state() != "exited":      # re-checked right before the CAS; the relay's epoch floor covers a start that slips past
                 print("refused: send-poll is not stopped at the CAS; the relay stays quiesced, nothing changed. Re-run the tool.")
                 return 3
         r = self.manage(*args, stopped=restricting)
         if r.returncode != 0:
             print((r.stderr or r.stdout).strip()[-200:])
             if restricting:
-                print("send-poll stays STOPPED (fail safe). Re-run the tool with the current epoch; see `status`.")
+                print("send-poll stays STOPPED and the relay stays quiesced (fail safe). If the change did commit, run `recover`; else re-run with the current epoch.")
             return 1
         epoch = int(r.stdout.strip().rsplit("epoch=", 1)[1])
         if restricting or self.state() != "running":
             self.run(["docker", "start", POLL])
+            since = self.generation()[1] or since
+        if restricting:
+            return self.finish(epoch, transition, since)
         if not self.applied(epoch, since):
-            print("NOT confirmed: send-poll has not logged epoch %d; the relay stays quiesced if this was a restriction; check `status`" % epoch)
-            return 4
-        if restricting and not self.relay("/resume", {"epoch": epoch}):
-            print("NOT resumed: the relay stays quiesced (fail safe); re-run the tool")
+            print("NOT confirmed: send-poll has not logged epoch %d; check `status`" % epoch)
             return 4
         print("applied", mode, "epoch", epoch)
         return 0
@@ -138,6 +203,7 @@ def main(argv=None, tool=None):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    sub.add_parser("recover")
     s = sub.add_parser("set")
     s.add_argument("mode", choices=["off", "pilot", "open"])
     s.add_argument("--allow", action="append", default=[])
@@ -151,10 +217,12 @@ def main(argv=None, tool=None):
     os.makedirs(os.path.dirname(LOCK), mode=0o750, exist_ok=True)
     with open(LOCK, "a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if a.no_wait else 0))
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if getattr(a, "no_wait", False) else 0))
         except BlockingIOError:
             print("refused: another sign-mail-mode run holds the lock")
             return 5
+        if a.cmd == "recover":
+            return tool.recover()
         return tool.set(a.mode, a.allow, a.expect_epoch, a.confirm_owner_go)
 
 

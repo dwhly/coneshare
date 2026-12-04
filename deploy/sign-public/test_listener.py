@@ -20,10 +20,16 @@ IMAGE = "nginx:1.28.0-alpine"
 
 class Echo(BaseHTTPRequestHandler):
     def _do(self):
-        body = json.dumps({"headers": dict(self.headers.items()), "path": self.path}).encode()
+        body = json.dumps({"headers": dict(self.headers.items()), "header_lines": self.headers.items(), "path": self.path}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        if self.path.startswith("/api/trpc/"):
+            ctype = "application/json"
+        elif self.path.startswith("/api/files/"):
+            ctype = "application/pdf"
+        else:
+            ctype = "text/html; charset=utf-8"
+        self.send_header("Content-Type", ctype)
         self.send_header("Strict-Transport-Security", "max-age=1")
         self.send_header("Referrer-Policy", "same-origin")
         self.end_headers()
@@ -102,6 +108,9 @@ MUTATIONS = {
     "duplicate referrer policy": (lambda t: t.replace('    proxy_hide_header Referrer-Policy;\n', ''), "exactly one referrer-policy"),
     "no hsts": (lambda t: t.replace('  add_header Strict-Transport-Security "max-age=31536000" always;\n', ''), "strict-transport-security"),
     "path guard checks the query too": (lambda t: t.replace('map $request_uri $sign_raw_path {\n  default $request_uri;\n  "~^(?<rawpath>[^?]*)" $rawpath;\n}', 'map $request_uri $sign_raw_path { default $request_uri; }'), "encoded query is allowed"),
+    "json route referrer": (lambda t: t.replace('  "~^text/html" "same-origin";', '  "~^application/json" "same-origin";\n  "~^text/html" "same-origin";'), "JSON route"),
+    "no xfo": (lambda t: t.replace('  add_header X-Frame-Options "DENY" always;\n', ''), "PDF route"),
+    "xff list passes": (lambda t: t.replace('proxy_set_header X-Forwarded-For $sign_client_ip;', 'proxy_set_header X-Forwarded-For $http_x_forwarded_for;'), "X-Forwarded-For"),
     "referrer always no-referrer": (lambda t: t.replace('add_header Referrer-Policy $sign_referrer always;', 'add_header Referrer-Policy "no-referrer" always;'), "referrer-policy = same-origin"),
 }
 
@@ -112,7 +121,8 @@ def test_every_control_is_mutation_proven(name):
     with serve(mutate) as sock:
         out = probe(sock)
     fails = [l for l in out.stdout.splitlines() if l.startswith("FAIL")]
-    assert any(label in l for l in fails), f"{name}: expected a FAIL mentioning {label!r}, got {fails[:5]} {out.stderr[-200:]}"
+    assert not any("[transport " in l for l in fails), f"{name}: an unrelated transport failure: {fails[:3]}"
+    assert any(label in l and "[" in l for l in fails), f"{name}: expected a FAIL mentioning {label!r} with an observed result, got {fails[:5]} {out.stderr[-200:]}"
 
 
 def test_bearer_markers_never_reach_the_listener_logs():
@@ -126,3 +136,16 @@ def test_bearer_markers_never_reach_the_listener_logs():
         do("GET", "/nothing/" + marker)
         logs = subprocess.run(["docker", "logs", "sign-public-listener-test"], capture_output=True, text=True)
     assert "GET" in logs.stdout and marker not in logs.stdout + logs.stderr
+
+
+def test_connector_units_are_unprivileged_fatal_log_and_separate():
+    units = {n: open(os.path.join(HERE, n)).read() for n in ("cloudflared-sign.service", "cloudflared-sign-preview.service")}
+    users = set()
+    for name, text in units.items():
+        assert "--loglevel fatal" in text and "--transport-loglevel fatal" in text      # no URL-bearing diagnostics reach the journal
+        assert "LoadCredential=token:" in text and "NoNewPrivileges=yes" in text and "User=root" not in text
+        users.add((text.split("User=")[1].split()[0], text.split("Group=")[1].split()[0]))
+    assert len(users) == 2                                                                # each connector has its own user and group
+    tmp = open(os.path.join(HERE, "fleet-sign-public.tmpfiles.conf")).read()
+    for user, group in users:
+        assert group in tmp

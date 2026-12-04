@@ -5,12 +5,14 @@ Description=Cloudflare Tunnel for the AmForge Sign PREVIEW recipient origin (sig
 After=network-online.target docker.service
 Wants=network-online.target
 
+# cloudflared logs the destination URL (capability path and query) at error level when a request fails, so the
+# connector runs at fatal only: no request-bearing diagnostic can reach the journal.
 [Service]
 Type=simple
-User=cloudflared-sign
-Group=fleet-sign-public
+User=cloudflared-sign-preview
+Group=fleet-sign-preview
 LoadCredential=token:/root/.config/amforge/cloudflared-sign-preview.token
-ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel warn run --token-file %d/token
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel fatal --transport-loglevel fatal run --token-file %d/token
 Restart=on-failure
 RestartSec=5
 MemoryMax=200M

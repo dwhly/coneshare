@@ -59,6 +59,8 @@ class Workflow(models.Model):
     # Go-live D1: stamped ONCE at a human release that creates this workflow (never by migration, retry or replay).
     external = models.BooleanField(default=False)
     external_epoch = models.PositiveBigIntegerField(null=True, blank=True)
+    # The requester-copy address checked at release; completion composes from THIS, not from the owner's later account email.
+    external_requester = models.EmailField(blank=True, default='')
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['owner', 'idempotency_key'], name='sign_command_idempotency')]

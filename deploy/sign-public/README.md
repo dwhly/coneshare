@@ -9,8 +9,9 @@
   throwaway nginx container and mutates ten controls: each mutation must make the probe fail.
 - `tunnel_setup.py` creates the tunnel, ingress, DNS and edge rules (dry run by default; additive only). `cloudflared-sign.service`
   and `fleet-sign-public.tmpfiles.conf` are the host units.
-- Preview: `gen.py --host sign-preview.amforge.com --socket /run/fleet-sign-preview/nginx.sock --upstream send-web:8081 --upstream-host 127.0.0.1:9084 --stem preview`
-  (the preview stack's own recipient origin is `https://127.0.0.1:9084`, so the preview listener rewrites Host upstream; live does not).
+- Preview: `gen.py --host sign-preview.amforge.com --socket /run/fleet-sign-preview/nginx.sock --upstream send-web:8081 --upstream-host 127.0.0.1:9084 --origin-rewrite https://sign-preview.amforge.com=https://127.0.0.1:9084 --stem preview`.
+  The existing preview stack's own recipient origin is `https://127.0.0.1:9084`, so THIS PREVIEW ONLY rewrites Host and maps the public Origin to it (a caller-supplied loopback Origin is blocked). Live has no rewrite.
+  **Not done:** a real invitation -> entry -> consent -> sign -> download walk on the preview hostname. It needs a preview stack built from this branch with `SIGN_RECIPIENT_ORIGIN=https://sign-preview.amforge.com` (invitation links come from that setting), which means recreating another stack; that is the G7 rebuild, not this slice.
 - Live is NOT changed by anything here. Rollout is G7, after the acceptance test.
 
 ## Dashboard controls the API token CANNOT set (Dan or a wider token; verify and record before accepting a hostname)
