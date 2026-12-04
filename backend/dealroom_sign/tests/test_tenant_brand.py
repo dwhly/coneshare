@@ -152,7 +152,8 @@ def test_email_cid_band_and_plain_text(access, logo, monkeypatch, settings):
     message = compose(effect)
     assert parseaddr(message.from_email)[0] == access.sender['name'] + ' via Acme Test Co Sign'
     assert message.body == original.replace('Fleet | Dealroom', 'Acme Test Co | Dealroom').replace(
-        'This is open-source software built on', 'This is open-source software run by Acme Test Co, built on')
+        'This is open-source software built on', 'This is open-source software run by Acme Test Co, built on').replace(
+        'through Fleet Sign', 'through Acme Test Co Sign')
     html = message.alternatives[0][0]
     assert 'background:#123456' in html and 'border-bottom:2px solid #abcdef' in html
     assert 'src="cid:' in html and 'Open-source software run by Acme Test Co, built on the Fleet.' in html and 'Powered by Fleet' not in html and str(logo) not in html
