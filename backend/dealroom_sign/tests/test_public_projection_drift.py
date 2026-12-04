@@ -12,7 +12,8 @@ routes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(routes)
 
 # Broad guards in the proxy that are catch-alls, not routes (the projection is deliberately narrower).
-CATCH_ALL_PREFIXES = {'/s/', '/sign/', '/api/trpc/', '/api/files/token/'}
+# '/s/assets/' only slices the two covered prefixes (fds/, dealroom/).
+CATCH_ALL_PREFIXES = {'/s/', '/sign/', '/api/trpc/', '/api/files/token/', '/s/assets/'}
 
 
 def matches(path):
@@ -32,6 +33,7 @@ def test_every_proxy_path_literal_is_projected_or_named_omitted():
     assert not unprojected, unprojected
     prefixes = set(re.findall(r"startswith\(\(?'(/[^']*)'", PROXY)) - CATCH_ALL_PREFIXES
     prefixes |= set(re.findall(r"removeprefix\('(/[^']*)'", PROXY))
+    prefixes -= CATCH_ALL_PREFIXES
     gaps = sorted(p for p in prefixes if not any(matches(p + s) for s in ('x', 'x.css', 'x.js', '0' * 36, 'x/y')))
     assert not gaps, gaps
 
