@@ -32,8 +32,7 @@ def source_bytes(version):
     return response.content
 
 
-def verify_seal(pdf):
-    """Check signature integrity with Poppler; trust warnings remain separate evidence."""
+def _pdfsig(pdf):
     with tempfile.NamedTemporaryFile(suffix='.pdf') as tmp:
         tmp.write(pdf)
         tmp.flush()
@@ -42,11 +41,28 @@ def verify_seal(pdf):
         except (OSError, subprocess.TimeoutExpired):
             raise SignError('seal_validator_unavailable') from None
     blocks = re.split(r'(?m)^Signature #\d+:', result.stdout)[1:]
-    if (result.returncode or not blocks or
+    valid = not (result.returncode or not blocks or
         any(re.findall(r'Signature Validation: ([^\r\n]+)', block) != ['Signature is Valid.'] for block in blocks) or
-        not any('Total document signed' in block for block in blocks)):
-        raise SignError('sealed_signature_invalid')
-    return {'signature_valid': True, 'trusted': "Certificate issuer isn't Trusted" not in result.stdout}
+        not any('Total document signed' in block for block in blocks))
+    return valid, result.stdout
+
+
+def verify_seal(pdf):
+    """Check signature integrity with Poppler; trust warnings remain separate evidence.
+
+    Sign with a TSA ends its seal with validation data and one RFC 3161 /DocTimeStamp, which Poppler cannot validate. Only
+    then, and only if `timestamps.sealed_revision` accepts that exact layout against the pinned TSA roots, Poppler checks
+    the sealed revision on its own, with the same rule as above (every signature valid, the whole revision signed)."""
+    valid, output = _pdfsig(pdf)
+    if not valid:
+        from . import timestamps
+        if not timestamps.has_document_timestamp(pdf):
+            raise SignError('sealed_signature_invalid')
+        layout = timestamps.sealed_revision(pdf, 'sealed_signature_invalid')
+        valid, output = _pdfsig(pdf[:layout['end']])
+        if not valid:
+            raise SignError('sealed_signature_invalid')
+    return {'signature_valid': True, 'trusted': "Certificate issuer isn't Trusted" not in output}
 
 
 FINAL_KINDS = ('sealed_pdf', 'certificate', 'delegation_certificate', 'audit')
