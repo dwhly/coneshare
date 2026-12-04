@@ -221,11 +221,31 @@ def token_serial(signed_data):
     return format(info['serial_number'].native, 'x')
 
 
-def text_of(pdf):
+def text_of(pdf, mode='-layout'):
     with tempfile.NamedTemporaryFile(suffix='.pdf') as tmp:
         tmp.write(pdf)
         tmp.flush()
-        return subprocess.run(['pdftotext', '-layout', tmp.name, '-'], capture_output=True, text=True, timeout=30).stdout
+        return subprocess.run(['pdftotext', mode, tmp.name, '-'], capture_output=True, text=True, timeout=30).stdout
+
+
+def squash(text):
+    """All whitespace removed: a line wrapped by character reads the same however the wrap fell."""
+    return ''.join(text.split())
+
+
+def sign_certificate_line(certificate, delegate, delegate_email, principal, grant_id):
+    """Sign's own certificate line (EDD amendment A1: display-only; Send's evidence is its own delegation certificate).
+    Sign wraps the line by character in a narrow column, so `pdftotext -layout` (and poppler's default reading order)
+    interleaves it with the adjacent Device column. `-raw` keeps the content-stream order Sign drew the line in, and the
+    comparison ignores whitespace only: the delegate, their email, the principal and the grant id must all still appear,
+    in this exact order, inside the one line."""
+    text = squash(text_of(certificate, '-raw'))
+    line = squash(f'Signed by {delegate} ({delegate_email}) for {principal}')
+    at = text.find(line)
+    rest = text[at + len(line):] if at >= 0 else ''
+    return {'delegate_line': at >= 0,
+            'grant_on_line': at >= 0 and squash(f'authorized delegate, grant {grant_id}') in rest[:len(squash(grant_id)) + 40],
+            'hash_line': squash('Document as sent') in text}
 
 
 def test_sign_for_lifecycle_against_pinned_image(real):
@@ -301,10 +321,7 @@ def test_sign_for_lifecycle_against_pinned_image(real):
     assert op.plan['mark_text'] in ' '.join(page.split()), 'delegation mark not rendered on the sealed PDF'
     # Sign's own certificate line (EDD §7.2, Sign fork `chief/certificate/extras-core.ts` `certificateLine`/`hashLine`):
     # checked here, asserted at the END so one run also proves every later step on this image.
-    sign_certificate = ' '.join(text_of(files['certificate']).split())
-    sign_line = {'delegate_line': f'Signed by {DELEGATE} ({becki}) for {PRINCIPAL}' in sign_certificate,
-                 'grant_on_line': grant.public_id in sign_certificate,
-                 'hash_line': 'Document as sent' in sign_certificate}
+    sign_line = sign_certificate_line(files['certificate'], DELEGATE, becki, PRINCIPAL, grant.public_id)
     note('sign_certificate_line', **sign_line)
     ours = ' '.join(text_of(delegation_pdf).split())
     assert grant.public_id in ours and PRINCIPAL in ours and DELEGATE in ours

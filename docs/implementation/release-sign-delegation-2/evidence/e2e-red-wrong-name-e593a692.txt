@@ -1,0 +1,6 @@
+# red: deliberately wrong expected delegate ('Becky Example') on the layout-independent check, fleet-e2e-dg2, send 8b9303e2 + new Sign e593a692
+# test file = HEAD test with that one name changed (sha256 prefix aa507a2e1a7ef845), mounted over the image copy
+        sign_line = sign_certificate_line(files['certificate'], 'Becky Example', becki, PRINCIPAL, grant.public_id)
+E       AssertionError: Sign certificate has no delegation line on this image: {'delegate_line': False, 'grant_on_line': False, 'hash_line': True}
+dealroom_sign/tests/test_pinned_image_e2e.py:386: AssertionError
+1 failed, 5 warnings in 78.33s (0:01:18)
