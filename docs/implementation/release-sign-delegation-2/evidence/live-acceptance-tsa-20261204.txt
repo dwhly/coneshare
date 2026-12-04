@@ -1,0 +1,9 @@
+TAG tsa-accept-cea33c7d TSA True ready True provisioned True
+WORKFLOW 1abb0264-9175-411e-8f61-cabb1fd8993d
+SIGNED 116
+SIGNED 117
+STATE done last_error '' kinds ['audit', 'certificate', 'sealed_pdf']
+SEALED tsa_time 2026-12-04T09:52:50+00:00 tsa_serial a0bc5512cc1c540a2461a12f8f13e864
+DOC_TIMESTAMP True
+RECHECK storage True timestamps True
+PASS
