@@ -139,7 +139,7 @@ def test_stamping_human_only_and_never_by_replay(fixture, pdf, recipients):
 
 
 def test_pilot_release_requires_every_destination_on_the_list(fixture, pdf, recipients):
-    go('pilot', ['member@example.test'], 0)
+    go('pilot', ['member@example.test', fixture.user.email], 0)
     with pytest.raises(ValidationError):
         release(fixture, pdf, recipients, 'r', requester={'name': 'Req', 'email': 'req@elsewhere.test'}, board_id='b', title='T')
     assert release(fixture, pdf, recipients, 'ok').external is True
@@ -158,7 +158,7 @@ def test_open_mode_sends_through_the_relay_not_smtp(access, relay):
     assert (effect.state, effect.last_error) == ('succeeded', '') and effect.provider == 'gmail' and effect.provider_id == 'gmail-id-1'
     assert effect.provider_state == 'accepted' and not mail.outbox
     raw, kw = relay.calls[0]
-    assert kw == {'message_id': effect.message_id, 'recipient': access.email}
+    assert kw == {'message_id': effect.message_id, 'recipient': access.email, 'mode_epoch': 1}
     head = raw.split(b'\r\n\r\n')[0].decode().replace('\r\n ', ' ')
     assert 'dwhaley@amforge.com' in head and 'Message-ID:  ' + effect.message_id in head
 
@@ -268,28 +268,38 @@ def final_bytes(access):
 
 
 def check(access, raw=None):
+    from dealroom_sign.counterparty_mail import personal_url
     from dealroom_sign.recipient_proxy import origin
-    return mail_relay.validate_final(raw or final_bytes(access), origin=origin(), report='support@fleet.test', recipient=access.email)
+    return mail_relay.validate_final(raw or final_bytes(access), origin=origin(), report='support@fleet.test', recipient=access.email,
+                                     personal=personal_url(access))
 
 
 def test_real_invitation_satisfies_the_link_contract(access):
     assert check(access) is True
 
 
+ACCESS_HREF = b'href="https://recipient.test:9445/s/access"'
+
+
 @pytest.mark.parametrize('mutate', [
     lambda b: b.replace(b'Review and sign', b'Review and sign evil.com'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="https://evil.test/x"'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="/relative"'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="//evil.test/x"'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="https&#58;//evil.test/x"'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="https://recipient.test:9445/s/access?x=1"'),
-    lambda b: b.replace(b'href="https://recipient.test:9445/s/access"', b'href="https://recipient.test:9446/s/access"'),
+    lambda b: b.replace(b'Review and sign', b'Review and sign evil.xyz'),
+    lambda b: b.replace(b'Review and sign', b'Review and sign evil.zz'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https://evil.test/x"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="/relative"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="//evil.test/x"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https&#58;//evil.test/x"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https://recipient.test:9445/s/access?x=1"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https://recipient.test:9445/s/access."'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https://recipient.test:9446/s/access"'),
+    lambda b: b.replace(ACCESS_HREF, b'href="https://recipient.test:9445/s/' + b'B' * 43 + b'"'),     # someone else's capability shape
+    lambda b: b.replace(b'href="mailto:support@fleet.test"', b'href="mailto:support@fleet.test?cc=x@evil.test"'),
+    lambda b: b.replace(b'href="mailto:support@fleet.test"', b'href="mailto:other@fleet.test"'),
 ])
 def test_link_contract_refuses_each_mutation(access, mutate):
     raw = final_bytes(access)
     mutated = mutate(raw)
-    if mutated == raw:
-        pytest.skip('anchor not present in this render')
+    assert mutated != raw                                      # the mutation was applied (never skipped)
     with pytest.raises(mail_relay.LinkRefused):
         check(access, mutated)
 
@@ -317,8 +327,8 @@ def test_bearer_and_body_reach_the_relay_over_http(access, settings):
     server = HTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.handle_request, daemon=True).start()
     settings.SIGN_RELAY_URL = 'http://127.0.0.1:%d' % server.server_port
-    assert mail_relay.send(b'raw', message_id='<m@amforge.com>', recipient='a@b.test') == 'g-http'
-    assert seen['auth'] == 'Bearer bearer-for-tests' and seen['body']['to'] == ['a@b.test'] and seen['body']['message_id'] == '<m@amforge.com>'
+    assert mail_relay.send(b'raw', message_id='<m@amforge.com>', recipient='a@b.test', mode_epoch=7) == 'g-http'
+    assert seen['body']['mode_epoch'] == 7 and seen['auth'] == 'Bearer bearer-for-tests' and seen['body']['to'] == ['a@b.test'] and seen['body']['message_id'] == '<m@amforge.com>'
     server.server_close()
 
 
@@ -327,7 +337,7 @@ def test_wall_clock_deadline_is_uncertain(settings, monkeypatch):
     import time
     monkeypatch.setattr(mail_relay, '_request', lambda *a, **k: time.sleep(2))
     with pytest.raises(mail_relay.RelayUncertain):
-        mail_relay.send(b'x', message_id='<m>', recipient='a@b.test')
+        mail_relay.send(b'x', message_id='<m>', recipient='a@b.test', mode_epoch=1)
 
 
 # ---------------- delivery evidence ----------------
@@ -375,7 +385,7 @@ def test_status_lookup_uses_the_recorded_provider(access, relay):
 
 def test_status_client_maps_responses(settings):
     with patch('dealroom_sign.mail_relay._request', return_value=(200, {'state': 'bounced', 'detail': 'x' * 500})):
-        assert mail_relay.status('<m>') == {'state': 'bounced', 'detail': 'x' * 200}
+        assert mail_relay.status('<m>') == {'state': 'bounced', 'detail': 'x' * 200, 'gmail_id': ''}
     with patch('dealroom_sign.mail_relay._request', return_value=(200, {'state': 'delivered'})):
         assert mail_relay.status('<m>')['state'] == 'unknown'          # there is no "delivered"
     with patch('dealroom_sign.mail_relay._request', side_effect=mail_relay.RelayUncertain()):
@@ -397,3 +407,82 @@ def test_email_code_access_is_never_mailed_outside(access, relay):
     access.save()
     effect = dispatch(enqueue(access, 'invitation', 'release'), access)
     assert (effect.state, effect.last_error) == ('held', 'external_requires_link_auth') and not relay.calls
+
+
+def test_dry_run_relay_is_never_recorded_as_an_acceptance(access):
+    go('open', expect=0)
+    external(access)
+    with patch('dealroom_sign.mail_relay._request', return_value=(202, {'dry_run': True})):
+        effect = dispatch(enqueue(access, 'invitation', 'release'), access)
+    assert (effect.state, effect.last_error, effect.provider_id) == ('pending', 'relay_dry_run', '')
+
+
+def test_quiesced_or_stale_relay_means_nothing_was_sent(access):
+    go('open', expect=0)
+    external(access)
+    with patch('dealroom_sign.mail_relay._request', return_value=(423, {'error': 'relay_quiesced'})):
+        effect = dispatch(enqueue(access, 'invitation', 'release'), access)
+    assert (effect.state, effect.last_error) == ('pending', 'relay_quiesced')
+
+
+def test_relay_redirect_and_plain_http_to_the_internet_are_refused(settings):
+    class Redirect(BaseHTTPRequestHandler):
+        hits = []
+        def do_POST(self):
+            self.rfile.read(int(self.headers['Content-Length']))
+            Redirect.hits.append(self.headers.get('Authorization'))
+            self.send_response(307); self.send_header('Location', 'http://127.0.0.1:1/'); self.send_header('Content-Length', '0'); self.end_headers()
+        def log_message(self, *a): pass
+    server = HTTPServer(('127.0.0.1', 0), Redirect)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    settings.SIGN_RELAY_URL = 'http://127.0.0.1:%d' % server.server_port
+    with pytest.raises(mail_relay.RelayUncertain):
+        mail_relay.send(b'x', message_id='<m>', recipient='a@b.test', mode_epoch=1)
+    server.server_close()
+    for url in ['http://relay.example.com', 'http://8.8.8.8:1', 'ftp://127.0.0.1']:
+        settings.SIGN_RELAY_URL = url
+        with pytest.raises(mail_relay.RelayUncertain):
+            mail_relay.send(b'x', message_id='<m>', recipient='a@b.test', mode_epoch=1)
+    for ok in ['https://relay.example.com', 'http://100.115.171.106:8765', 'http://127.0.0.1:1']:
+        mail_relay._check_url(ok)
+
+
+def test_uncertain_attempt_is_reconciled_read_only_from_the_relay(access, relay):
+    go('open', expect=0)
+    external(access)
+    relay.behaviour = lambda raw, **kw: (_ for _ in ()).throw(mail_relay.RelayUncertain())
+    effect = dispatch(enqueue(access, 'invitation', 'release'), access)
+    assert effect.state == 'delivery_uncertain'
+    now = timezone.now() + timedelta(minutes=5)
+    with patch('dealroom_sign.mail_relay.status', return_value={'state': 'unknown', 'detail': 'relay_no_record', 'gmail_id': ''}):
+        poll_delivery(now=now)
+    effect.refresh_from_db()
+    assert effect.state == 'delivery_uncertain'                      # no record: stays held, never resent
+    with patch('dealroom_sign.mail_relay.status', return_value={'state': 'accepted', 'detail': '', 'gmail_id': 'g-recovered'}):
+        poll_delivery(now=now + timedelta(minutes=5))
+    effect.refresh_from_db()
+    assert (effect.state, effect.provider_id, effect.provider_state) == ('succeeded', 'g-recovered', 'accepted')
+    assert len(relay.calls) == 1
+
+
+def test_pilot_release_checks_the_default_requester_copy_address(fixture, pdf, recipients):
+    go('pilot', ['member@example.test'], 0)                          # the signer is listed, the owner (requester copy) is not
+    with pytest.raises(ValidationError):
+        release(fixture, pdf, recipients, 'no-requester')
+    go('pilot', ['member@example.test', fixture.user.email], 1)
+    assert release(fixture, pdf, recipients, 'with-owner').external is True
+
+
+def test_a_real_django_invitation_passes_the_relay_validator(access):
+    import importlib.util
+    path = Path(__file__).resolve().parents[3] / 'deploy' / 'sign-relay' / 'relay.py'
+    spec = importlib.util.spec_from_file_location('sign_relay', path)
+    relay_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(relay_mod)
+    effect = enqueue(access, 'invitation', 'release')
+    raw = compose(effect).message().as_bytes(linesep='\r\n')
+    # The deployed identity: From = the mailbox, Message-ID on amforge.com.
+    import re
+    raw = raw.replace(b'@fleet.test>', b'@amforge.com>')
+    mid = re.search(rb'Message-ID:\s*(<[^>]+>)', raw.replace(b'\r\n ', b' ')).group(1).decode()
+    relay_mod.validate(raw, mailbox='dwhaley@amforge.com', recipient=access.email, message_id=mid, domain='amforge.com')

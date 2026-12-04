@@ -130,7 +130,7 @@ def command(*, owner, room, version, recipients, idempotency_key, purpose='room_
             # D1: stamped ONCE, here, at a human release that creates the workflow. An idempotent replay returns the
             # existing row above and never reaches this line.
             from . import mail_mode
-            destinations = [r['email'] for r in recipients] + ([requester['email']] if requester and requester.get('email') else [])
+            destinations = [r['email'] for r in recipients] + [requester['email'] if requester and requester.get('email') else owner.email]
             try:
                 workflow.external, workflow.external_epoch = mail_mode.stamp_for_release(
                     human=human, purpose=purpose, destinations=destinations)

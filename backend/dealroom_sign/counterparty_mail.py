@@ -387,7 +387,8 @@ def send_effect(effect_id):
             message = compose(effect)
             raw = message.message().as_bytes(linesep='\r\n')
             from .recipient_proxy import origin as recipient_origin
-            mail_relay.validate_final(raw, origin=recipient_origin(), report=settings.SIGN_REPORT_EMAIL, recipient=access.email)
+            mail_relay.validate_final(raw, origin=recipient_origin(), report=settings.SIGN_REPORT_EMAIL, recipient=access.email,
+                                      personal=personal_url(access))
         else:
             connection = get_connection(fail_silently=False)
             connection.open()
@@ -420,7 +421,8 @@ def send_effect(effect_id):
                     raise _Held(hold)
                 effect.provider, effect.provider_state, effect.provider_id = 'gmail', '', ''
                 effect.save(update_fields=['provider', 'provider_state', 'provider_id', 'updated_at'])
-                effect.provider_id = mail_relay.send(raw, message_id=effect.message_id, recipient=access.email)
+                effect.provider_id = mail_relay.send(raw, message_id=effect.message_id, recipient=access.email,
+                                                     mode_epoch=mail_mode.read()[2])
                 effect.provider_state = 'accepted'
                 accepted = 1
                 effect.provider_checked_at = timezone.now()
@@ -443,8 +445,8 @@ def send_effect(effect_id):
             effect.state, effect.last_error = ('pending' if exc.code == 'external_mail_off' else 'held'), exc.code
         except mail_relay.RelayRefused as exc:
             effect.state, effect.last_error = 'failed', ('relay_' + exc.code)[:100]
-        except mail_relay.RelayNotReached:
-            effect.state, effect.last_error = ('pending' if attempts < 6 else 'failed'), 'relay_unreachable'
+        except mail_relay.RelayNotReached as exc:
+            effect.state, effect.last_error = ('pending' if attempts < 6 else 'failed'), exc.code
         except SignError as exc:
             effect.state = 'pending' if attempts < 6 else 'failed'
             effect.last_error = exc.code
@@ -498,21 +500,40 @@ def drain(limit=20, waiting_limit=20):
 
 
 def poll_delivery(limit=50, now=None):
-    """Bounded evidence poll for relayed mail: every 2 min for 1 h, then hourly until 72 h (EDD D1, owner amendment).
+    """Bounded evidence poll for relayed mail: every 2 min for 1 h, then hourly until 72 h.
 
-    Reads the relay by Message-ID. The states are accepted | bounced(reason) | unknown. Gmail gives no positive
-    delivery signal, so `delivered` does not exist: a miss stays `unknown`, never delivered.
+    States are accepted | bounced(reason) | unknown. Gmail gives no positive delivery signal, so `delivered` does not
+    exist and a lookup miss never changes a state. An attempt held `delivery_uncertain` is reconciled READ-ONLY: if
+    the relay recorded a Gmail id for its Message-ID it becomes `succeeded`; otherwise it stays held. Nothing is resent.
     """
     now = now or timezone.now()
     oldest = now - timedelta(hours=72)
-    rows = CounterpartyEffect.objects.filter(provider='gmail', state='succeeded', provider_state__in=['accepted', 'unknown'],
-                                             updated_at__gte=oldest).order_by('provider_checked_at')[:limit]
+    rows = CounterpartyEffect.objects.filter(provider='gmail', updated_at__gte=oldest).filter(
+        Q(state='succeeded', provider_state__in=['accepted', 'unknown']) | Q(state='delivery_uncertain')
+    ).order_by('provider_checked_at')[:limit]
     for effect in rows:
         age = now - effect.updated_at
         gap = timedelta(minutes=2) if age <= timedelta(hours=1) else timedelta(hours=1)
         if effect.provider_checked_at and now - effect.provider_checked_at < gap:
             continue
         result = mail_relay.status(effect.message_id)
+        if effect.state == 'delivery_uncertain':
+            if result.get('gmail_id') and result['state'] in ('accepted', 'bounced'):
+                with transaction.atomic():
+                    current = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
+                    if current.state != 'delivery_uncertain':
+                        continue
+                    current.state, current.last_error = 'succeeded', ''
+                    current.provider_id, current.provider_state = result['gmail_id'], result['state']
+                    current.provider_detail = result['detail'] if result['state'] == 'bounced' else ''
+                    current.provider_checked_at = now
+                    current.save(update_fields=['state', 'last_error', 'provider_id', 'provider_state', 'provider_detail', 'provider_checked_at', 'updated_at'])
+                    if current.kind == 'invitation':
+                        current.access.invite_state = 'succeeded'
+                        current.access.save(update_fields=['invite_state'])
+            else:
+                CounterpartyEffect.objects.filter(pk=effect.pk, state='delivery_uncertain').update(provider_checked_at=now)
+            continue
         keep = effect.provider_state if result['state'] == 'unknown' and effect.provider_state == 'accepted' else result['state']
         CounterpartyEffect.objects.filter(pk=effect.pk, provider='gmail').update(
             provider_state=keep, provider_detail=result['detail'] if result['state'] != 'unknown' else effect.provider_detail,

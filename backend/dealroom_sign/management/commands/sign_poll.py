@@ -18,9 +18,15 @@ class Command(BaseCommand):
         mode, _, epoch, _ = mail_mode.read()
         self.stdout.write(f'mail mode loaded epoch={epoch} mode={mode}')
         self.stdout.flush()
+        loaded = epoch
         while True:
             start = time.monotonic()
             close_old_connections()
+            current = mail_mode.read()[2]
+            if current != loaded:                     # a widening change needs no restart: say which epoch this process applies
+                loaded = current
+                self.stdout.write(f'mail mode loaded epoch={loaded} mode={mail_mode.read()[0]}')
+                self.stdout.flush()
             sweep()
             poll_delivery()
             if options['once']:

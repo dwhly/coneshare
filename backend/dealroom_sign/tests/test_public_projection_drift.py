@@ -51,3 +51,15 @@ def test_allowed_samples_match(path):
 @pytest.mark.parametrize('path', routes.DENIED_SAMPLES)
 def test_denied_samples_do_not_match(path):
     assert not matches(path), path
+
+
+def test_gunicorn_access_log_never_records_paths_queries_or_referrers():
+    conf = (ROOT / 'backend' / 'docker.dist' / 'runtime' / 'gunicorn.conf.py').read_text()
+    line = next(l for l in conf.splitlines() if l.startswith('access_log_format'))
+    for forbidden in ('%(r)s', '%(U)s', '%(q)s', '%(f)s', '%({'):
+        assert forbidden not in line
+
+
+def test_trpc_projection_names_equal_the_proxy_procedures():
+    from dealroom_sign.recipient_proxy import RPC
+    assert sorted(routes.TRPC_NAMES) == sorted(RPC)

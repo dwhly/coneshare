@@ -26,9 +26,20 @@ def message(to="signer@example.test", mid=MID, frm=MAILBOX, extra=None):
     return m.as_bytes()
 
 
+def nested():
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "R <%s>" % MAILBOX, "signer@example.test", "Hello", MID
+    m.set_content("hi")
+    inner = EmailMessage()
+    inner["Subject"] = "inner"
+    inner.set_content("x")
+    m.add_attachment(inner)
+    return m.as_bytes()
+
+
 def body(raw=None, to="signer@example.test", mid=MID):
     raw = raw if raw is not None else message()
-    return {"raw": base64.urlsafe_b64encode(raw).decode(), "message_id": mid, "to": [to]}
+    return {"raw": base64.urlsafe_b64encode(raw).decode(), "message_id": mid, "to": [to], "mode_epoch": 1}
 
 
 class Fake:
@@ -130,6 +141,10 @@ def test_idempotent_and_uncertain_never_resend(env):
     (message().replace(b"Hello", "Héllo".encode()), "header_not_ascii"),
     (message().replace(b"To:", b"To :"), "malformed_header_name"),
     (b"no separator at all", "no_header_body_separator"),
+    (message().replace(b"Subject: Hello", b"Subject: Hello\r\nSubject: Again"), "header_duplicate_subject"),
+    (message(extra={"Reply-To": "a@x.test, b@x.test"}), "reply_to_invalid"),
+    (nested(), "mime_type_not_allowed"),
+    (message().replace(b"Content-Type: text/plain", b"Content-Type: application/zip"), "mime_type_not_allowed"),
 ])
 def test_validation_refuses(env, raw, code):
     setmode(env, "open")
@@ -155,7 +170,7 @@ def test_daily_cap_and_dry_run(env):
     refused(r, body(message(mid="<z@amforge.com>"), mid="<z@amforge.com>"), "daily_cap")
     dry = env.make(live=False, state='dry.json')
     out = dry.send(body(message(mid="<dry@amforge.com>"), mid="<dry@amforge.com>"))
-    assert out["dry_run"] and not any(u.endswith("/send") for m, u in env.fake.calls[1:])
+    assert out == {"dry_run": True} and not any(u.endswith("/send") for m, u in env.fake.calls[1:])
 
 
 def dsn_bytes(original, action="failed", status="5.1.1"):
@@ -187,7 +202,7 @@ def test_status_accepted_then_bounced_by_original_or_gmail_message_id(env):
     r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "b.json")), audit=lambda e, **k: env.audit.append((e, k)),
                 access_token=lambda s, sc: "t", live=True, http=box)
     r.send(body())
-    assert r.status(MID) == {"state": "accepted"}
+    assert r.status(MID) == {"state": "accepted", "gmail_id": "gid-1"}
     assert r.status("<never@amforge.com>") == {"state": "unknown"}
     box.dsns[:] = [dsn_bytes("<rfc-gid-1@mail.gmail.com>")]          # Gmail's own Message-ID in the report
     r.last_dsn = 0
@@ -205,7 +220,7 @@ def test_dsn_parser_ignores_delays_and_other_mail():
 def test_http_auth_routes_and_no_wildcard_bind(env):
     setmode(env, "open")
     relay = env.make()
-    server = HTTPServer(("127.0.0.1", 0), R.make_handler(relay, "t" * 40))
+    server = HTTPServer(("127.0.0.1", 0), R.make_handler(relay, "t" * 40, "a" * 40))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d" % server.server_port
     def call(path, data=None, token="t" * 40):
@@ -221,12 +236,116 @@ def test_http_auth_routes_and_no_wildcard_bind(env):
     assert call("/other", {})[0] == 404
     assert call("/send", body())[:2] == (200, {"gmail_id": "gid-1"})
     assert call("/status?message_id=" + MID)[1]["state"] == "accepted"
+    assert call("/quiesce", {}, token="t" * 40)[0] == 401                  # Send's bearer cannot quiesce or resume
+    assert call("/resume", {"epoch": 3}, token="t" * 40)[0] == 401
+    assert call("/quiesce", {}, token="a" * 40)[1] == {"quiesced": True}
+    assert call("/send", body(message(mid="<q@amforge.com>"), mid="<q@amforge.com>"))[0] == 423
+    assert call("/resume", {"epoch": 3}, token="a" * 40)[1]["quiesced"] is False
     server.shutdown()
     with pytest.raises(SystemExit):
-        R.main(["--bind", "0.0.0.0:1", "--dwd-dir", "/x", "--mode-file", "m", "--state", "s", "--token-file", "t"])
+        R.main(["--bind", "0.0.0.0:1", "--dwd-dir", "/x", "--mode-file", "m", "--state", "s", "--token-file", "t", "--admin-token-file", "a"])
 
 
 def test_no_send_path_in_dwd_and_only_two_imports():
     src = open(os.path.join(os.path.dirname(__file__), "relay.py")).read()
     import re
     assert set(re.findall(r"dwd\.(\w+)", src)) - {"py"} == {"_audit", "access_token"}
+
+
+def test_reused_message_id_with_different_payload_or_recipient_is_refused(env):
+    setmode(env, "open")
+    r = env.make()
+    r.send(body())
+    other = message(to="other@example.test")
+    refused(r, body(other, "other@example.test"), "message_id_reused")
+    changed = message().replace(b"Hello", b"Hullo")
+    refused(r, body(changed), "message_id_reused")
+    assert sum(1 for m, u in env.fake.calls if u.endswith("/send")) == 1
+
+
+def test_quiesce_blocks_every_send_until_resume_and_stale_epochs_are_refused(env):
+    setmode(env, "open")
+    r = env.make()
+    r.quiesce()
+    assert refused(r, body(), "relay_quiesced").status == 423
+    r.resume(5)
+    assert refused(r, body(), "epoch_stale").status == 423          # a dispatcher that read the mode at epoch 1
+    p = body()
+    p["mode_epoch"] = 5
+    assert r.send(p)["gmail_id"] == "gid-1"
+    bad = body(message(mid="<n@amforge.com>"), mid="<n@amforge.com>")
+    bad["mode_epoch"] = "5"
+    assert refused(r, bad, "epoch_stale")
+
+
+def test_quiesce_waits_for_an_in_flight_submission(env):
+    import threading
+    setmode(env, "open")
+    r = env.make()
+    entered, release, order = threading.Event(), threading.Event(), []
+    real = env.fake.__call__
+    def slow(method, url, token, body=None):
+        if url.endswith("/send"):
+            entered.set()
+            release.wait(5)
+        return real(method, url, token, body)
+    r.http = slow
+    t1 = threading.Thread(target=lambda: (r.send(body()), order.append("sent")))
+    t1.start()
+    entered.wait(5)
+    t2 = threading.Thread(target=lambda: (r.quiesce(), order.append("quiesced")))
+    t2.start()
+    t2.join(0.3)
+    assert order == []                                               # quiesce is blocked behind the submission
+    release.set()
+    t1.join(5)
+    t2.join(5)
+    assert order == ["sent", "quiesced"]
+
+
+def test_gmail_id_is_durable_before_the_metadata_call(env):
+    setmode(env, "open")
+    r = env.make()
+    real = env.fake.__call__
+    def boom(method, url, token, body=None):
+        if "format=metadata" in url:
+            raise RuntimeError("lost")
+        return real(method, url, token, body)
+    r.http = boom
+    assert r.send(body())["gmail_id"] == "gid-1"
+    saved = json.load(open(str(env.tmp / "s.json")))
+    assert saved["messages"][MID]["gmail_id"] == "gid-1"
+    assert r.status(MID) == {"state": "accepted", "gmail_id": "gid-1"}
+
+
+def test_dsn_for_another_recipient_or_ambiguous_original_never_marks_a_bounce(env):
+    setmode(env, "open")
+    box = Mailbox([dsn_bytes(MID).replace(b"signer@example.test", b"someone-else@example.test")])
+    r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "d.json")), audit=lambda e, **k: env.audit.append((e, k)),
+                access_token=lambda s, sc: "t", live=True, http=box)
+    r.send(body())
+    r.last_dsn = 0
+    assert r.status(MID)["state"] == "accepted"
+    assert R.parse_dsn(dsn_bytes(MID).replace(b"Message-ID: " + MID.encode() + b"\r\nFrom: x", b"Message-ID: <a@x>\r\nMessage-ID: <b@x>\r\nFrom: x")) is None
+
+
+def test_dsn_detail_is_normalised_not_remote_text(env):
+    parsed = R.parse_dsn(dsn_bytes(MID))
+    assert parsed["failed"]["signer@example.test"] == "5.1.1 recipient address rejected"
+    assert "user unknown" not in json.dumps(parsed)
+
+
+def test_dsn_listing_is_paginated(env):
+    setmode(env, "open")
+    pages = {"": {"messages": [{"id": "d0"}], "nextPageToken": "p2"}, "p2": {"messages": [{"id": "d1"}]}}
+    box = Mailbox([b"From: a@b.test\r\n\r\nx", dsn_bytes(MID)])
+    base = box.__call__
+    def paged(method, url, token, body=None):
+        if method == "GET" and "/messages?maxResults" in url:
+            return pages["p2" if "pageToken=p2" in url else ""]
+        return base(method, url, token, body)
+    r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "p.json")), audit=lambda e, **k: None,
+                access_token=lambda s, sc: "t", live=True, http=paged)
+    r.send(body())
+    r.last_dsn = 0
+    assert r.status(MID)["state"] == "bounced"

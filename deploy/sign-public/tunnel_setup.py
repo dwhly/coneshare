@@ -17,9 +17,14 @@ import sys
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 OP_ITEM = "op://Hermes/Cloudflare API Token/credential"
 SA_FILE = "/root/.config/amforge/op_sa_token"
 ZONE = "amforge.com"
+# The ONLY (hostname, tunnel, socket) triples this script will ever touch. Anything else is refused before any API call.
+ALLOWED = {"sign.amforge.com": ("amforge-sign", "/run/fleet-sign-public/nginx.sock"),
+           "sign-preview.amforge.com": ("amforge-sign-preview", "/run/fleet-sign-preview/nginx.sock")}
 BASE = "https://api.cloudflare.com/client/v4"
 
 
@@ -39,12 +44,16 @@ def main(argv=None):
     p.add_argument("--token-file", required=True)
     p.add_argument("--edge-rules", action="store_true")
     p.add_argument("--apply", action="store_true")
+    p.add_argument("--update-ingress", action="store_true", help="replace the ingress of a tunnel THIS script created earlier (same hostname only)")
     a = p.parse_args(argv)
-    if not a.host.endswith("." + ZONE) or a.host in ("amforge.com", "www." + ZONE, "board." + ZONE):
-        raise SystemExit("refusing host " + a.host)
+    if ALLOWED.get(a.host, (None, None))[0] != a.tunnel:
+        raise SystemExit(f"refusing: only {sorted(ALLOWED)} with their fixed tunnel names are allowed")
+    socket_path = ALLOWED[a.host][1]
     ingress = json.load(open(a.ingress))
-    assert all(r.get("hostname", a.host) == a.host for r in ingress["ingress"])
-    assert ingress["ingress"][-1] == {"service": "http_status:404"}, "last rule must be the 404"
+    from routes import PROJECTION                                  # the ingress must BE the reviewed projection, nothing more
+    want_rules = [{"hostname": a.host, "path": r["regex"], "service": "unix:" + socket_path, "originRequest": {}} for r in PROJECTION]
+    if ingress != {"ingress": want_rules + [{"service": "http_status:404"}]}:
+        raise SystemExit("refusing: --ingress does not equal the projection generated from routes.py for this host and socket")
     tok = get_token()
 
     def api(method, path, body=None, allow=()):
@@ -64,28 +73,41 @@ def main(argv=None):
             return {}
         return api(method, path, body)
 
-    acct = api("GET", "/accounts")[0]["id"]
-    zone = next(z for z in api("GET", "/zones?per_page=50") if z["name"] == ZONE)["id"]
+    zones = [z for z in api("GET", "/zones?per_page=50&name=" + ZONE) if z["name"] == ZONE]
+    if len(zones) != 1:
+        raise SystemExit("zone lookup is not unique")
+    zone, acct = zones[0]["id"], zones[0]["account"]["id"]          # the account that OWNS the zone, never "the first visible"
+    # ---- preflight: every read, every refusal, BEFORE any write ----
+    recs = api("GET", f"/zones/{zone}/dns_records?name={a.host}")
     tun = [t for t in api("GET", f"/accounts/{acct}/cfd_tunnel?is_deleted=false&name={a.tunnel}") if t["name"] == a.tunnel]
-    if tun:
-        tid = tun[0]["id"]
+    tid = tun[0]["id"] if tun else None
+    want = {"type": "CNAME", "name": a.host, "content": f"{tid or 'NEW'}.cfargotunnel.com", "proxied": True,
+            "comment": "AmForge Sign public recipient origin (tunnel " + a.tunnel + ")"}
+    if recs and not (tid and recs[0]["type"] == "CNAME" and recs[0]["content"] == want["content"] and recs[0].get("proxied")):
+        raise SystemExit(f"{a.host} already exists as {recs[0]['type']} {recs[0]['content']}: not touching it, nothing changed")
+    put_ingress = True
+    if tid:
+        have = (api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations") or {}).get("config") or {}
+        existing = have.get("ingress") or []
+        if existing == ingress["ingress"]:
+            put_ingress = False
+            print("ingress already equal: no-op")
+        elif existing and not (a.update_ingress and all(r.get("hostname") in (a.host, None) for r in existing)):
+            raise SystemExit("the tunnel already has a different ingress: refusing (re-run with --update-ingress only for our own earlier version)")
+    # ---- writes (additive, idempotent) ----
+    if tid:
         print("tunnel exists:", a.tunnel)
     else:
         tid = write("POST", f"/accounts/{acct}/cfd_tunnel", {"name": a.tunnel, "config_src": "cloudflare"}, "create tunnel").get("id", "DRY")
         print("tunnel", "created:" if a.apply else "would be created:", a.tunnel)
-    write("PUT", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations", {"config": ingress}, f"ingress: {len(ingress['ingress']) - 1} anchored routes + 404")
-    recs = api("GET", f"/zones/{zone}/dns_records?name={a.host}")
-    want = {"type": "CNAME", "name": a.host, "content": f"{tid}.cfargotunnel.com", "proxied": True,
-            "comment": "AmForge Sign public recipient origin (tunnel " + a.tunnel + ")"}
+    if put_ingress:
+        write("PUT", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations", {"config": ingress}, f"ingress: {len(ingress['ingress']) - 1} anchored routes + 404")
     if recs:
-        r0 = recs[0]
-        if r0["type"] == "CNAME" and r0["content"] == want["content"] and r0.get("proxied"):
-            print("dns ok")
-        else:
-            raise SystemExit(f"{a.host} already exists as {r0['type']} {r0['content']}: not touching it")
+        print("dns ok")
     else:
-        write("POST", f"/zones/{zone}/dns_records", want, "dns CNAME proxied")
+        write("POST", f"/zones/{zone}/dns_records", dict(want, content=f"{tid}.cfargotunnel.com"), "dns CNAME proxied")
         print("dns", "created:" if a.apply else "would be created:", a.host)
+    incomplete = False
     if a.edge_rules:
         host_expr = f'(http.host eq "{a.host}")'
         for phase, rule in [
@@ -98,6 +120,7 @@ def main(argv=None):
                 entry = api("GET", f"/zones/{zone}/rulesets/phases/{phase}/entrypoint", allow=("10003",))
             except SystemExit as exc:
                 print("edge rules NOT applied: the API token cannot read/write zone rulesets (" + str(exc)[-60:] + "); add them in the dashboard")
+                incomplete = True
                 break
             existing = [r for r in (entry or {}).get("rules", []) if r.get("description") == rule["description"] and host_expr in r.get("expression", "")]
             if existing:
@@ -112,10 +135,13 @@ def main(argv=None):
         t = api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/token")
         os.makedirs(os.path.dirname(a.token_file), exist_ok=True)
         fd = os.open(a.token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.fchmod(fd, 0o600)                                         # also when the file already existed
         os.write(fd, t.encode())
         os.close(fd)
         print("tunnel token written to", a.token_file, "(0600)")
-    print(json.dumps({"tunnel_id": tid, "applied": a.apply}))
+    print(json.dumps({"tunnel_id": tid, "applied": a.apply, "edge_rules_complete": not incomplete and a.edge_rules}))
+    if a.edge_rules and incomplete:
+        raise SystemExit(3)                                           # an incomplete apply is never a silent success
 
 
 if __name__ == "__main__":

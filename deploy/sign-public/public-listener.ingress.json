@@ -57,13 +57,13 @@
   {
    "hostname": "sign.amforge.com",
    "originRequest": {},
-   "path": "^/api/trpc/[A-Za-z0-9.,_-]+$",
+   "path": "^/api/trpc/(envelope\\.field\\.sign|field\\.removeSignedFieldWithToken|recipient\\.completeDocumentWithToken|recipient\\.rejectDocumentWithToken|envelope\\.signingStatus|envelope\\.item\\.getManyByToken|envelope\\.attachment\\.find)(,(envelope\\.field\\.sign|field\\.removeSignedFieldWithToken|recipient\\.completeDocumentWithToken|recipient\\.rejectDocumentWithToken|envelope\\.signingStatus|envelope\\.item\\.getManyByToken|envelope\\.attachment\\.find))*$",
    "service": "unix:/run/fleet-sign-public/nginx.sock"
   },
   {
    "hostname": "sign.amforge.com",
    "originRequest": {},
-   "path": "^/api/files/token/[^/]+/envelopeItem/[^/]+(/download/(original|pending|signed))?$",
+   "path": "^/api/files/token/[^/]+/envelopeItem/[^/]+(/download/original)?$",
    "service": "unix:/run/fleet-sign-public/nginx.sock"
   },
   {
@@ -93,7 +93,13 @@
   {
    "hostname": "sign.amforge.com",
    "originRequest": {},
-   "path": "^/(assets|static|fonts|chief)/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*$",
+   "path": "^/(assets|static|fonts)/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*$",
+   "service": "unix:/run/fleet-sign-public/nginx.sock"
+  },
+  {
+   "hostname": "sign.amforge.com",
+   "originRequest": {},
+   "path": "^/chief/([A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\\.(css|js|png|svg|woff2?)$",
    "service": "unix:/run/fleet-sign-public/nginx.sock"
   },
   {

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Edge probe for the public recipient origin (go-live EDD D4). Run against the Unix socket (listener tests) or the public URL.
+"""Edge probe for the public recipient origin (go-live EDD D4). Unix socket (listener tests) or the public URL.
 
   edge_probe_public.py --unix /run/fleet-sign-public/nginx.sock --host sign.amforge.com [--echo]
   edge_probe_public.py --url https://sign-preview.amforge.com
 
-Deny matrix: every path in routes.DENIED_SAMPLES, every raw-path vector and every non-GET/POST method must be refused
-with 400/403/404/405/421 and no application content. `--echo` (a stub upstream that reflects the headers it received)
-additionally checks ingress forgery cases. Exit status is non-zero on any failure; prints no secrets.
+Every case names its EXACT expected status. A transport failure is a failure. The public mode needs a successful positive
+control (`/s/access` 200) before any deny result counts. `--echo` (a stub upstream reflecting the headers it received)
+adds ingress-forgery, duplicate-header and positive-route cases. Prints no secrets; exit status non-zero on any failure.
 """
 import argparse
 import http.client
@@ -20,9 +20,11 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from routes import ALLOWED_SAMPLES, DENIED_SAMPLES  # noqa: E402
 
-REFUSED = {400, 403, 404, 405, 421}
 VECTORS = ["/s/%2e%2e/admin", "/s/%2Fadmin", "/assets/../admin/", "/assets/./x.js", "//admin/", "/s//" + "A" * 43,
-           "/s/access;x=1", "/api/trpc/a%2fb", "/s/" + "A" * 43 + "%00", "/sign/x\\y", "/ASSETS/x.js", "/S/access"]
+           "/s/access;x=1", "/api/trpc/a%2fb", "/s/" + "A" * 43 + "%00", "/sign/x\\y", "/ASSETS/x.js", "/S/access",
+           "/s/access/..", "/s/access/."]
+FORGED = {"X-Forwarded-For": "6.6.6.6", "X-Forwarded-Host": "evil", "Forwarded": "for=6.6.6.6", "X-Real-IP": "6.6.6.6",
+          "True-Client-IP": "6.6.6.6", "X-Fleet-Proxy-Key": "forged", "X-Fleet-Recipient-Listener": "0"}
 
 
 class UnixConn(http.client.HTTPConnection):
@@ -36,11 +38,11 @@ class UnixConn(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 
-def make_request(args):
+def make(args):
     def do(method, path, headers=None, body=None):
         h = {"Host": args.host}
         if args.unix:
-            h.setdefault("CF-Connecting-IP", "203.0.113.9")
+            h["CF-Connecting-IP"] = "203.0.113.9"
         h.update(headers or {})
         if args.unix:
             conn = UnixConn(args.unix)
@@ -55,64 +57,95 @@ def make_request(args):
         conn.endheaders(body or b"")
         r = conn.getresponse()
         data = r.read(65536)
+        out = (r.status, r.getheaders(), data)
         conn.close()
-        do.raw = r.getheaders()
-        return r.status, dict(r.getheaders()), data
+        return out
     return do
 
 
+def raw_exchange(sock_path, payload):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.connect(sock_path)
+    s.sendall(payload)
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    head, _, rest = data.partition(b"\r\n\r\n")
+    return int(head.split(b" ", 2)[1]), rest
+
+
 def run(args):
-    do = make_request(args)
+    do = make(args)
     fails = []
 
     def expect(label, ok, detail=""):
-        print(("PASS " if ok else "FAIL ") + label + (" " + detail if detail and not ok else ""))
+        print(("PASS " if ok else "FAIL ") + label + ("" if ok else "  [" + detail + "]"))
         if not ok:
             fails.append(label)
 
-    for path in DENIED_SAMPLES:
-        status, _, body = do("GET", path)
-        expect("deny GET " + path, status in REFUSED, f"status {status}")
-    for path in VECTORS:
-        status, _, _ = do("GET", path)
-        expect("vector " + path, status in REFUSED, f"status {status}")
-    for method in ("HEAD", "OPTIONS", "PUT", "DELETE", "PATCH", "TRACE"):
+    def call(label, want, method, path, **kw):
         try:
-            status, _, _ = do(method, "/s/access")
-        except Exception as exc:
-            status = 0 if isinstance(exc, (http.client.HTTPException, OSError)) else -1
-        expect("method " + method, status in REFUSED or status == 0, f"status {status}")
+            status, headers, body = do(method, path, **kw)
+        except Exception as exc:                       # a transport failure is a failure, never a pass
+            expect(label, False, "transport " + type(exc).__name__)
+            return None, [], b""
+        expect(label, status in want, f"status {status}, wanted {sorted(want)}")
+        return status, headers, body
+
+    if args.url:
+        status, _, _ = call("public positive control GET /s/access", {200}, "GET", "/s/access")
+        if status != 200:
+            print("RESULT FAIL (no positive control: nothing below counts)")
+            return 1
+    deny = {404} if args.unix else {404}
+    for path in DENIED_SAMPLES:
+        call("deny GET " + path, deny, "GET", path)
+    for path in VECTORS:
+        call("vector " + path, {400, 404}, "GET", path)
+    for method in ("HEAD", "OPTIONS", "PUT", "DELETE", "PATCH"):
+        call("method " + method, {405} if args.unix else {404, 405}, method, "/s/access")
     if args.unix:
-        status, _, _ = do("GET", "/s/access", {"Host": "evil.example"})
-        expect("wrong Host -> 421", status == 421, str(status))
-        status, _, _ = do("GET", "/s/access", {"CF-Connecting-IP": None})
-        expect("missing CF-Connecting-IP -> 400", status == 400, str(status))
-        for bad in ("1.2.3.4, 5.6.7.8", "not-an-ip", "1.2.3.4:80", ""):
-            status, _, _ = do("GET", "/s/access", {"CF-Connecting-IP": bad})
-            expect("bad CF-Connecting-IP %r -> 400" % bad, status == 400, str(status))
-        status, _, _ = do("POST", "/s/access", body=b"x" * (1024 * 1024 + 10), headers={"Content-Type": "application/json"})
-        expect(">1 MiB body refused", status in {413, 400, 404, 405}, str(status))
+        call("encoded query is allowed (tRPC input)", {200} if args.echo else {200, 403, 404, 400, 401}, "GET",
+             "/api/trpc/envelope.signingStatus?input=%7B%22json%22%3A%7B%22token%22%3A%22x%22%7D%7D")
+        call("wrong Host -> 421", {421}, "GET", "/s/access", headers={"Host": "evil.example"})
+        call("missing CF-Connecting-IP -> 400", {400}, "GET", "/s/access", headers={"CF-Connecting-IP": None})
+        for bad in ("1.2.3.4, 5.6.7.8", "not-an-ip", "1.2.3.4:80", "999.1.1.1", "1.2.3", "::::::::::", ""):
+            call("bad CF-Connecting-IP %r -> 400" % bad, {400}, "GET", "/s/access", headers={"CF-Connecting-IP": bad})
+        call(">1 MiB body -> 413", {413}, "POST", "/s/access", body=b"x" * (1024 * 1024 + 10), headers={"Content-Type": "application/json"})
+        host = args.host.encode()
+        status, _ = raw_exchange(args.unix, b"GET /s/access HTTP/1.1\r\nHost: " + host + b"\r\nHost: evil.example\r\nCF-Connecting-IP: 203.0.113.9\r\n\r\n")
+        expect("duplicate Host -> 400", status == 400, str(status))
     if args.echo:
         for ip in ("203.0.113.9", "2001:db8::1"):
-            status, _, body = do("GET", "/s/access", {"CF-Connecting-IP": ip, "X-Forwarded-For": "6.6.6.6", "X-Forwarded-Host": "evil",
-                "Forwarded": "for=6.6.6.6", "X-Real-IP": "6.6.6.6", "True-Client-IP": "6.6.6.6", "X-Fleet-Proxy-Key": "forged",
-                "X-Fleet-Recipient-Listener": "0"})
-            seen = json.loads(body or b"{}").get("headers", {})
-            seen = {k.lower(): v for k, v in seen.items()}
+            status, hdrs, body = do("GET", "/s/access", {"CF-Connecting-IP": ip, **FORGED})
+            seen = {k.lower(): v for k, v in json.loads(body or b"{}").get("headers", {}).items()}
             expect("forged headers replaced (%s)" % ip, status == 200 and seen.get("x-forwarded-for") == ip
                    and seen.get("x-forwarded-proto") == "https" and seen.get("x-fleet-recipient-listener") == "1"
                    and not any(seen.get(k) for k in ("x-forwarded-host", "forwarded", "x-real-ip", "true-client-ip", "x-fleet-proxy-key", "cf-connecting-ip")),
                    json.dumps(seen)[:300])
+        host = args.host.encode()
+        status, rest = raw_exchange(args.unix, b"GET /s/access HTTP/1.1\r\nHost: " + host + b"\r\nCF-Connecting-IP: 203.0.113.9\r\n"
+                                    b"X-Forwarded-For: 6.6.6.6\r\nX-Forwarded-For: 7.7.7.7\r\nConnection: close\r\n\r\n")
+        expect("duplicate X-Forwarded-For lines never reach Send", status == 200 and b"6.6.6.6" not in rest and b"7.7.7.7" not in rest, str(status))
         for path in ALLOWED_SAMPLES:
-            status, resp, _ = do("GET", path)
-            expect("reach " + path, status == 200, str(status))
-            if path == "/s/access":
-                expect("HSTS present once", resp.get("Strict-Transport-Security") == "max-age=31536000", str(resp.get("Strict-Transport-Security")))
-    status, _, _ = do("GET", "/s/access")
-    names = [k.lower() for k, _ in do.raw]
+            call("reach " + path, {200}, "GET", path)
+    status, headers, _ = (do("GET", "/s/access") if not fails or args.url else (0, [], b""))
+    names = [(k.lower(), v) for k, v in headers]
     if status == 200:
-        for header in ("referrer-policy", "x-content-type-options", "x-frame-options", "strict-transport-security"):
-            expect("exactly one " + header, names.count(header) == 1, str(names.count(header)))
+        for header, value in (("referrer-policy", "same-origin"), ("x-content-type-options", "nosniff"),
+                              ("x-frame-options", "DENY"), ("strict-transport-security", "max-age=31536000")):
+            got = [v for k, v in names if k == header]
+            expect("exactly one %s = %s" % (header, value), got == [value], str(got))
+    # Listener-generated error responses carry the same hardening (no framing/sniffing of a 404 page).
+    if args.unix:
+        _, err_headers, _ = do("GET", "/admin/")
+        got = [v for k, v in err_headers if k.lower() == "strict-transport-security"]
+        expect("HSTS on a listener-generated 404", got == ["max-age=31536000"], str(got))
     print("RESULT", "FAIL %d" % len(fails) if fails else "OK")
     return 1 if fails else 0
 

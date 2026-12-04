@@ -12,3 +12,13 @@
 - Preview: `gen.py --host sign-preview.amforge.com --socket /run/fleet-sign-preview/nginx.sock --upstream send-web:8081 --upstream-host 127.0.0.1:9084 --stem preview`
   (the preview stack's own recipient origin is `https://127.0.0.1:9084`, so the preview listener rewrites Host upstream; live does not).
 - Live is NOT changed by anything here. Rollout is G7, after the acceptance test.
+
+## Dashboard controls the API token CANNOT set (Dan or a wider token; verify and record before accepting a hostname)
+The token can create tunnels and DNS but is refused on zone rulesets (`10000 Authentication error`). `tunnel_setup.py --edge-rules` exits 3 (incomplete)
+until these exist, scoped to `http.host eq "<public host>"`:
+1. Configuration Rule: Rocket Loader off, Email Obfuscation off, Server-Side Excludes off, Automatic HTTPS Rewrites off, RUM off.
+2. Cache Rule: bypass cache.
+3. Rate-limiting rules sized from a measured phone walk (EDD D4): invitation GET (scanner) 60/min/IP; POST entry + `/s/access` 20/min/IP; `/sign/`, `/api/` per the cellular walk.
+4. Zone: Pseudo IPv4 off; no Worker routes or Workers on the zone.
+5. No Logpush, no Transform/Redirect rules on the hostname.
+Acceptance: a dated screenshot or export of each rule in the review file.

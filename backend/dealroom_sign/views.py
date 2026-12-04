@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.authentication import APIKeyAuthentication
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from core.models import APIKey
 from datarooms.models import Dataroom, DataroomDocument
 from dealroom.activity import record
@@ -90,6 +91,8 @@ def scoped_room(view, request):
 
 
 class SigningEnvelopeViewSet(viewsets.ReadOnlyModelViewSet):
+    # The signed board context is accepted here so a human release can be told from the shared staff JWT (go-live D1).
+    authentication_classes = [BoardProxyAuthentication, APIKeyAuthentication, JWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = WorkflowSerializer
 
@@ -136,9 +139,16 @@ class SigningEnvelopeViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 def released_by_human(request):
-    """A signed staff binding with a human `via`, or a human staff JWT. Never an agent, service token or API key."""
-    from dealroom.hooks import human_staff
-    return bool(human_staff(request))
+    """True ONLY for a verified signed board binding with a human `via`.
+
+    The shared legacy staff JWT, API keys, MCP calls and board service tokens never count: they are what an agent or a
+    script holds, so they can never make a release external (fail safe).
+    """
+    from .board_auth import HUMAN_VIAS
+    binding = getattr(request, 'board_binding', None)
+    context = getattr(request, 'board_context', None)
+    return bool(isinstance(request.successful_authenticator, BoardProxyAuthentication) and binding and binding.enabled
+                and context and context.get('via') in HUMAN_VIAS and not isinstance(request.auth, APIKey))
 
 
 class SignCredentialView(APIView):
@@ -494,7 +504,8 @@ class SignatureRequestDetailView(SignatureProductView):
             'integrity':integrity(row),'settings':{},'completion':[],'artifacts':artifacts,'audit_complete':row.audit_complete,'audit_as_of':row.audit_as_of,
             'capabilities':{name:{'enabled':False,'reason':'read_only_slice'} for name in ['send','remind','void','revise','settings','evidence_report','history_evidence']},
             'email_effects': [{'id': str(effect.pk), 'kind': effect.kind, 'state': effect.state,
-                'last_error': effect.last_error, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
+                'last_error': effect.last_error, 'provider': effect.provider, 'provider_id': effect.provider_id,
+                'provider_state': effect.provider_state, 'provider_detail': effect.provider_detail, 'can_retry': effect.state == 'failed' and can_retry_email(request, row)}
                 for effect in CounterpartyEffect.objects.filter(access__workflow=row.workflow)] if human else [],
             'copies': copy_status(row.workflow) if human else None,
             'last_error': row.workflow.last_error, 'human':human, 'own_slot': delegation.own_slot(request, row, human),

@@ -7,6 +7,7 @@ credential: it holds only a bearer for the relay (`SIGN_RELAY_TOKEN`, mounted in
 import base64
 import concurrent.futures
 import email
+import ipaddress
 import json
 import re
 import urllib.error
@@ -24,7 +25,7 @@ URL_TEXT = re.compile(r'(?i)\b(?:https?|ftp)://[^\s<>"\')\]]+|\bwww\.[^\s<>"\')\
 EMAIL_TEXT = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 TLDS = ('com net org io co us uk de fr ai app dev edu gov info biz me xyz ly to cc tv ca au in nz eu ch nl se no dk jp '
         'cn ru br mx es it online site tech cloud page link sh test example invalid local').split()
-DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:' + '|'.join(TLDS) + r')(?![\w-])')
+DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2}|' + '|'.join(TLDS) + r')(?![\w-])')
 
 
 class LinkRefused(Exception):
@@ -41,11 +42,17 @@ class RelayRefused(Exception):
 
 
 class RelayNotReached(Exception):
-    """The request never reached the relay (connection refused): nothing was sent."""
+    """Nothing was sent (connection refused, relay quiesced or dry-run): safe to retry later."""
+    code = 'relay_unreachable'
+
+    def __init__(self, code=None):
+        if code:
+            self.code = code
+        super().__init__(self.code)
 
 
 class RelayUncertain(Exception):
-    """The request may have reached Gmail (timeout, reset, 5xx): never retried automatically."""
+    """The request may have reached Gmail (timeout, reset, 5xx, redirect): never retried automatically."""
 
 
 class _Links(HTMLParser):
@@ -68,16 +75,12 @@ class _Links(HTMLParser):
         self.text.append(data)
 
 
-def _url_allowed(url, base, report_uri, extra, cids):
-    url = url.strip()
+def _url_allowed(url, exact, cids):
+    """Clickable destinations: EXACT strings only (this effect's personal URL, /s/access, the report mailto, vetted URLs),
+    or a `cid:` reference that resolves to an inline part of this message. No normalisation, no punctuation stripping."""
     if url.lower().startswith('cid:'):
         return url[4:].strip('<>') in cids
-    if url in extra or url == report_uri or url.lower().startswith(report_uri.lower() + '?'):
-        return True
-    parts = urlsplit(url)
-    if parts.scheme + '://' + parts.netloc == base and not parts.query and not parts.fragment:
-        return bool(CAPABILITY.match(parts.path)) or parts.path == '/s/access'
-    return False
+    return url in exact
 
 
 def _sender_address(message, address):
@@ -88,7 +91,7 @@ def _sender_address(message, address):
     return False
 
 
-def validate_final(raw, *, origin, report, recipient):
+def validate_final(raw, *, origin, report, recipient, personal):
     """Parse the FINAL serialized message (decoded MIME) and refuse any destination outside the contract.
 
     Clickable destinations allowed: the personal link and /s/access (generated from the recipient origin), the report
@@ -96,10 +99,9 @@ def validate_final(raw, *, origin, report, recipient):
     Free text may not carry URL-like or domain-like text that a mail client would autolink.
     """
     message = email.message_from_bytes(raw, policy=policy)
-    parts = urlsplit(origin)
-    base = parts.scheme + '://' + parts.netloc
-    report_uri = 'mailto:' + report
-    extra = tuple(getattr(settings, 'SIGN_MAIL_ALLOWED_LINKS', ()))
+    exact = {personal, origin.rstrip('/') + '/s/access', 'mailto:' + report, *getattr(settings, 'SIGN_MAIL_ALLOWED_LINKS', ())}
+    if not CAPABILITY.match(urlsplit(personal).path) or urlsplit(personal).netloc != urlsplit(origin).netloc:
+        raise LinkRefused()
     cids = {str(p.get('Content-ID')).strip('<>') for p in message.walk()
             if p.get('Content-ID') and (p.get_content_disposition() or '') == 'inline'}
     texts, urls = [], []
@@ -116,11 +118,14 @@ def validate_final(raw, *, origin, report, recipient):
             texts.append(' '.join(parser.text))
         else:
             texts.append(body)
-    for text in texts:
-        urls += URL_TEXT.findall(text)
-    for url in urls:
-        if not _url_allowed(url.rstrip('.,;:'), base, report_uri, extra, cids):
+    explicit = list(urls)
+    for url in explicit:
+        if not _url_allowed(url, exact, cids):
             raise LinkRefused()
+    for text in texts:                       # URL-like free text: allowed only when it IS an exact destination (after trailing punctuation)
+        for url in URL_TEXT.findall(text):
+            if not _url_allowed(url.rstrip('.,;:)'), exact, cids):
+                raise LinkRefused()
     allowed_text = {report.lower(), recipient.lower()}
     for text in texts:
         stripped = URL_TEXT.sub(' ', text)
@@ -132,13 +137,32 @@ def validate_final(raw, *, origin, report, recipient):
     return True
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None                            # the bearer never follows a redirect
+
+
+def _check_url(url):
+    """https, or plain http only to loopback or a tailnet (100.64.0.0/10) address, which is already encrypted."""
+    parts = urlsplit(url)
+    if parts.scheme == 'https':
+        return
+    try:
+        ip = ipaddress.ip_address(parts.hostname or '')
+    except ValueError:
+        raise RelayUncertain('relay_url_not_allowed')
+    if parts.scheme != 'http' or not (ip.is_loopback or ip in ipaddress.ip_network('100.64.0.0/10')):
+        raise RelayUncertain('relay_url_not_allowed')
+
+
 def _request(path, body, timeout):
     url = settings.SIGN_RELAY_URL.rstrip('/') + path
+    _check_url(url)
     request = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
         method='POST' if body is not None else 'GET',
         headers={'Authorization': 'Bearer ' + settings.SIGN_RELAY_TOKEN, 'Content-Type': 'application/json'})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
             return response.status, json.loads(response.read() or b'{}')
     except urllib.error.HTTPError as exc:
         try:
@@ -164,9 +188,9 @@ def _with_deadline(call):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def send(raw, *, message_id, recipient):
+def send(raw, *, message_id, recipient, mode_epoch):
     """Hand one validated message to the relay -> gmail id. Raises RelayRefused / RelayNotReached / RelayUncertain."""
-    body = {'raw': base64.urlsafe_b64encode(raw).decode(), 'message_id': message_id, 'to': [recipient]}
+    body = {'raw': base64.urlsafe_b64encode(raw).decode(), 'message_id': message_id, 'to': [recipient], 'mode_epoch': mode_epoch}
     try:
         status, payload = _with_deadline(lambda: _request('/send', body, 30))
     except (RelayNotReached, RelayUncertain):
@@ -175,6 +199,10 @@ def send(raw, *, message_id, recipient):
         raise RelayUncertain() from exc
     if status == 200 and payload.get('gmail_id'):
         return payload['gmail_id']
+    if status == 202 and payload.get('dry_run'):
+        raise RelayNotReached('relay_dry_run')     # a dry-run relay accepted nothing: never recorded as an acceptance
+    if status == 423:
+        raise RelayNotReached('relay_quiesced')   # a restriction is in progress or the epoch is stale: nothing was sent
     if status in (400, 403, 422, 429) and payload.get('error'):
         raise RelayRefused(str(payload['error']))
     raise RelayUncertain()          # 409 (an earlier attempt is unresolved), 5xx, anything unexpected: held, never retried
@@ -189,4 +217,4 @@ def status(message_id):
     state = payload.get('state') if code == 200 else None
     if state not in ('accepted', 'bounced'):
         return {'state': 'unknown', 'detail': 'relay_no_record'}
-    return {'state': state, 'detail': str(payload.get('detail', ''))[:200]}
+    return {'state': state, 'detail': str(payload.get('detail', ''))[:200], 'gmail_id': str(payload.get('gmail_id', ''))[:64]}

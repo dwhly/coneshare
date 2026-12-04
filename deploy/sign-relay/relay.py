@@ -25,6 +25,7 @@ import base64
 import datetime as dt
 import email
 import fcntl
+import hashlib
 import hmac
 import json
 import os
@@ -80,6 +81,24 @@ def raw_headers(raw: bytes):
     return [(n.decode().lower(), v.decode()) for n, v in out]
 
 
+MIME_OK = {"multipart/alternative", "multipart/related", "multipart/mixed", "text/plain", "text/html", "application/pdf",
+           "image/png", "image/jpeg", "image/gif"}
+
+
+def check_tree(msg, depth=0):
+    """The whole MIME tree must be the shape Send produces: no nested messages, no unknown types, shallow."""
+    if depth > 4:
+        raise Refused("mime_too_deep")
+    kind = msg.get_content_type()
+    if kind not in MIME_OK:
+        raise Refused("mime_type_not_allowed")
+    if msg.is_multipart():
+        for part in msg.iter_parts():
+            check_tree(part, depth + 1)
+    elif msg.defects:
+        raise Refused("mime_defect")
+
+
 def validate(raw: bytes, *, mailbox, recipient, message_id, domain):
     """Raise Refused unless this is exactly one clean message from `mailbox` to `recipient` with `message_id`."""
     if not ADDR.match(recipient or ""):
@@ -88,9 +107,12 @@ def validate(raw: bytes, *, mailbox, recipient, message_id, domain):
     names = [n for n, _ in headers]
     if any(n not in KEEP_HEADERS for n in names):
         raise Refused("header_not_allowed")
-    for single in ("from", "to", "message-id", "subject"):
-        if names.count(single) != 1:
-            raise Refused("header_count_" + single)
+    for name in set(names):
+        if names.count(name) != 1:
+            raise Refused("header_duplicate_" + name)           # every top-level header exactly once
+    for required in ("from", "to", "message-id", "subject", "mime-version", "content-type"):
+        if required not in names:
+            raise Refused("header_missing_" + required)
     values = dict(headers)
     if "=?" in values["to"]:
         raise Refused("encoded_word_in_to")
@@ -103,8 +125,9 @@ def validate(raw: bytes, *, mailbox, recipient, message_id, domain):
         if [a.addr_spec.lower() for a in tos] != [recipient.lower()] or values["to"].count("@") != 1:
             raise Refused("to_not_exactly_recipient")
         for a in msg.get_all("reply-to", []):
-            if any(not ADDR.match(x.addr_spec) for x in a.addresses):
+            if len(a.addresses) != 1 or not ADDR.match(a.addresses[0].addr_spec) or values["reply-to"].count("@") != 1:
                 raise Refused("reply_to_invalid")
+        check_tree(msg)
     except Refused:
         raise
     except Exception as exc:
@@ -152,12 +175,21 @@ class State:
         self.d.setdefault("messages", {})
         self.d.setdefault("days", {})
         self.d.setdefault("dsn_seen", [])
+        self.d.setdefault("gate", {"quiesced": False, "min_epoch": 0})
 
     def save(self):
+        """Crash-durable: write, fsync the file, rename, fsync the directory."""
         tmp = self.path + ".tmp"
         with open(tmp, "w") as f:
             json.dump(self.d, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.path)
+        fd = os.open(os.path.dirname(os.path.abspath(self.path)), os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 # ---------------- core ----------------
@@ -193,11 +225,20 @@ class Relay:
             raise Refused("bad_request", 400)
         recipient = to[0]
         subj = ""
+        digest = hashlib.sha256(raw).hexdigest()
         existing = self.st.d["messages"].get(message_id)
         if existing:
+            if existing.get("sha256") != digest or existing.get("to", "").lower() != recipient.lower():
+                raise Refused("message_id_reused", 409)
             if existing.get("gmail_id"):
                 return {"gmail_id": existing["gmail_id"], "duplicate": True}
             raise Refused("earlier_attempt_unresolved", 409)
+        gate = self.st.d["gate"]
+        if gate["quiesced"]:
+            raise Refused("relay_quiesced", 423)          # a restriction is in progress: nothing is sent
+        epoch = p.get("mode_epoch")
+        if type(epoch) is not int or epoch < gate["min_epoch"]:
+            raise Refused("epoch_stale", 423)             # a dispatcher that read the mode before the last restriction
         check_mode(self.mode_file, recipient)
         validate(raw, mailbox=mailbox, recipient=recipient, message_id=message_id, domain=domain)
         try:
@@ -210,8 +251,8 @@ class Relay:
             raise Refused("daily_cap", 429)
         if not self.live:
             self.audit("relay.dry_run", sender=mailbox, message_id=message_id, to=[recipient], subj=subj)
-            return {"gmail_id": "dry-run:" + message_id[1:13], "dry_run": True}
-        self.st.d["messages"][message_id] = {"state": "attempting", "to": recipient, "at": self.now().isoformat()}
+            return {"dry_run": True}                       # no gmail_id: Send must not record this as an acceptance
+        self.st.d["messages"][message_id] = {"state": "attempting", "to": recipient, "sha256": digest, "at": self.now().isoformat()}
         self.st.d["days"][day] = self.st.d["days"].get(day, 0) + 1
         self.st.save()
         self.audit("gmail.send.attempt", sender=mailbox, message_id=message_id, to=[recipient], subj=subj)
@@ -227,6 +268,7 @@ class Relay:
         gid = out.get("id", "")
         rec = self.st.d["messages"][message_id]
         rec.update(state="sent", gmail_id=gid, sent_at=self.now().isoformat())
+        self.st.save()                                     # the id is durable BEFORE any further Gmail call
         try:
             meta = self.http("GET", f"{API}/messages/{gid}?format=metadata&metadataHeaders=Message-ID", token)
             for h in meta.get("payload", {}).get("headers", []):
@@ -237,6 +279,25 @@ class Relay:
         self.st.save()
         self.audit("gmail.send.invite", sender=mailbox, message_id=message_id, gmail_id=gid, to=[recipient], subj=subj)
         return {"gmail_id": gid}
+
+    # --- restriction gate (called by the host tool with the ADMIN bearer, never by Send) ---
+    def quiesce(self):
+        with self.mutex:                                   # waits for an in-flight submission to finish
+            self.st.d["gate"]["quiesced"] = True
+            self.st.save()
+        self.audit("relay.quiesce", sender=self.ap["mailbox"])
+        return {"quiesced": True}
+
+    def resume(self, epoch):
+        if type(epoch) is not int or epoch < 0:
+            raise Refused("bad_request", 400)
+        with self.mutex:
+            gate = self.st.d["gate"]
+            gate["min_epoch"] = max(gate["min_epoch"], epoch)
+            gate["quiesced"] = False
+            self.st.save()
+        self.audit("relay.resume", sender=self.ap["mailbox"], min_epoch=epoch)
+        return {"quiesced": False, "min_epoch": epoch}
 
     # --- status ---
     def status(self, message_id):
@@ -251,62 +312,83 @@ class Relay:
                 except Exception as exc:
                     self.audit("gmail.dsn.error", error=type(exc).__name__)
             if rec.get("bounce"):
-                return {"state": "bounced", "detail": rec["bounce"]}
-            return {"state": "accepted"}
+                return {"state": "bounced", "detail": rec["bounce"], "gmail_id": rec["gmail_id"]}
+            return {"state": "accepted", "gmail_id": rec["gmail_id"]}
 
     def poll_dsn(self):
-        """GET only. Matches delivery-failure notices to sent messages by the original Message-ID."""
+        """GET only, bounded cursor (5 pages of 100). A bounce is recorded only when a FAILED block names exactly the
+        recorded envelope recipient and the report's original Message-ID is unambiguous."""
         mailbox = self.ap["mailbox"]
         token = self.access_token(mailbox, [self.ap.get("scope", FULL_SCOPE)])
-        listing = self.http("GET", f"{API}/messages?maxResults=50&q=" + urllib.parse.quote(DSN_QUERY), token)
         by_id = {}
         for mid, rec in self.st.d["messages"].items():
             by_id[mid] = mid
             if rec.get("rfc_id"):
                 by_id[rec["rfc_id"]] = mid
-        for item in listing.get("messages", []):
+        page_token, items = "", []
+        for _ in range(5):
+            url = f"{API}/messages?maxResults=100&q=" + urllib.parse.quote(DSN_QUERY) + ("&pageToken=" + urllib.parse.quote(page_token) if page_token else "")
+            listing = self.http("GET", url, token)
+            items += listing.get("messages", [])
+            page_token = listing.get("nextPageToken", "")
+            if not page_token:
+                break
+        for item in items:
             gid = item["id"]
             if gid in self.st.d["dsn_seen"]:
                 continue
             raw = self.http("GET", f"{API}/messages/{gid}?format=raw", token).get("raw", "")
             hit = parse_dsn(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
-            self.st.d["dsn_seen"] = (self.st.d["dsn_seen"] + [gid])[-500:]
-            if hit and hit["original_id"] in by_id:
-                rec = self.st.d["messages"][by_id[hit["original_id"]]]
-                rec["bounce"] = hit["detail"]
-                self.audit("gmail.dsn.bounce", message_id=by_id[hit["original_id"]], detail=hit["detail"])
+            self.st.d["dsn_seen"] = (self.st.d["dsn_seen"] + [gid])[-1000:]
+            if not hit or hit["original_id"] not in by_id:
+                continue
+            key = by_id[hit["original_id"]]
+            rec = self.st.d["messages"][key]
+            if rec.get("to", "").lower() in hit["failed"] and not rec.get("bounce"):
+                rec["bounce"] = hit["failed"][rec["to"].lower()]
+                self.audit("gmail.dsn.bounce", message_id=key, detail=rec["bounce"])
         self.st.save()
 
 
+REASONS = {"5.1.1": "recipient address rejected", "5.1.2": "recipient domain not found", "5.1.3": "recipient address invalid",
+           "5.2.1": "recipient mailbox disabled", "5.2.2": "recipient mailbox full", "5.4.1": "recipient refused",
+           "5.4.4": "no route to recipient domain", "5.7.1": "rejected by recipient policy"}
+
+
 def parse_dsn(raw: bytes):
-    """-> {'original_id', 'detail'} for a failed-delivery report, else None."""
+    """-> {'original_id', 'failed': {recipient: '5.x.x reason'}} for a failed-delivery report, else None.
+    Blocks are never merged: each failed block must carry its own Final-Recipient and a 5.x.x status."""
     try:
         msg = email.message_from_bytes(raw, policy=policy)
     except Exception:
         return None
     if msg.get_content_type() != "multipart/report" or msg.get_param("report-type") != "delivery-status":
         return None
-    status = action = original = diag = ""
+    failed, originals = {}, set()
     for part in msg.walk():
         kind = part.get_content_type()
         if kind == "message/delivery-status":
             for block in part.get_payload():
-                action = action or str(block.get("Action", "")).strip().lower()
-                status = status or str(block.get("Status", "")).strip()
-                diag = str(block.get("Diagnostic-Code", ""))
+                if str(block.get("Action", "")).strip().lower() != "failed":
+                    continue
+                final = str(block.get("Final-Recipient", ""))
+                addr = final.split(";", 1)[-1].strip().lower()
+                status = str(block.get("Status", "")).strip()
+                if not ADDR.match(addr) or not re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status):
+                    continue
+                failed[addr] = status + " " + REASONS.get(status, "delivery failed")
         elif kind in ("message/rfc822", "text/rfc822-headers"):
             body = part.get_payload()
             inner = body[0] if isinstance(body, list) and body else None
             text = str(inner) if inner is not None else str(body)
-            m = re.search(r"(?im)^message-id:\s*(<[^>\r\n]+>)", text)
-            original = original or (m.group(1) if m else "")
-    if action != "failed" or not original:
+            originals |= set(re.findall(r"(?im)^message-id:\s*(<[^>\r\n]+>)", text))
+    if not failed or len(originals) != 1:
         return None
-    return {"original_id": original, "detail": re.sub(r"[^\x20-\x7e]", "", (status + " " + diag))[:180].strip()}
+    return {"original_id": originals.pop(), "failed": failed}
 
 
 # ---------------- HTTP ----------------
-def make_handler(relay, token):
+def make_handler(relay, token, admin_token=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -319,17 +401,29 @@ def make_handler(relay, token):
             self.end_headers()
             self.wfile.write(body)
 
-        def _auth(self):
+        def _auth(self, secret=None):
             got = self.headers.get("Authorization", "")
-            if not hmac.compare_digest(got.encode(), ("Bearer " + token).encode()):
+            if not secret or not hmac.compare_digest(got.encode(), ("Bearer " + secret).encode()):
                 self._reply(401, {"error": "unauthorized"})
                 return False
             return True
 
         def do_POST(self):
-            if not self._auth():
+            path = urllib.parse.urlsplit(self.path).path
+            if path in ("/quiesce", "/resume"):               # the host tool only: the ADMIN bearer, never Send's
+                if not self._auth(admin_token):
+                    return
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                    data = json.loads(self.rfile.read(n) or b"{}") if 0 <= n <= 4096 else {}
+                    return self._reply(200, relay.quiesce() if path == "/quiesce" else relay.resume(data.get("epoch")))
+                except Refused as exc:
+                    return self._reply(exc.status, {"error": exc.code})
+                except ValueError:
+                    return self._reply(400, {"error": "bad_request"})
+            if not self._auth(token):
                 return
-            if urllib.parse.urlsplit(self.path).path != "/send":
+            if path != "/send":
                 return self._reply(404, {"error": "not_found"})
             try:
                 n = int(self.headers.get("Content-Length", "-1"))
@@ -341,12 +435,13 @@ def make_handler(relay, token):
             except ValueError:
                 return self._reply(400, {"error": "bad_request"})
             try:
-                self._reply(200, relay.send(payload))
+                out = relay.send(payload)
+                self._reply(202 if out.get("dry_run") else 200, out)
             except Refused as exc:
                 self._reply(exc.status, {"error": exc.code})
 
         def do_GET(self):
-            if not self._auth():
+            if not self._auth(token):
                 return
             parts = urllib.parse.urlsplit(self.path)
             if parts.path != "/status":
@@ -363,6 +458,7 @@ def main(argv=None):
     p.add_argument("--mode-file", required=True)
     p.add_argument("--state", required=True)
     p.add_argument("--token-file", required=True)
+    p.add_argument("--admin-token-file", required=True, help="a DIFFERENT secret, held by the host tool only")
     p.add_argument("--max-per-day", type=int, default=100)
     p.add_argument("--live", action="store_true", help="actually send (default is dry run)")
     a = p.parse_args(argv)
@@ -375,13 +471,17 @@ def main(argv=None):
         token = f.read().strip()
     if len(token) < 32:
         raise SystemExit("bearer token too short")
+    with open(a.admin_token_file) as f:
+        admin = f.read().strip()
+    if len(admin) < 32 or hmac.compare_digest(admin.encode(), token.encode()):
+        raise SystemExit("admin token must be 32+ chars and differ from the send token")
     sys.path.insert(0, a.dwd_dir)
     import dwd
     relay = Relay(approval=approval, mode_file=a.mode_file, state=State(a.state), audit=dwd._audit,
                   access_token=dwd.access_token, live=a.live, max_per_day=a.max_per_day)
     dwd._audit("relay.start", sender=approval["mailbox"], live=a.live, bind=a.bind)
     print("sign-relay", "LIVE" if a.live else "dry-run", "as", approval["mailbox"], "on", a.bind, flush=True)
-    HTTPServer((host, int(port)), make_handler(relay, token)).serve_forever()
+    HTTPServer((host, int(port)), make_handler(relay, token, admin)).serve_forever()
 
 
 if __name__ == "__main__":

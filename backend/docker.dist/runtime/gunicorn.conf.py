@@ -42,6 +42,9 @@ group = "coneshare"
 
 # Log files (stream to stdout/stderr for container-native logging)
 accesslog = "-"
+# Go-live D4: capability URLs are bearers (/s/<cap>, /sign/<token>, /api/files/token/<t>). The access log records method,
+# status, size and timing ONLY: never the request line, path, query or referrer.
+access_log_format = '%(h)s %(m)s %(s)s %(b)s %(L)s'
 errorlog = "-"
 
 # Logging level
