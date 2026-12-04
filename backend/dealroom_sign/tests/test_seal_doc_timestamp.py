@@ -242,3 +242,97 @@ def test_the_imprint_is_recomputed_from_the_covered_bytes(pinned):
     assert timestamps._imprint_matches(REAL, stamp) is True
     assert timestamps._imprint_matches(flip(REAL, 2000), stamp) is False
     assert timestamps._imprint_matches(REAL[:STAMP_END - 1] + b'X' + REAL[STAMP_END:], stamp) is False
+
+
+# Review r1 (stricter tail): Sign's real tail is ONE revision after the document timestamp, whose /DSS keeps every covered
+# array entry and every covered /VRI entry unchanged and adds exactly one /VRI entry, keyed by the document timestamp.
+
+
+def stamp_revision_prefix(pdf=REAL):
+    """REAL up to the end of the document timestamp's own revision (revision 3): the bytes the tail is appended to."""
+    assert pdf[:STAMP_END].endswith(b'%%EOF\n')         # the timestamp covers its own revision up to its %%EOF
+    return pdf[:STAMP_END]
+
+
+def with_tail(dss_edit, pdf=None):
+    """Re-write Sign's tail revision with an edited /DSS (`dss_edit(dss, writer)` returns the new dictionary)."""
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    final = PdfFileReader(io.BytesIO(REAL)).root['/DSS']           # Sign's own final DSS (with the stamp's VRI entry)
+    writer = IncrementalPdfFileWriter(io.BytesIO(pdf or stamp_revision_prefix()))
+    writer._update_meta = lambda: None              # like Sign: the tail never rewrites /Info (pyHanko's writer would)
+    dss = generic.DictionaryObject({k: final.raw_get(k) for k in final})
+    dss[generic.NameObject('/VRI')] = generic.DictionaryObject({k: v for k, v in final['/VRI'].items()})
+    writer.root['/DSS'] = writer.add_object(dss_edit(dss, writer))
+    writer.update_root()
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_rewriting_signs_tail_unchanged_is_still_accepted(pinned):
+    """The helper itself: Sign's tail re-written with the same /DSS content is accepted (so refusals below are the edit)."""
+    same = with_tail(lambda dss, writer: dss)
+    assert storage.verify_seal(same)['signature_valid'] is True
+    assert timestamps.verify_seal(same)['serial']
+
+
+def test_a_second_validation_data_revision_after_signs_tail_is_refused(pinned):
+    from pyhanko.pdf_utils import generic
+    again = with_tail(lambda dss, writer: dss, pdf=REAL)
+    refused_by_both(again)
+
+
+def test_the_tail_may_not_drop_covered_validation_data(pinned):
+    from pyhanko.pdf_utils import generic
+    def drop(dss, writer):
+        dss[generic.NameObject('/Certs')] = generic.ArrayObject(list(dss.raw_get('/Certs'))[:-1])
+        return dss
+    refused_by_both(with_tail(drop))
+
+
+def test_the_tail_may_not_change_a_covered_vri_entry(pinned):
+    from pyhanko.pdf_utils import generic
+    def edit(dss, writer):
+        vri = dss['/VRI']
+        key = sorted(vri.keys())[0]
+        entry = generic.DictionaryObject({k: vri[key].raw_get(k) for k in vri[key]})
+        entry[generic.NameObject('/TU')] = generic.TextStringObject('D:20990101000000Z')
+        vri[key] = entry
+        return dss
+    refused_by_both(with_tail(edit))
+
+
+def test_the_tail_may_add_only_the_document_timestamps_vri_entry(pinned):
+    from pyhanko.pdf_utils import generic
+    def extra(dss, writer):
+        dss['/VRI'][generic.NameObject('/' + 'A' * 40)] = generic.DictionaryObject({generic.NameObject('/TU'): generic.TextStringObject('D:20261204000000Z')})
+        return dss
+    refused_by_both(with_tail(extra))
+    def renamed(dss, writer):
+        vri = dss['/VRI']
+        stamp_key = [k for k in vri if k not in PdfFileReaderAt(stamp_revision_prefix()).root['/DSS']['/VRI']][0]
+        vri[generic.NameObject('/' + 'B' * 40)] = vri.pop(stamp_key)
+        return dss
+    refused_by_both(with_tail(renamed))
+
+
+def PdfFileReaderAt(pdf):
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    return PdfFileReader(io.BytesIO(pdf), strict=False)
+
+
+def test_the_tail_may_not_change_the_trailer_info(pinned):
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    writer = IncrementalPdfFileWriter(io.BytesIO(stamp_revision_prefix()))
+    writer._update_meta = lambda: None
+    final = PdfFileReaderAt(REAL).root['/DSS']
+    dss = generic.DictionaryObject({k: final.raw_get(k) for k in final})
+    writer.root['/DSS'] = writer.add_object(dss)
+    writer.update_root()
+    writer.set_info(generic.DictionaryObject({generic.NameObject('/Title'): generic.TextStringObject('Changed after the seal')}))
+    out = io.BytesIO()
+    writer.write(out)
+    refused_by_both(out.getvalue())

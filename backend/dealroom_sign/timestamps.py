@@ -164,7 +164,34 @@ def _covered_refs(value, reader, covered_revision):
     return True
 
 
-def _validation_data_only(reader, revision, covered_revision):
+def _refs(value):
+    from pyhanko.pdf_utils import generic
+    return [item.reference for item in value] if isinstance(value, generic.ArrayObject) and all(
+        isinstance(item, generic.IndirectObject) for item in value) else None
+
+
+def _keeps_covered_dss(dss, old_dss, stamp_key):
+    """Sign's tail /DSS (review r1, the smallest rule that accepts Sign's real output): every array the covered /DSS had
+    keeps all its entries; every covered /VRI entry is unchanged; at most one /VRI entry is new, and it is keyed by the
+    document timestamp itself (upper-case SHA-1 of its /Contents, ISO 32000-2 12.8.4.4)."""
+    from pyhanko.pdf_utils import generic
+    if old_dss is None or not isinstance(old_dss, generic.DictionaryObject):
+        return False
+    for key in _VALIDATION_ARRAYS:
+        if key in old_dss:
+            old, now = _refs(old_dss.raw_get(key)), _refs(dss.raw_get(key)) if key in dss else None
+            if old is None or now is None or not set(old) <= set(now):
+                return False
+    old_vri = old_dss.raw_get('/VRI') if '/VRI' in old_dss else generic.DictionaryObject()
+    vri = dss.raw_get('/VRI') if '/VRI' in dss else generic.DictionaryObject()
+    if not isinstance(old_vri, generic.DictionaryObject) or not isinstance(vri, generic.DictionaryObject):
+        return False
+    if set(old_vri.keys()) - set(vri.keys()) or set(vri.keys()) - set(old_vri.keys()) - {stamp_key}:
+        return False
+    return all(vri.raw_get(key) == old_vri.raw_get(key) for key in old_vri.keys())
+
+
+def _validation_data_only(reader, revision, covered_revision, stamp_key=None):
     """A revision after the document timestamp: no signature covers its bytes, so it may only re-state validation data.
     Allowed: the catalog, unchanged except its /DSS entry; the /DSS dictionary that entry names (direct /VRI only); its own
     cross-reference stream. Every certificate, OCSP response, CRL or VRI timestamp it lists already exists in a covered
@@ -177,6 +204,10 @@ def _validation_data_only(reader, revision, covered_revision):
     root_ref = now.trailer_view.raw_get('/Root')
     if not isinstance(root_ref, generic.IndirectObject) or root_ref.reference != before.trailer_view.raw_get('/Root').reference:
         return False
+    for key in ('/Info', '/Encrypt'):                       # trailer semantics unchanged (review r1)
+        has, had = key in now.trailer_view, key in before.trailer_view
+        if has != had or (has and now.trailer_view.raw_get(key) != before.trailer_view.raw_get(key)):
+            return False
     root, old_root = now.root, before.root
     dss_ref = root.raw_get('/DSS') if '/DSS' in root else None
     if (set(root.keys()) - {'/DSS'} != set(old_root.keys()) - {'/DSS'} or not isinstance(dss_ref, generic.IndirectObject)
@@ -206,6 +237,10 @@ def _validation_data_only(reader, revision, covered_revision):
                 return False
             if '/TU' in entry and not isinstance(entry.raw_get('/TU'), (generic.TextStringObject, generic.ByteStringObject)):
                 return False
+        old_dss = before.root.raw_get('/DSS') if '/DSS' in before.root else None
+        old_dss = old_dss.get_object() if isinstance(old_dss, generic.IndirectObject) else old_dss
+        if stamp_key is not None and not _keeps_covered_dss(value, old_dss, stamp_key):
+            return False
     return True
 
 
@@ -258,7 +293,10 @@ def sealed_revision(pdf, code):
             seal_status = validate_pdf_signature(seal, ts_validation_context=context)
             stamp_status = validate_pdf_timestamp(stamp, validation_context=context)
             serial = _serial(stamp.signed_data)
-            tail_ok = (all(_validation_data_only(reader, r, stamp.signed_revision) for r in range(stamp.signed_revision + 1, total))
+            stamp_key = '/' + hashlib.sha1(stamp.pkcs7_content).hexdigest().upper()
+            # Sign writes at most ONE revision after its document timestamp (review r1): validation data only.
+            tail_ok = (total - stamp.signed_revision - 1 <= 1
+                       and all(_validation_data_only(reader, r, stamp.signed_revision, stamp_key) for r in range(stamp.signed_revision + 1, total))
                        and _tail_is_exact(pdf, stamp_end, reader, stamp.signed_revision + 1, total - 1))
     except SignError:
         raise

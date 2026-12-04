@@ -303,7 +303,9 @@ def send_effect(effect_id):
     from .recipient_proxy import eligible, reconcile_native
     from .workflows import record_fact
     with transaction.atomic():
-        effect = CounterpartyEffect.objects.select_for_update().select_related('access__workflow').get(pk=effect_id)
+        # The effect row only (`of=self`): its SignerAccess and Workflow rows are never locked here, so the claim can not
+        # invert the workflow-first lock order (`counterparty.lock_workflow_first`; review r1).
+        effect = CounterpartyEffect.objects.select_for_update(of=('self',)).select_related('access__workflow').get(pk=effect_id)
         attempts = attempt_history(effect)
         if effect.state != 'pending' or ready_at(effect, attempts) > timezone.now():
             return

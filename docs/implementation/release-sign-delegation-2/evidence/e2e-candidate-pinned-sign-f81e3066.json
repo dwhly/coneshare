@@ -1,0 +1,49 @@
+{
+  "sign_image": "sha256:f81e3066dde9d52f606bb36974fb24f53bb3d858b8d141c9143623bcc76ef4db",
+  "send_revision": "worktree-93a5226b",
+  "steps": [
+    {
+      "step": "request_a_released",
+      "envelope": "envelope_nkocxvyaloyctosn"
+    },
+    {
+      "step": "grant",
+      "public_id": "DG-NZ1MRBZS"
+    },
+    {
+      "step": "sign_for",
+      "op": "45732796-ef28-4c8c-8a29-b02e91e49506",
+      "state": "signed"
+    },
+    {
+      "step": "timestamps",
+      "sealed": "2026-12-04T06:58:43+00:00",
+      "sealed_serial": "3c87df76afe5df6966400a20f105aab4",
+      "delegation_certificate": "2026-12-04T06:58:48+00:00",
+      "delegation_serial": "a9c72e67c06bb293763b9fa07999c391"
+    },
+    {
+      "step": "sign_certificate_line",
+      "delegate_line": false,
+      "grant_on_line": false,
+      "hash_line": false
+    },
+    {
+      "step": "certificate",
+      "mark": "Signed for Dan Example by Becki Example (authorized)"
+    },
+    {
+      "step": "fenced",
+      "op": "560cba20-a484-453c-92af-e1039a59b94b",
+      "error": "outcome_unknown"
+    },
+    {
+      "step": "refused_after_revoke",
+      "code": "revoked"
+    },
+    {
+      "step": "void",
+      "native_status": "CANCELLED"
+    }
+  ]
+}

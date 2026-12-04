@@ -205,11 +205,20 @@ def verify_independently(kind, pdf, roots):
     assert stamps, kind + ' carries no RFC 3161 document timestamp'
     status = validate_pdf_timestamp(stamps[-1], validation_context=context)
     assert status.intact and status.valid and status.trusted, kind
+    tokens = {'document_timestamp': (status.timestamp, token_serial(stamps[-1].signed_data))}
     if kind == 'sealed_pdf':
         seal = [s for s in found if str(s.sig_object.get('/Type')) != '/DocTimeStamp'][-1]
         sealed = validate_pdf_signature(seal, ts_validation_context=context)
         assert sealed.intact and sealed.valid and sealed.timestamp_validity and sealed.timestamp_validity.trusted
-    return status.timestamp
+        token = [a for a in seal.signer_info['unsigned_attrs'] if a['type'].native == 'signature_time_stamp_token'][0]
+        tokens['seal_signature_timestamp'] = (sealed.timestamp_validity.timestamp, token_serial(token['values'][0]['content']))
+    return tokens                     # each token's OWN (time, serial) pair (review r1)
+
+
+def token_serial(signed_data):
+    """The RFC 3161 TSTInfo serial of a token (SignedData), lower-case hex."""
+    info = signed_data['encap_content_info']['content'].parsed
+    return format(info['serial_number'].native, 'x')
 
 
 def text_of(pdf):
@@ -275,10 +284,16 @@ def test_sign_for_lifecycle_against_pinned_image(real):
     assert hashlib.sha256(delegation_pdf).hexdigest() == artifacts['delegation_certificate'].sha256
     assert timestamps.has_document_timestamp(sealed)                       # Sign's B-LTA layout, accepted by both checks
     assert storage.verify_seal(sealed)['signature_valid'] and timestamps.verify_seal(sealed)['serial'] == artifacts['sealed_pdf'].tsa_serial
-    sealed_time = verify_independently('sealed_pdf', sealed, settings.SIGN_TSA_ROOTS)
-    cert_time = verify_independently('delegation_certificate', delegation_pdf, settings.SIGN_TSA_ROOTS)
-    note('timestamps', sealed=sealed_time.isoformat(), sealed_serial=artifacts['sealed_pdf'].tsa_serial,
-         delegation_certificate=cert_time.isoformat(), delegation_serial=artifacts['delegation_certificate'].tsa_serial)
+    sealed_tokens = verify_independently('sealed_pdf', sealed, settings.SIGN_TSA_ROOTS)
+    cert_tokens = verify_independently('delegation_certificate', delegation_pdf, settings.SIGN_TSA_ROOTS)
+    # The manifest's (time, serial) is ONE token's own pair: the one Send's seal check recorded.
+    recorded = (artifacts['sealed_pdf'].tsa_time, artifacts['sealed_pdf'].tsa_serial)
+    assert recorded in sealed_tokens.values(), (recorded, sealed_tokens)
+    assert (artifacts['delegation_certificate'].tsa_time, artifacts['delegation_certificate'].tsa_serial) \
+        == cert_tokens['document_timestamp'], cert_tokens
+    note('timestamps', manifest_sealed={'time': recorded[0].isoformat(), 'serial': recorded[1]},
+         sealed_pdf={k: {'time': t.isoformat(), 'serial': n} for k, (t, n) in sealed_tokens.items()},
+         delegation_certificate={k: {'time': t.isoformat(), 'serial': n} for k, (t, n) in cert_tokens.items()})
 
     # ---- the certificate: the mark is rendered on the sealed page; Sign's certificate carries its delegation line;
     #      the Dealroom delegation certificate names the grant, both people and the sealed file's hash

@@ -54,8 +54,9 @@ def test_record_and_digest_are_read_from_the_environment(module):
                                  json.dumps(dict(RECORD, include_signing_certificate='true')),
                                  json.dumps(dict(RECORD, playwright_pdf=0)),
                                  json.dumps(dict(RECORD, tested_image_digest='latest')),
-                                 json.dumps({k: v for k, v in RECORD.items() if k != 'tested_image_digest'})],
-                         ids=['invalid-json', 'list', 'string', 'null', 'unknown-key', 'string-bool', 'int-bool', 'tag-not-digest', 'missing-digest'])
+                                 json.dumps({k: v for k, v in RECORD.items() if k != 'tested_image_digest'}),
+                                 json.dumps(RECORD)[:-1] + ', "playwright_pdf": true}'],
+                         ids=['invalid-json', 'list', 'string', 'null', 'unknown-key', 'string-bool', 'int-bool', 'tag-not-digest', 'missing-digest', 'duplicate-key'])
 def test_a_malformed_record_refuses_to_start(module, raw):
     result = run(module, SIGN_DELEGATION_CERTIFICATE=raw)
     assert result.returncode != 0

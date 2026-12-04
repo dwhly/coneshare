@@ -44,8 +44,12 @@ def parse_delegation_certificate(raw):
     `test_sign_for_lifecycle_against_pinned_image`. Absent or empty means not provisioned ({}: every slot not delegable)."""
     if not raw or not raw.strip():
         return {}
+    def unique(pairs):
+        if len({k for k, _ in pairs}) != len(pairs):
+            raise ImproperlyConfigured('SIGN_DELEGATION_CERTIFICATE must not repeat a key.')
+        return dict(pairs)
     try:
-        record = json.loads(raw)
+        record = json.loads(raw, object_pairs_hook=unique)
     except json.JSONDecodeError as exc:
         raise ImproperlyConfigured('SIGN_DELEGATION_CERTIFICATE must be valid JSON.') from exc
     if not isinstance(record, dict) or set(record) != set(_RECORD_KEYS) or any(
