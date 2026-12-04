@@ -88,3 +88,54 @@ The DB restore is required: the old code can't insert into the new NOT NULL colu
 - The `fd-c1b` deploy edits (`compose.proto.yml`) are not committed in the fleet-dealroom repo (branch `agent/c1b-deploy`).
 - TSA on live (egress for send-poll/send-worker, `SIGN_TSA_URL`/`SIGN_TSA_ROOTS`, Sign `NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY`) plus delegation provisioning (`SIGN_DELEGATION_CERTIFICATE.tested_image_digest`, `SIGN_IMAGE_DIGEST`) come next and need owner review.
 - Rebuild send-mcp and rebase the room prototype (see above).
+
+## Live TSA + delegation attempt (2026-12-04, h-do1, project `fleet-dealroom-proto`)
+Owner go: "go for all" (2026-11-30/12-02). **Outcome: egress path built and proven; timestamps and delegation are NOT left on. Two blockers need a code change (below). The stack is back to the pre-attempt behaviour plus the egress relay.**
+
+### Backups (taken first, mode 600)
+- send-db: `/root/backups/live-send-db-20261204T043925Z.sql` (5,025,960 bytes, sha256 `684421f0...e19c996`, 84 COPY blocks).
+- sign-db: `/root/backups/sign-db-20261204T043925Z.sql` (48,093,073 bytes).
+- Compose/env backups: `compose.proto.yml.bak-pre-tsa`, `proto/send.env.bak-pre-tsa`.
+
+### Egress design (send-poll / send-worker)
+- **Finding:** on live, `fleet-dealroom-proto_private` is a plain bridge, not `internal`; poll and worker already had unrestricted egress (a direct fetch of example.com worked). The "internal-only" problem was the preview's. So "give them egress" was moot; the real question was how to *narrow* it.
+- **Chosen:** new `internal: true` network `inner` and a small `egress-proxy` container (`python:3.12-alpine`, read-only, `cap_drop ALL` + `NET_BIND_SERVICE`, no-new-privileges, `tsa/egress-proxy.py`). `send-poll` and `send-worker` are on `inner` **only**. `egress-proxy` answers to the name `timestamp.digicert.com` on `inner` and relays HTTP/80 to that one host (only Host `timestamp.digicert.com`, only GET/POST/HEAD; anything else 403). db, redis, mailpit, sign and send-web got extra aliases on `inner` (`db`, `redis`, `mailpit`, `sign`/`chief-sign-v1-sign-1`, `web`/`chief-glue-v1-web-1`), so poll/worker keep internal reachability.
+- **Why not an HTTP(S)_PROXY env:** pyHanko's `HTTPTimeStamper` uses aiohttp, which ignores proxy env vars (first attempt: `tsa_unavailable`). The name-alias relay needs no client change. Why not the publish network: it would leave full egress. The relay resolves the upstream through 1.1.1.1 directly, because Docker's resolver would answer the relay with its own alias.
+- send-web and Sign keep direct egress (recipient routes call `reconcile`; Sign seals).
+- **Reachability (poll and worker, identical):** `http://timestamp.digicert.com` via relay 404 (reached; GET not served by TSA); example.com: name resolution fails; direct TCP to 1.1.1.1:80 and to the TSA IP: blocked; db/redis/mailpit reachable; `sign:3001` reachable (403 by design). send-web and sign resolve and reach the TSA directly.
+- Pinned roots: `tsa/tsa-roots.pem` = DigiCert Trusted Root G4 only (SHA-256 `55:2F:7B:DC:...:C8:99:88`, matches DigiCert's published value; the live TSA chain, responder > "DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1" > Trusted Root G4, was checked with `openssl ts -verify`). Mounted read-only at `/run/tsa/roots.pem` in send-web, send-poll, send-worker.
+
+### What was proven
+- **Send-side timestamp (poll and worker, through the relay):** `timestamps.stamp()` on a fictional PDF returned a stamped PDF starting with the original bytes; `verify_document_timestamp` accepted it against the pinned root (TSA time and serial returned); a one-byte-tampered copy was refused (`delegation_timestamp_invalid`).
+- **Sign-side seal timestamp:** fictional envelope between two fictional staff identities (`tsa-test-a/b@...test`, no mail left Mailpit), signed through the real tRPC path, sealed by Sign with `NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY` set. The seal carries a `signature_time_stamp_token` **and Sign appends a trailing `/DocTimeStamp`** (DigiCert, trusted against the pinned root).
+
+### Blocker 1: Sign with a TSA breaks Send's seal checks (found, not shipped)
+With the TSA set on Sign, the sealed PDF fails **both** of Send's checks:
+- `storage.verify_seal` (pdfsig): `Unable to validate this type of signature` on the DocTimeStamp -> `sealed_signature_invalid`. This runs for every completion regardless of Send's TSA setting.
+- `timestamps.verify_seal` (D4): requires coverage `ENTIRE_FILE`; the trailing DocTimeStamp makes it `ENTIRE_REVISION` -> `seal_timestamp_invalid`. With `SIGN_TSA_URL` set it runs for **every** completion.
+So enabling the TSA would have held every completion on live (hold, never skip). Both settings were **rolled back**: `NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY` is commented out in compose, and `SIGN_TSA_URL/ROOTS/TIMEOUT` are not set in `proto/send.env` (a comment keeps the values). Re-test after rollback: a fictional two-staff envelope completes and `storage.verify_seal` returns valid again.
+- **Fix needed (code, owner decision):** either teach Send's two verifiers to accept Sign's seal + trailing DocTimeStamp (pdfsig replaced or bypassed for DocTimeStamp; `verify_seal` evaluating the Sig for its own revision and requiring the DocTimeStamp to cover the file), or configure Sign to put only the signature-time-stamp token (no DocTimeStamp). Then re-run this check. The seal certificate is still the self-signed "Fleet Dealroom Sign (preview)" cert (SHA-256 `afdaa882...fe09`; usable as `SIGN_SEAL_SHA256` once decided).
+
+### Provisioning of delegation (what it needs; **not enabled**)
+`sign_for.provisioned()` needs all of:
+1. TSA ready in Send (`SIGN_TSA_URL` + readable roots) — blocked by Blocker 1.
+2. `settings.SIGN_DELEGATION_CERTIFICATE = {'include_signing_certificate': True, 'playwright_pdf': False, 'tested_image_digest': <Sign image digest>}` and `settings.SIGN_IMAGE_DIGEST` equal to it. **`backend/settings.py` in `e86971f0` reads neither from the environment** (they exist only as test fixtures), so this needs a settings change and a new Send image.
+3. The pinned-image e2e `test_sign_for_lifecycle_against_pinned_image` passing on the live Sign image (D3 deploy needs). It does not exist in the tree (only referenced in docs); it was never run.
+4. Per board `delegation_enabled: true` in `BOARD_SIGN_BOARDS` (currently `fleet-preview` has owner/room/team ids only) plus `public_url` for mail links.
+5. Staff bindings: **already present** for the board (`fleet-preview`: one manager, one writer, both enabled; the importer is `manage.py import_board_sign --manifest ... --apply`, no change needed).
+Current state: `provisioned() = False`, every slot stays `not_delegable`. I did not set `delegation_enabled` (it has no effect until 1-3 hold and I did not want a half-provisioned board). The board Delegation panel (h-af :8794, bc77d70) was not exercised because nothing is delegable; h-af board code untouched. "Grant only from a human session" is enforced in code (`human_staff` checks) and by `test_delegation_grants.py::test_grant_write_requires_human_board_context`; not demonstrable live until provisioned.
+
+### Verify (final state)
+- 11 containers up; send-web/poll/worker 0 restarts; 0 `traceback|exception|critical|error` lines in send-web, poll, worker, sign, egress-proxy after the final recreate; `:8990` 302, `:8991/signin` 200, Mailpit 200. Mail untouched (Mailpit only; fictional `.test` addresses).
+- Left behind in Sign (fictional, harmless): 3 envelopes with external id `tsa-selftest-*` (one PENDING, two COMPLETED) in the AmForge team; delete from the Sign UI if unwanted.
+
+### Rollback
+```
+cd /root/worktrees/fd-c1b/deploy/do1
+cp -p compose.proto.yml.bak-pre-tsa compose.proto.yml; cp -p proto/send.env.bak-pre-tsa proto/send.env
+export SEND_SOURCE_URL=https://github.com/dwhly/coneshare/tree/e86971f0 SIGN_SOURCE_URL=https://github.com/dwhly/documenso/tree/3a6672dda SIGN_IMAGE=fleet-dealroom/sign:proto-c1b-3a6672dda
+F="-p fleet-dealroom-proto -f compose.proto.yml -f /root/work/sign-product/tenant/amforge/compose.tenant.yml"
+docker compose $F up -d --no-deps --force-recreate send-db send-redis mailpit sign send-web send-poll send-worker
+docker rm -f fleet-dealroom-proto-egress-proxy-1; docker network rm fleet-dealroom-proto_inner
+```
+DB restore is not needed (no migration or data change was made by this step); if ever wanted: stop send-web/poll/worker, `DROP DATABASE glue WITH (FORCE)`, recreate, `psql < /root/backups/live-send-db-20261204T043925Z.sql`.
