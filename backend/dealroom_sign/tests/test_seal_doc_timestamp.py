@@ -376,3 +376,14 @@ def test_the_new_vri_entry_type_is_checked(pinned):
         dss['/VRI'][key] = entry
         return dss
     refused_by_both(with_tail(typed))
+
+
+def test_the_new_vri_entry_type_must_be_a_name_not_a_string(pinned):
+    from pyhanko.pdf_utils import generic
+    def typed(dss, writer):
+        key = [k for k in dss['/VRI'] if k not in PdfFileReaderAt(stamp_revision_prefix()).root['/DSS']['/VRI']][0]
+        entry = generic.DictionaryObject({k: dss['/VRI'][key].raw_get(k) for k in dss['/VRI'][key]})
+        entry[generic.NameObject('/Type')] = generic.TextStringObject('/VRI')
+        dss['/VRI'][key] = entry
+        return dss
+    refused_by_both(with_tail(typed))

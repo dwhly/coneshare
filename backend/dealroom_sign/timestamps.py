@@ -235,7 +235,7 @@ def _validation_data_only(reader, revision, covered_revision, stamp_key=None):
                 return False
             if any(not _covered_refs(entry.raw_get(k), reader, covered_revision) for k in ('/Cert', '/OCSP', '/CRL') if k in entry):
                 return False
-            if str(entry.get('/Type', '/VRI')) != '/VRI':
+            if '/Type' in entry and not (isinstance(entry.raw_get('/Type'), generic.NameObject) and entry.raw_get('/Type') == '/VRI'):
                 return False
             for member, array in (('/Cert', '/Certs'), ('/OCSP', '/OCSPs'), ('/CRL', '/CRLs')):      # review r2: same-named array only
                 if member in entry and not (array in value and set(_refs(entry.raw_get(member)) or [None]) <= set(_refs(value.raw_get(array)) or [])):

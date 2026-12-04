@@ -286,7 +286,7 @@ def ready_at(effect, attempts):
 def retry_email(effect, actor):
     from .workflows import record_fact
     with transaction.atomic():
-        effect = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
+        effect = locked_effect(effect)         # workflow first (review r3): the event below references the Workflow
         if effect.state != 'failed':
             raise SignError('mail_retry_requires_failed')
         record_fact(effect.access.workflow, 'mail.retry', uuid.uuid4(),
@@ -357,7 +357,7 @@ def send_effect(effect_id):
         envelope = reconcile_native(access)
         if effect.kind == 'invitation' and not eligible(access, envelope):
             with transaction.atomic():
-                current = CounterpartyEffect.objects.select_for_update().get(pk=effect.pk)
+                current = locked_effect(effect)
                 if current.state != 'running':
                     return False
                 effect.state = 'pending' if access_state(access) == 'welcome' else 'cancelled'

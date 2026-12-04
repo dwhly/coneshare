@@ -69,7 +69,8 @@ def test_the_mail_claim_never_waits_on_the_workflow_or_signer_rows(pair):
     assert result == {'claimed': True}, result
 
 
-def test_the_mail_finalisation_takes_the_workflow_before_the_signer_row(pair):
+@pytest.mark.parametrize('operation', ['finalise', 'retry'])
+def test_the_mail_finalisation_takes_the_workflow_before_the_signer_row(pair, operation):
     """Review r2 (BLOCKER): finalising a send wrote the SignerAccess and then inserted an event referencing the Workflow,
     holding the effect/signer rows while waiting for the Workflow, against a reconcile that holds the Workflow (FOR UPDATE)
     and then waits for the signer row. Deterministic form: a transaction holds the Workflow FOR UPDATE; the finalisation
@@ -82,6 +83,10 @@ def test_the_mail_finalisation_takes_the_workflow_before_the_signer_row(pair):
     CounterpartyEffect.objects.filter(pk=effect.pk).update(state='running', last_error='')
     effect = CounterpartyEffect.objects.select_related('access__workflow').get(pk=effect.pk)
     effect.state, effect.last_error = 'succeeded', ''
+    if operation == 'retry':                # review r3: the manual retry of a failed send follows the same order
+        CounterpartyEffect.objects.filter(pk=effect.pk).update(state='failed')
+        from django.contrib.auth import get_user_model
+        actor = get_user_model().objects.first() or get_user_model().objects.create(username='r3-actor')
     holder_has_workflow, release, result = threading.Event(), threading.Event(), {}
 
     def reconcile_like():
@@ -101,7 +106,10 @@ def test_the_mail_finalisation_takes_the_workflow_before_the_signer_row(pair):
 
     def finalise():
         try:
-            result['finalised'] = counterparty_mail.finalize(effect, 1)
+            if operation == 'retry':
+                result['finalised'] = counterparty_mail.retry_email(effect, actor).state == 'pending'
+            else:
+                result['finalised'] = counterparty_mail.finalize(effect, 1)
         except Exception as exc:
             result['worker'] = repr(exc)[:200]
         finally:
