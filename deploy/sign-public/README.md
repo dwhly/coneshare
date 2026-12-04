@@ -23,3 +23,12 @@ until these exist, scoped to `http.host eq "<public host>"`:
 4. Zone: Pseudo IPv4 off; no Worker routes or Workers on the zone.
 5. No Logpush, no Transform/Redirect rules on the hostname.
 Acceptance: a dated screenshot or export of each rule in the review file.
+
+
+## Single writer (tunnel configuration)
+
+Cloudflare's tunnel-configuration API has no conditional update (no If-Match / revision). `tunnel_setup.py --apply` therefore (1) takes a
+per-tunnel host lock, (2) re-reads the configuration immediately before the PUT and refuses if it changed since the preflight, and (3) reads it
+back after the PUT and exits non-zero if it is not exactly what was written. The residual window between (2) and the PUT is closed by
+procedure, not by the API: the tunnel configuration is changed ONLY by this script, run by the operator on this host; dashboard or other-API
+edits of these two tunnels are not permitted, and the account token is not shared with other tooling.

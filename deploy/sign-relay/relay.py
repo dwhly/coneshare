@@ -46,6 +46,7 @@ SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 FULL_SCOPE = "https://mail.google.com/"
 MAX_BODY = 24 * 1024 * 1024
+ADMIN_MAX_BODY = 64 * 1024
 KEEP_HEADERS = {"from", "to", "subject", "date", "message-id", "mime-version", "content-type",
                 "content-transfer-encoding", "reply-to"}
 STRICT = policy.clone(raise_on_defect=True)
@@ -371,6 +372,8 @@ class Relay:
         with self.mutex:                                   # waits for an in-flight submission to finish
             gate = self.st.d["gate"]
             norm = self._intent(intent)
+            if intent is not None and norm is None:
+                raise Refused("bad_intent", 400)           # malformed: never touch the gate on a request we cannot honour exactly
             if not gate["quiesced"] or (norm is not None and norm != gate.get("intent")):
                 gate["quiesced"], gate["transition"] = True, uuid.uuid4().hex
             if norm is not None:
@@ -529,7 +532,11 @@ def make_handler(relay, token, admin_token=None):
                     return
                 try:
                     n = int(self.headers.get("Content-Length", "0"))
-                    data = json.loads(self.rfile.read(n) or b"{}") if 0 <= n <= 4096 else {}
+                    if not 0 <= n <= ADMIN_MAX_BODY:
+                        raise Refused("too_large", 413)   # never substituted by an empty request: the gate is not touched
+                    data = json.loads(self.rfile.read(n) or b"{}")
+                    if not isinstance(data, dict):
+                        raise ValueError
                     return self._reply(200, relay.quiesce(data.get("intent")) if path == "/quiesce" else relay.resume(data.get("epoch"), data.get("transition")))
                 except Refused as exc:
                     return self._reply(exc.status, {"error": exc.code})

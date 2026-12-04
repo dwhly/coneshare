@@ -30,6 +30,8 @@ class Cf:
         if method != "GET":
             self.writes.append((method, path))
             self.bodies.append((method, path, body))
+            if method == "PUT" and path.endswith("/configurations"):
+                self.config = body["config"]                        # the fake API stores what it is given
             return {"id": "new-tunnel"} if path.endswith("/cfd_tunnel") else {}
         if path == "/accounts":
             return [{"id": "acct"}]
@@ -256,3 +258,21 @@ def test_a_second_writer_is_refused_while_one_holds_the_lock(ingress_file, no_to
             run(Cf(), ingress_file, apply=True)
     finally:
         T.release_locks()
+
+
+def test_a_write_that_does_not_read_back_identically_fails_loudly(ingress_file, tmp_path, no_token):
+    pf = tmp_path / "prior.json"
+    pf.write_text(json.dumps(PRIOR_WARP))
+
+    class Clobbered(Cf):
+        puts = 0
+
+        def __call__(self, method, path, body=None, allow=()):
+            out = super().__call__(method, path, body, allow)
+            if method == "PUT":
+                Clobbered.puts += 1
+                self.config = dict(body["config"], **{"warp-routing": {"enabled": False}})   # a concurrent writer wins
+            return out
+    cf = Clobbered(tunnels=[{"id": "tid", "name": TUNNEL}], config=PRIOR_WARP, dns=DNS_OK)
+    with pytest.raises(SystemExit, match="read back"):
+        run(cf, ingress_file, "--update-ingress", "--expect-tunnel-id", "tid", "--prior-ingress", str(pf), apply=True)

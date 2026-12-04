@@ -404,8 +404,11 @@ def test_quiesce_records_the_intent_and_resume_clears_it(env):
     assert r.quiesce({"mode": "off", "expect_epoch": 4})["transition"] == q["transition"]    # an identical re-run keeps the id
     r.resume(5, q["transition"])
     assert r.gate_status()["intent"] is None
-    r.quiesce({"mode": "bogus", "expect_epoch": "x"})
-    assert r.gate_status()["intent"] is None
+    q2 = r.quiesce({"mode": "off", "expect_epoch": 7})
+    with pytest.raises(R.Refused) as e:                                              # a malformed intent never touches the gate
+        r.quiesce({"mode": "bogus", "expect_epoch": "x"})
+    assert e.value.code == "bad_intent" and e.value.status == 400
+    assert r.gate_status()["transition"] == q2["transition"] and r.gate_status()["intent"]["expect_epoch"] == 7
 
 
 def test_a_changed_intent_rotates_the_transition_so_a_delayed_resume_is_refused(env):
@@ -429,3 +432,34 @@ def test_resume_must_carry_the_recorded_target_epoch(env):
     assert e.value.code == "epoch_mismatch" and r.gate_status()["quiesced"] and r.gate_status()["min_epoch"] != 9
     r.resume(5, q["transition"])
     assert not r.gate_status()["quiesced"]
+
+
+def test_an_oversized_admin_request_is_refused_with_413_and_never_changes_the_gate(env):
+    r = env.make()
+    server = HTTPServer(("127.0.0.1", 0), R.make_handler(r, "t" * 40, "a" * 40))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % server.server_port
+
+    def call(path, data):
+        req = urllib.request.Request(base + path, data=json.dumps(data).encode(), headers={"Authorization": "Bearer " + "a" * 40})
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        first = call("/quiesce", {"intent": {"mode": "off", "expect_epoch": 1}})[1]
+        mails = ["signer-%03d@north-america.signing.example.test" % i for i in range(100)]
+        big = {"intent": {"mode": "pilot", "expect_epoch": 2, "allow": mails}}
+        assert len(json.dumps(big)) > 4096
+        code, second = call("/quiesce", big)                                   # a 100-address pilot list is a legitimate request
+        assert code == 200 and second["transition"] != first["transition"]
+        assert call("/resume", {"epoch": 2, "transition": first["transition"]})[0] == 409
+        code, _ = call("/quiesce", {"intent": {"mode": "pilot", "expect_epoch": 3, "allow": ["x" * 70000]}})
+        assert code == 413                                                    # over the limit: refused, never silently emptied
+        gate = r.gate_status()
+        assert gate["transition"] == second["transition"] and gate["intent"]["expect_epoch"] == 2
+        assert call("/quiesce", {"intent": {"mode": "bogus", "expect_epoch": "x"}})[0] == 400
+        assert r.gate_status()["transition"] == second["transition"]
+    finally:
+        server.shutdown()

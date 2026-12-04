@@ -34,6 +34,7 @@ POLL = os.environ.get("SIGN_POLL_CONTAINER", PROJECT + "-send-poll-1")
 WEB = os.environ.get("SIGN_WEB_CONTAINER", PROJECT + "-send-web-1")
 LOCK = os.environ.get("SIGN_MODE_LOCK", "/run/fleet-sign/mail-mode.lock")
 APPLY_WAIT = 60
+ADMIN_MAX_BODY = 64 * 1024                                              # the relay's admin request limit
 RELAY_URL = os.environ.get("SIGN_RELAY_URL", "")                       # the relay's admin gate (ADMIN bearer, not Send's)
 RELAY_ADMIN_TOKEN_FILE = os.environ.get("SIGN_RELAY_ADMIN_TOKEN_FILE", "")
 
@@ -188,12 +189,15 @@ class Tool:
             args += ["--confirm-owner-go", confirm]
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         transition = ""
+        intent = {"mode": mode, "expect_epoch": expect, "allow": sorted({a.strip().lower() for a in allow}) if mode == "pilot" else []}
+        if restricting and len(json.dumps({"intent": intent})) > ADMIN_MAX_BODY - 1024:
+            print("refused: the allowlist is too large for the relay's admin request limit; nothing changed")
+            return 2
         if restricting:
             if not self.stop_dispatcher():
                 print("refused: send-poll did not stop; nothing changed")
                 return 3
-            code, q = self.relay("/quiesce", {"intent": {"mode": mode, "expect_epoch": expect,
-                                                         "allow": sorted({a.strip().lower() for a in allow}) if mode == "pilot" else []}})
+            code, q = self.relay("/quiesce", {"intent": intent})
             if code != 200 or not q.get("transition"):
                 print("refused: the relay did not quiesce; send-poll stays STOPPED (fail safe), nothing changed. Re-run the tool.")
                 return 3

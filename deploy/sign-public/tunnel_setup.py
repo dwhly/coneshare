@@ -208,6 +208,10 @@ def _main(argv=None, _api=None, _token=None):
             if now != have:                                           # read-to-write interval: nobody else may have changed it
                 raise SystemExit("refusing: the tunnel configuration changed since the preflight read; nothing written, re-run")
         write("PUT", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations", {"config": body}, f"ingress: {len(ingress['ingress']) - 1} anchored routes + 404")
+        if a.apply:                                                     # Cloudflare offers no conditional (If-Match) update: verify by read-back
+            after = (api("GET", f"/accounts/{acct}/cfd_tunnel/{tid}/configurations") or {}).get("config") or {}
+            if after != body:
+                raise SystemExit("ATTENTION: the tunnel configuration read back after the write differs from what was written (a concurrent writer?). Investigate before relying on it; exit 4")
     if recs:
         print("dns ok")
     else:

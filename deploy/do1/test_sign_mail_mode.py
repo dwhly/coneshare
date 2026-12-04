@@ -292,3 +292,11 @@ def test_timestamps_compare_chronologically_at_nanosecond_precision():
     k = smm.ts_key
     assert k("2026-12-04T05:00:02Z") < k("2026-12-04T05:00:02.9Z") < k("2026-12-04T05:00:02.900000001Z") < k("2026-12-04T05:00:03Z")
     assert k("2026-12-04T05:00:02.5Z") == k("2026-12-04T05:00:02.500000000Z")
+
+
+def test_an_oversized_allowlist_is_refused_before_anything_stops():
+    many = []
+    for i in range(3000):
+        many += ["--allow", "signer-%04d@north-america.signing.example.test" % i]
+    code, d, relay = run(Docker(mode="open"), "set", "pilot", *many, "--expect-epoch", "1")
+    assert code == 2 and d.log == [x for x in d.log if x.startswith("gate")] and not relay.quiesced
