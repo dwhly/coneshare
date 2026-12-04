@@ -387,3 +387,11 @@ def test_the_new_vri_entry_type_must_be_a_name_not_a_string(pinned):
         dss['/VRI'][key] = entry
         return dss
     refused_by_both(with_tail(typed))
+
+
+def test_the_tail_dss_type_must_be_a_name_not_a_string(pinned):
+    from pyhanko.pdf_utils import generic
+    def typed(dss, writer):
+        dss[generic.NameObject('/Type')] = generic.TextStringObject('/DSS')
+        return dss
+    refused_by_both(with_tail(typed))

@@ -221,7 +221,7 @@ def _validation_data_only(reader, revision, covered_revision, stamp_key=None):
         value = now.get_object(ref)
         if ref in xrefs.xref_stream_refs and isinstance(value, generic.StreamObject) and value.get('/Type') == '/XRef':
             continue
-        if ref != dss_ref.reference or not isinstance(value, generic.DictionaryObject) or value.get('/Type', '/DSS') != '/DSS':
+        if ref != dss_ref.reference or not isinstance(value, generic.DictionaryObject) or ('/Type' in value and not (isinstance(value.raw_get('/Type'), generic.NameObject) and value.raw_get('/Type') == '/DSS')):
             return False
         if set(value.keys()) - (_VALIDATION_ARRAYS | {'/Type', '/VRI'}):
             return False
