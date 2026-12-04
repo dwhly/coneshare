@@ -1,0 +1,14 @@
+# Send image for release/sign-delegation-2. Same recipe as release-sign-delegation-e86971f0: the S2 runtime base, the old
+# python tree removed, requirements installed, backend copied, catalogues compiled. New: the gunicorn config the runtime
+# actually loads (/home/coneshare/runtime/gunicorn.conf.py) is the repo's (redacted access-log format, go-live G4).
+# Context: `git archive <sha> backend` only (build-image.sh), so the image is exactly the committed tree.
+FROM fleet-dealroom/send-web@sha256:1bf4d0a7caf738576c83ce13da38d624bb2ce79ec0ed2225a0c98dc624c78e43
+ARG REVISION
+LABEL org.opencontainers.image.revision=${REVISION}
+USER root
+RUN cd /home/coneshare/app && ls -A | grep -v -E '^(core-serv|frontend|media|logs)$' | xargs rm -rf
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+COPY --chown=coneshare:coneshare backend/ /home/coneshare/app/
+COPY backend/docker.dist/runtime/gunicorn.conf.py /home/coneshare/runtime/gunicorn.conf.py
+RUN python /home/coneshare/app/compile_po.py && chown -R coneshare:coneshare /home/coneshare/app
