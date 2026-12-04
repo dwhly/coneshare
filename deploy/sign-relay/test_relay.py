@@ -185,7 +185,7 @@ def dsn_bytes(original, action="failed", status="5.1.1"):
             "--B\r\nContent-Type: text/plain\r\n\r\nfailed\r\n"
             "--B\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; googlemail.com\r\n\r\n"
             "Final-Recipient: rfc822; signer@example.test\r\nAction: %s\r\nStatus: %s\r\nDiagnostic-Code: smtp; 550 5.1.1 user unknown\r\n\r\n"
-            "--B\r\nContent-Type: message/rfc822\r\n\r\nMessage-ID: %s\r\nFrom: x\r\n\r\n\r\n--B--\r\n" % (MAILBOX, action, status, original)).encode()
+            "--B\r\nContent-Type: message/rfc822\r\n\r\nMessage-ID: %s\r\nFrom: R <%s>\r\nTo: signer@example.test\r\n\r\n\r\n--B--\r\n" % (MAILBOX, action, status, original, MAILBOX)).encode()
 
 
 class Mailbox(Fake):
@@ -195,6 +195,7 @@ class Mailbox(Fake):
 
     def __call__(self, method, url, token, body=None):
         if method == "GET" and "/messages?maxResults" in url:
+            self.calls.append((method, url))
             return {"messages": [{"id": "d%d" % i} for i in range(len(self.dsns))]}
         if method == "GET" and "format=raw" in url:
             i = int(url.split("/messages/d")[1].split("?")[0])
@@ -211,7 +212,7 @@ def test_status_accepted_then_bounced_by_original_or_gmail_message_id(env):
     assert r.status(MID) == {"state": "accepted", "gmail_id": "gid-1"}
     assert r.status("<never@amforge.com>") == {"state": "unknown"}
     box.dsns[:] = [dsn_bytes("<rfc-gid-1@mail.gmail.com>")]          # Gmail's own Message-ID in the report
-    r.last_dsn = 0
+    r.poll_dsn()
     out = r.status(MID)
     assert out["state"] == "bounced" and out["detail"].startswith("5.1.1")
     assert any(e == "gmail.dsn.bounce" for e, _ in env.audit)
@@ -339,9 +340,9 @@ def test_dsn_for_another_recipient_or_ambiguous_original_never_marks_a_bounce(en
     r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "d.json")), audit=lambda e, **k: env.audit.append((e, k)),
                 access_token=lambda s, sc: "t", live=True, http=box)
     r.send(body())
-    r.last_dsn = 0
+    r.poll_dsn()
     assert r.status(MID)["state"] == "accepted"
-    assert R.parse_dsn(dsn_bytes(MID).replace(b"Message-ID: " + MID.encode() + b"\r\nFrom: x", b"Message-ID: <a@x>\r\nMessage-ID: <b@x>\r\nFrom: x")) is None
+    assert R.parse_dsn(dsn_bytes(MID).replace(b"Message-ID: " + MID.encode() + b"\r\nFrom: R", b"Message-ID: <a@x>\r\nMessage-ID: <b@x>\r\nFrom: R")) is None
 
 
 def test_dsn_detail_is_normalised_not_remote_text(env):
@@ -362,7 +363,7 @@ def test_dsn_listing_is_paginated(env):
     r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "p.json")), audit=lambda e, **k: None,
                 access_token=lambda s, sc: "t", live=True, http=paged)
     r.send(body())
-    r.last_dsn = 0
+    r.poll_dsn()
     assert r.status(MID)["state"] == "bounced"
 
 
@@ -463,3 +464,253 @@ def test_an_oversized_admin_request_is_refused_with_413_and_never_changes_the_ga
         assert r.gate_status()["transition"] == second["transition"]
     finally:
         server.shutdown()
+
+
+# ---------------------------------------------------------------- go-live G2 round-3 carried items 3, 4, 6, 8 (failing-first)
+import socket
+import time
+
+SIGNER = "signer@example.test"
+
+
+def test_outer_mode_restriction_during_token_acquisition_stops_the_submission(env):
+    """Item 3: the relay's own mode file narrowed after the first read but before Gmail is called."""
+    setmode(env, "open")
+    r = env.make()
+    def token(sub, scopes):
+        setmode(env, "off")                                             # the owner switches the outer mode off mid-request
+        return "tok"
+    r.access_token = token
+    refused(r, body(), "relay_mode_off")
+    assert not [c for c in env.fake.calls if c[1].endswith("/messages/send")]          # nothing reached Gmail
+    assert MID not in r.st.d["messages"] and r.st.d["days"].get(r.now().strftime("%Y-%m-%d"), 0) == 0   # definitely not sent: retryable
+    assert any(e == "relay.refused_before_submission" for e, _ in env.audit)
+    setmode(env, "open")
+    r.access_token = lambda s, sc: "tok"
+    assert r.send(body())["gmail_id"] == "gid-1"                         # the same message id may be retried
+
+
+def test_pilot_narrowing_during_token_acquisition_stops_the_submission(env):
+    setmode(env, "pilot", [SIGNER])
+    r = env.make()
+    r.access_token = lambda s, sc: (setmode(env, "pilot", ["someone-else@example.test"]), "tok")[1]
+    refused(r, body(), "recipient_not_allowlisted")
+    assert not env.fake.calls
+
+
+def test_bounded_fetch_has_an_end_to_end_deadline_and_closes_the_socket():
+    """Item 4: a provider that accepts and then stalls (or trickles) cannot outlive the deadline."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    seen = {}
+    def serve():
+        c, _ = srv.accept()
+        c.settimeout(5)
+        try:
+            c.recv(65536)
+            while True:                                                 # trickle one byte at a time: per-operation timeouts never fire
+                c.sendall(b"H")
+                time.sleep(0.1)
+        except OSError:
+            seen["closed"] = True
+    import threading
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        R.bounded_fetch("POST", "http://127.0.0.1:%d/x" % srv.getsockname()[1], {}, b"{}", total=0.6)
+    assert time.monotonic() - started < 3
+    t.join(3)
+    assert seen.get("closed")                                           # the transport was torn down, not left running
+
+
+def test_bounded_fetch_maps_http_errors_and_refuses_redirects_and_foreign_urls():
+    import http.server
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            code = 302 if self.path == "/r" else 404
+            self.send_response(code); self.send_header("Location", "http://127.0.0.1:1/"); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"{}")
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    import threading
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % srv.server_port
+    for path, code in (("/r", 302), ("/x", 404)):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            R.bounded_fetch("GET", base + path, {}, None, total=3)
+        assert e.value.code == code
+    srv.shutdown()
+
+
+def test_status_never_scans_the_mailbox_on_the_request_path(env):
+    setmode(env, "open")
+    box = Mailbox([])
+    r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "n.json")), audit=lambda e, **k: None,
+                access_token=lambda s, sc: "t", live=True, http=box)
+    r.send(body())
+    box.calls.clear()
+    r.last_dsn = 0
+    assert r.status(MID)["state"] == "accepted"
+    assert not [c for c in box.calls if "maxResults" in c[1]]
+
+
+def test_a_stalled_mailbox_scan_does_not_delay_the_restriction_endpoint(env):
+    import threading
+    setmode(env, "open")
+    gate, entered = threading.Event(), threading.Event()
+    box = Mailbox([])
+    def stalled(method, url, token, body=None):
+        if "maxResults" in url:
+            entered.set()
+            gate.wait(10)
+        return box(method, url, token, body)
+    r = R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / "q.json")), audit=lambda e, **k: None,
+                access_token=lambda s, sc: "t", live=True, http=stalled)
+    r.send(body())
+    t = threading.Thread(target=r.poll_dsn, daemon=True)
+    t.start()
+    assert entered.wait(5)
+    started = time.monotonic()
+    assert r.quiesce()["quiesced"] is True
+    assert r.status(MID)["state"] == "accepted"
+    assert time.monotonic() - started < 1.0                              # the scan holds no lock while it waits on Gmail
+    gate.set()
+    t.join(5)
+
+
+def test_the_server_is_threaded_so_a_slow_request_cannot_queue_the_restriction_endpoint():
+    import socketserver
+    srv = R.make_server("127.0.0.1", 0, object)
+    try:
+        assert isinstance(srv, socketserver.ThreadingMixIn) and srv.daemon_threads
+    finally:
+        srv.server_close()
+
+
+def part_replace(raw, old, new, count=1):
+    assert old in raw, old
+    return raw.replace(old, new, count)
+
+
+def check_refused(raw, code=None):
+    with pytest.raises(R.Refused) as e:
+        R.validate(raw, mailbox=MAILBOX, recipient=SIGNER, message_id=MID, domain=DOMAIN)
+    if code:
+        assert e.value.code == code
+    return e.value.code
+
+
+def test_part_headers_and_encodings_are_pinned_per_part_type():
+    """Item 6: ambiguous part headers, encodings, dispositions and image payloads."""
+    good = related_with_logo_and_pdf()
+    R.validate(good, mailbox=MAILBOX, recipient=SIGNER, message_id=MID, domain=DOMAIN)
+    plain = message()
+    # text parts: charset only; known transfer encodings only; no disposition or content-id
+    check_refused(part_replace(plain, b'charset="utf-8"', b'charset="utf-7"'))
+    check_refused(part_replace(plain, b'charset="utf-8"', b'charset="utf-8"; format=flowed'))
+    check_refused(part_replace(plain, b"Content-Type: text/plain", b"Content-Disposition: attachment\nContent-Type: text/plain"))
+    check_refused(part_replace(plain, b"Content-Type: text/plain", b"Content-ID: <x@y>\nContent-Type: text/plain"))
+    check_refused(part_replace(plain, b"Content-Transfer-Encoding: 7bit", b"Content-Transfer-Encoding: x-uuencode"))
+    # a header value with a parse defect (duplicate parameter / unterminated quote)
+    check_refused(part_replace(plain, b'charset="utf-8"', b'charset="utf-8"; charset="ascii"'))
+    check_refused(part_replace(plain, b'charset="utf-8"', b'charset="utf-8'))
+    # encoded words and non-ASCII in part header values
+    check_refused(part_replace(plain, b"Content-Type: text/plain", b"X-Part: =?utf-8?q?x?=\nContent-Type: text/plain"))
+    # pdf: base64 + attachment disposition with a filename, nothing else
+    check_refused(part_replace(good, b"Content-Transfer-Encoding: base64\nContent-Disposition: attachment", b"Content-Transfer-Encoding: 7bit\nContent-Disposition: attachment"))
+    check_refused(part_replace(good, b"Content-Type: application/pdf", b"Content-Type: application/pdf; x=1"))
+    check_refused(part_replace(good, b"Content-Disposition: attachment", b"Content-Disposition: inline"))
+    check_refused(part_replace(good, b"Content-Disposition: attachment", b"Content-Disposition: attachment; size=9"))
+    # image: inline with a content-id; payload must carry the declared type's magic
+    check_refused(part_replace(good, b"Content-Disposition: inline", b"Content-Disposition: attachment"))
+    check_refused(part_replace(good, b"Content-ID: <logo@fleet>", b"X-Id: <logo@fleet>"))
+    check_refused(related_with_logo_and_pdf(image_subtype="jpeg"), "image_payload_invalid")      # PNG bytes labelled JPEG
+    check_refused(part_replace(good, b"iVBORw0KGgp4eHh4eHh4eHh4eHh4eHh4eHh4eA==", base64.b64encode(b"NOTANIMAGE" * 3)), "image_payload_invalid")
+
+
+def relay_over(env, http, name):
+    return R.Relay(approval=AP, mode_file=str(env.mode), state=R.State(str(env.tmp / name)), audit=lambda e, **k: env.audit.append((e, k)),
+                   access_token=lambda s, sc: "t", live=True, http=http)
+
+
+def test_a_new_report_beyond_an_already_seen_page_is_still_found(env):
+    """Item 8: the scan no longer stops at the first all-seen page."""
+    setmode(env, "open")
+    seen_page = [{"id": "s%d" % i} for i in range(100)]
+    pages = {"": {"messages": seen_page, "nextPageToken": "p2"}, "p2": {"messages": [{"id": "dNEW"}]}}
+    base = Mailbox([])
+    def paged(method, url, token, body=None):
+        if method == "GET" and "/messages?maxResults" in url:
+            return pages["p2" if "pageToken=p2" in url else ""]
+        if method == "GET" and "format=raw" in url and "/messages/dNEW" in url:
+            return {"raw": base64.urlsafe_b64encode(dsn_bytes(MID)).decode()}
+        if method == "GET" and "format=raw" in url:
+            return {"raw": base64.urlsafe_b64encode(b"From: a@b.test\r\n\r\nx").decode()}
+        return base(method, url, token, body)
+    r = relay_over(env, paged, "beyond.json")
+    r.send(body())
+    r.st.d["dsn_seen"] = {i["id"]: time.time() for i in seen_page}
+    r.poll_dsn()
+    assert r.status(MID)["state"] == "bounced"
+
+
+def test_seen_reports_are_pruned_by_age_not_by_a_count_that_forgets_recent_ones(env):
+    setmode(env, "open")
+    r = relay_over(env, Mailbox([]), "age.json")
+    now = time.time()
+    r.st.d["dsn_seen"] = {"old": now - 10 * 86400, **{"n%d" % i: now - 5 for i in range(1500)}}
+    r.poll_dsn()
+    assert "old" not in r.st.d["dsn_seen"] and len(r.st.d["dsn_seen"]) == 1500
+
+
+def test_scan_progress_is_bounded_and_resumable(env):
+    setmode(env, "open")
+    urls = []
+    def endless(method, url, token, body=None):
+        if method == "GET" and "/messages?maxResults" in url:
+            urls.append(url)
+            n = len(urls)
+            return {"messages": [{"id": "p%d-%d" % (n, i)} for i in range(2)], "nextPageToken": "tok%d" % n}
+        if "format=raw" in url:
+            return {"raw": base64.urlsafe_b64encode(b"From: a@b.test\r\n\r\nx").decode()}
+        return {}
+    old = R.DSN_MAX_PAGES
+    R.DSN_MAX_PAGES = 3
+    try:
+        r = relay_over(env, endless, "resume.json")
+        r.poll_dsn()
+        assert len(urls) == 3 and r.st.d["dsn_resume"]["token"] == "tok3"
+        r.poll_dsn()
+        assert "pageToken=tok3" in urls[3]                                 # continues where it stopped
+    finally:
+        R.DSN_MAX_PAGES = old
+
+
+@pytest.mark.parametrize("old,new", [
+    (b"Action: failed\r\n", b"Action: failed\r\nAction: delayed\r\n"),
+    (b"Status: 5.1.1\r\n", b"Status: 5.1.1\r\nStatus: 4.2.2\r\n"),
+    (b"Final-Recipient: rfc822; signer@example.test\r\n", b"Final-Recipient: rfc822; signer@example.test\r\nFinal-Recipient: rfc822; other@example.test\r\n"),
+])
+def test_repeated_report_fields_make_the_report_ambiguous(old, new):
+    assert R.parse_dsn(dsn_bytes(MID)) is not None
+    assert R.parse_dsn(dsn_bytes(MID).replace(old, new, 1)) is None
+
+
+def test_the_same_recipient_failed_twice_with_different_statuses_is_ambiguous():
+    two = dsn_bytes(MID).replace(b"--B\r\nContent-Type: message/rfc822", b"Final-Recipient: rfc822; signer@example.test\r\nAction: failed\r\nStatus: 5.2.2\r\n\r\n--B\r\nContent-Type: message/rfc822", 1)
+    assert R.parse_dsn(two) is None
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda raw: raw.replace(b"From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>", b"From: Mail Delivery Subsystem <mailer-daemon@evil.test>"),
+    lambda raw: raw.replace(b"From: R <dwhaley@amforge.com>", b"From: R <someone@else.test>"),
+    lambda raw: raw.replace(b"To: signer@example.test\r\n\r\n\r\n--B--", b"To: other@example.test\r\n\r\n\r\n--B--"),
+])
+def test_a_report_without_provenance_never_marks_a_bounce(env, mutate):
+    setmode(env, "open")
+    box = Mailbox([mutate(dsn_bytes(MID))])
+    r = relay_over(env, box, "prov.json")
+    r.send(body())
+    r.poll_dsn()
+    assert r.status(MID)["state"] == "accepted"

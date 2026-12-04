@@ -51,7 +51,14 @@ def test_signed_downloads_sit_in_a_spaced_action_row():
 def test_signed_headline_matches_whether_the_copy_is_ready():
     assert 'your copy is ready' in _render('signed', wstate='done')
     pending = _render('signed', wstate='sent')
-    assert 'your copy will follow' in pending and 'your copy is ready' not in pending
+    assert 'your copy is not ready yet' in pending and 'your copy is ready' not in pending
+    assert 'will follow' not in pending and 'emailed' not in pending.replace('delivery by email is not guaranteed', '')   # no promise of an emailed copy
+    assert 'download your signed copy' in pending                                     # the reliable path is the personal link
+
+
+def test_checking_state_does_not_promise_an_emailed_copy():
+    html = _render('checking')
+    assert 'will follow' not in html and 'download' in html
 
 
 def test_context_bar_names_the_document_and_signer_only_after_the_session_starts():

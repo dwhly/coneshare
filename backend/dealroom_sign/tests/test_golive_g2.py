@@ -268,11 +268,11 @@ def final_bytes(access):
     return compose(enqueue(access, 'invitation', 'release')).message().as_bytes(linesep='\r\n')
 
 
-def check(access, raw=None):
+def check(access, raw=None, filenames=()):
     from dealroom_sign.counterparty_mail import personal_url
     from dealroom_sign.recipient_proxy import origin
     return mail_relay.validate_final(raw or final_bytes(access), origin=origin(), report='support@fleet.test', recipient=access.email,
-                                     personal=personal_url(access))
+                                     personal=personal_url(access), filenames=filenames)
 
 
 def test_real_invitation_satisfies_the_link_contract(access):
@@ -500,7 +500,7 @@ def test_every_real_django_message_passes_both_validators_with_the_deployed_iden
         message = compose(effect, files=files, force_link=shape == 'final_link_only')
         assert bool(message.attachments) is (shape == 'final_attached')
     raw = message.message().as_bytes(linesep='\r\n')
-    check(access, raw)                                                         # Send's link contract
+    check(access, raw, filenames=message.listed_files)                         # Send's link contract
     relay_mod.validate(raw, mailbox='dwhaley@amforge.com', recipient=access.email, message_id=effect.message_id, domain='amforge.com')
 
 
@@ -571,3 +571,122 @@ def test_free_text_uris_and_long_suffix_domains_are_refused(access, text):
     assert mutated != raw
     with pytest.raises(mail_relay.LinkRefused):
         check(access, mutated)
+
+
+# ---------------------------------------------------------------- round-3 carried items 4, 7, 10 (failing-first)
+
+def test_a_personal_link_with_trailing_text_is_a_different_destination(access):
+    from dealroom_sign.counterparty_mail import personal_url
+    url = personal_url(access)
+    raw = final_bytes(access)
+    for suffix in ('.', ',', ';', ':', 'x', '/', '?a=b', '#frag'):
+        mutated = raw.replace(b'Review and sign', b'Review and sign ' + url.encode() + suffix.encode(), 1)
+        assert mutated != raw
+        with pytest.raises(mail_relay.LinkRefused):
+            check(access, mutated)
+
+
+@pytest.mark.parametrize('text', ['javascriptjavascriptjs:alert1', 'see evil.' + 'a' * 40, 'evil.pdf', 'open report.docx now',
+                                  'file.PDF', 'x@evil.' + 'b' * 30])
+def test_unbounded_scheme_suffix_and_filename_free_text_is_refused(access, text):
+    raw = final_bytes(access)
+    mutated = raw.replace(b'Review and sign', b'Review and sign ' + text.encode(), 1)
+    assert mutated != raw
+    with pytest.raises(mail_relay.LinkRefused):
+        check(access, mutated)
+
+
+def test_a_document_name_is_exempt_only_when_it_is_one_of_this_messages_attachment_names(access):
+    raw = final_bytes(access)
+    mutated = raw.replace(b'Review and sign', b'Review and sign Mutual NDA signed.pdf', 1)
+    with pytest.raises(mail_relay.LinkRefused):
+        check(access, mutated)
+    assert check(access, mutated, filenames=['Mutual NDA signed.pdf']) is True
+    with pytest.raises(mail_relay.LinkRefused):
+        check(access, mutated, filenames=['Other.pdf'])
+
+
+def test_a_retryable_live_failure_after_many_dry_runs_is_retried_not_exhausted(access):
+    go('open', expect=0)
+    external(access)
+    effect = enqueue(access, 'invitation', 'release')
+    with patch('dealroom_sign.mail_relay._request', return_value=(202, {'dry_run': True})):
+        for _ in range(8):
+            CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+            effect = dispatch(effect, access)
+    with patch('dealroom_sign.mail_relay._request', side_effect=mail_relay.RelayNotReached()):          # a REAL, retryable live failure
+        CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+        effect = dispatch(effect, access)
+    assert (effect.state, effect.last_error) == ('pending', 'relay_unreachable')
+    from dealroom_sign.counterparty_mail import attempt_history
+    assert attempt_history(effect) == 1                                  # the eight dry runs and nothing else are not counted
+    assert ObservedSignEvent.objects.filter(kind='mail.attempt', payload__data__effect_id=str(effect.pk)).count() == 9   # the audit keeps them all
+    CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=3))
+    with patch('dealroom_sign.mail_relay._request', return_value=(200, {'gmail_id': 'g-live'})):
+        effect = dispatch(effect, access)
+    assert (effect.state, effect.provider_id) == ('succeeded', 'g-live')
+
+
+def test_quiescence_and_mode_off_outcomes_are_not_counted_either(access):
+    go('open', expect=0)
+    external(access)
+    effect = enqueue(access, 'invitation', 'release')
+    from dealroom_sign.counterparty_mail import attempt_history
+    with patch('dealroom_sign.mail_relay._request', return_value=(423, {'error': 'relay_quiesced'})):
+        for _ in range(7):
+            CounterpartyEffect.objects.filter(pk=effect.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+            effect = dispatch(effect, access)
+    assert attempt_history(effect) == 0 and effect.state == 'pending'
+
+
+class _Stall(HTTPServer):
+    pass
+
+
+def _stalled_server(trickle):
+    """A relay that accepts, then either says nothing or trickles one byte at a time: per-operation timeouts never fire."""
+    import socket
+    srv = socket.socket()
+    srv.bind(('127.0.0.1', 0))
+    srv.listen(1)
+    state = {'closed': False, 'step': 'new'}
+
+    def serve():
+        state['step'] = 'accepting'
+        conn, _ = srv.accept()
+        state['step'] = 'accepted'
+        conn.settimeout(8)
+        try:
+            conn.recv(65536)
+            while True:
+                if trickle:
+                    conn.sendall(b'H')
+                import time as _t
+                _t.sleep(0.1)
+                if not trickle:
+                    if conn.recv(65536) == b'':                          # drains the request body; EOF means the client tore it down
+                        raise OSError
+        except OSError as exc:
+            state['closed'] = True
+            state['why'] = repr(exc)
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    return srv, t, state
+
+
+@pytest.mark.parametrize('trickle', [False, True])
+def test_the_relay_call_has_an_end_to_end_deadline_and_tears_the_connection_down(settings, trickle):
+    import time as _t
+    srv, thread, state = _stalled_server(trickle)
+    settings.SIGN_RELAY_URL = 'http://127.0.0.1:%d' % srv.getsockname()[1]
+    with patch.object(mail_relay, 'DEADLINE_SECONDS', 0.8):
+        started = _t.monotonic()
+        with pytest.raises(mail_relay.RelayUncertain) as caught:
+            mail_relay.send(b'raw', message_id='<a@amforge.com>', recipient='a@x.test', mode_epoch=1)
+        state['cause'] = repr(caught.value.__cause__)
+        state['elapsed'] = _t.monotonic() - started
+        assert _t.monotonic() - started < 4
+        assert mail_relay.status('<a@amforge.com>')['state'] == 'unknown'
+    thread.join(5)
+    assert state['closed'], state                                        # the socket was closed, not left running in a thread
+    assert not [t for t in threading.enumerate() if t.name.startswith('ThreadPoolExecutor')]

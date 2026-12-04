@@ -216,6 +216,7 @@ def compose(effect, *, files=None, force_link=False, smtp_size=0):
             for name, content in files:
                 message.attach(name, content, 'application/pdf')
         message.delivery = 'attached' if attach else 'link_only'
+        message.listed_files = [f['name'] for f in data['files']]
         return message
     attach = not invitation and not force_link and sum(len(b) for _, b in files) <= 10_000_000
     message = build(attach)
@@ -274,9 +275,11 @@ def attempt_history(effect):
         payload__data__effect_id=str(effect.pk))
     reset = events.filter(kind='mail.retry').order_by('-occurred_at').first()
     attempts = events.filter(kind__in=['mail.attempt', 'mail.preparation_attempt'])
+    refunded = events.filter(kind='mail.attempt_refunded')
     if reset:
         attempts = attempts.filter(pk__gt=reset.pk)
-    return attempts.count()
+        refunded = refunded.filter(pk__gt=reset.pk)
+    return max(0, attempts.count() - refunded.count())
 
 
 NOT_SUBMITTED = {'relay_dry_run', 'relay_quiesced', 'external_mail_off'}
@@ -397,7 +400,7 @@ def send_effect(effect_id):
             raw = message.message().as_bytes(linesep='\r\n')
             from .recipient_proxy import origin as recipient_origin
             mail_relay.validate_final(raw, origin=recipient_origin(), report=settings.SIGN_REPORT_EMAIL, recipient=access.email,
-                                      personal=personal_url(access))
+                                      personal=personal_url(access), filenames=message.listed_files)
         else:
             connection = get_connection(fail_silently=False)
             connection.open()
@@ -481,6 +484,10 @@ def send_effect(effect_id):
         if effect.kind == 'invitation':
             effect.access.invite_state = effect.state
             effect.access.save(update_fields=['invite_state'])
+        if counted and effect.state == 'pending' and effect.last_error in NOT_SUBMITTED:
+            # Confirmed NO submission (dry run, quiescence, mode off): the audit keeps the attempt, the retry budget does not.
+            record_fact(effect.access.workflow, 'mail.attempt_refunded', uuid.uuid4(),
+                {'effect_id': str(effect.pk), 'kind': effect.kind, 'reason': effect.last_error})
         record_fact(effect.access.workflow, 'mail.' + effect.state, uuid.uuid4(),
             {'effect_id': str(effect.pk), 'kind': effect.kind, 'recipient_id': effect.access.native_recipient_id,
              'attempt': attempts, 'error': effect.last_error,

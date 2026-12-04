@@ -7,18 +7,35 @@
 import argparse
 import ipaddress
 import json
+import os
 import subprocess
 import sys
 import urllib.parse
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+APPROVED = os.path.join(HERE, "..", "sign-relay", "approved.json")
 SEND_OTHERS = ["send-web", "send-worker", "send-web-room", "send-mcp"]
+EXPECTED = ["send-poll"] + SEND_OTHERS + ["sign", "mailpit"]       # the full inventory: a missing service is a failure
+SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+FALSE = {"false", "0", "f", "no"}
 
 
-def env_of(name):
-    out = subprocess.run(["docker", "inspect", name], capture_output=True, text=True)
-    if out.returncode != 0:
-        return None
-    return dict(e.split("=", 1) for e in json.loads(out.stdout)[0]["Config"]["Env"] if "=" in e)
+def replicas(project, service=None):
+    """{container: env} for EVERY replica (running or not) of a compose service, or of the whole project. Raises if any
+    replica cannot be inspected: an uninspectable container is never silently skipped."""
+    filters = ["--filter", f"label=com.docker.compose.project={project}"]
+    if service:
+        filters += ["--filter", f"label=com.docker.compose.service={service}"]
+    ls = subprocess.run(["docker", "ps", "-a", *filters, "--format", "{{.Names}}"], capture_output=True, text=True)
+    if ls.returncode != 0:
+        raise RuntimeError("docker ps failed")
+    out = {}
+    for name in ls.stdout.split():
+        info = subprocess.run(["docker", "inspect", name], capture_output=True, text=True)
+        if info.returncode != 0:
+            raise RuntimeError(f"cannot inspect {name}")
+        out[name] = dict(e.split("=", 1) for e in json.loads(info.stdout)[0]["Config"]["Env"] if "=" in e)
+    return out
 
 
 def url_ok(url):
@@ -32,46 +49,67 @@ def url_ok(url):
     return parts.scheme == "http" and (ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10"))
 
 
-def check(get_env, project):
+def check(get_replicas, project, approved=None):
+    """`get_replicas(project, service_or_None) -> {container: env}`. `approved` is the relay's reviewed approval file."""
+    approved = approved if approved is not None else json.load(open(APPROVED))
     bad = []
 
     def need(ok, msg):
         if not ok:
             bad.append(msg)
 
-    poll = get_env(f"{project}-send-poll-1")
-    need(poll is not None, "send-poll container missing")
-    if poll is not None:
-        need(poll.get("SIGN_MAIL_DISPATCHER") == "1", "send-poll: SIGN_MAIL_DISPATCHER must be 1")
-        need(bool(poll.get("SIGN_RELAY_TOKEN")), "send-poll: SIGN_RELAY_TOKEN missing")
-        need(url_ok(poll.get("SIGN_RELAY_URL", "")), "send-poll: SIGN_RELAY_URL must be https or a tailnet/loopback address")
-        need(poll.get("EMAIL_HOST") == "mailpit", "send-poll: EMAIL_HOST must be mailpit (non-external mail)")
+    def mailpit_django(who, env):
+        """Django's effective mail settings: SMTP backend, host mailpit, port 1025, no TLS (Mailpit has none)."""
+        need(env.get("EMAIL_HOST") == "mailpit", f"{who}: EMAIL_HOST must be mailpit (non-external mail)")
+        need(env.get("EMAIL_PORT") == "1025", f"{who}: EMAIL_PORT must be 1025 (Mailpit)")
+        need(env.get("EMAIL_BACKEND", SMTP_BACKEND) == SMTP_BACKEND, f"{who}: EMAIL_BACKEND must be the SMTP backend (or unset)")
+        need(env.get("EMAIL_USE_TLS", "").lower() in FALSE, f"{who}: EMAIL_USE_TLS must be explicitly false")
+
+    try:
+        fleet = {svc: get_replicas(project, svc) for svc in EXPECTED}
+        everyone = get_replicas(project, None)
+    except RuntimeError as exc:
+        return [f"preflight cannot inspect the stack: {exc}"]
+    for svc in EXPECTED:
+        need(bool(fleet[svc]), f"{svc}: no container found (the expected service inventory is {', '.join(EXPECTED)})")
+    poll = fleet["send-poll"]
+    need(len(poll) <= 1, "send-poll: exactly one replica may run (a second dispatcher would double-send)")
+    for name, env in poll.items():
+        need(env.get("SIGN_MAIL_DISPATCHER") == "1", f"{name}: SIGN_MAIL_DISPATCHER must be 1")
+        need(bool(env.get("SIGN_RELAY_TOKEN")), f"{name}: SIGN_RELAY_TOKEN missing")
+        need(url_ok(env.get("SIGN_RELAY_URL", "")), f"{name}: SIGN_RELAY_URL must be https or a tailnet/loopback address")
+        need((env.get("SIGN_FROM_EMAIL") or "").lower() == approved["mailbox"].lower(),
+             f"{name}: SIGN_FROM_EMAIL must be the relay's approved mailbox")
+        need(env.get("SIGN_MESSAGE_DOMAIN") == approved["message_domain"],
+             f"{name}: SIGN_MESSAGE_DOMAIN must be the relay's approved message domain")
+        mailpit_django(name, env)
     for svc in SEND_OTHERS:
-        env = get_env(f"{project}-{svc}-1")
-        if env is None:
-            continue
-        need(not env.get("SIGN_RELAY_TOKEN") and not env.get("SIGN_RELAY_URL"), f"{svc}: must not hold the relay credential")
-        need(env.get("SIGN_MAIL_DISPATCHER") != "1", f"{svc}: must not be a dispatcher")
-        need(env.get("EMAIL_HOST") == "mailpit", f"{svc}: EMAIL_HOST must be mailpit")
-    sign = get_env(f"{project}-sign-1")
-    need(sign is not None, "sign container missing")
-    if sign is not None:
-        need((sign.get("NEXT_PRIVATE_SMTP_HOST") or "").split(":")[0] == "mailpit" or sign.get("NEXT_PRIVATE_SMTP_HOST") == "mailpit",
-             "sign: SMTP host must be mailpit")
-        need(sign.get("NEXT_PRIVATE_SMTP_TRANSPORT") == "smtp-auth", "sign: NEXT_PRIVATE_SMTP_TRANSPORT must be smtp-auth")
-        need(sign.get("FLEET_PIN_INSTANCE_MAIL") == "1", "sign: FLEET_PIN_INSTANCE_MAIL must be 1 (organisation transports ignored)")
-    mailpit = get_env(f"{project}-mailpit-1")
-    need(mailpit is not None, "mailpit container missing")
-    if mailpit is not None:
-        need(not [k for k in mailpit if k.startswith("MP_SMTP_RELAY")], "mailpit: MP_SMTP_RELAY_* must be unset (no forwarding)")
+        for name, env in fleet[svc].items():
+            need(not env.get("SIGN_RELAY_TOKEN") and not env.get("SIGN_RELAY_URL"), f"{name}: must not hold the relay credential")
+            need(env.get("SIGN_MAIL_DISPATCHER") != "1", f"{name}: must not be a dispatcher")
+            mailpit_django(name, env)
+    for name, env in fleet["sign"].items():
+        host, _, port = (env.get("NEXT_PRIVATE_SMTP_HOST") or "").partition(":")
+        need(host == "mailpit", f"{name}: SMTP host must be mailpit")
+        need(port in ("", "1025") and env.get("NEXT_PRIVATE_SMTP_PORT", "1025") == "1025", f"{name}: SMTP port must be 1025")
+        need(env.get("NEXT_PRIVATE_SMTP_TRANSPORT") == "smtp-auth", f"{name}: NEXT_PRIVATE_SMTP_TRANSPORT must be smtp-auth")
+        need(env.get("FLEET_PIN_INSTANCE_MAIL") == "1", f"{name}: FLEET_PIN_INSTANCE_MAIL must be 1 (organisation transports ignored)")
+    for name, env in fleet["mailpit"].items():
+        need(not [k for k in env if k.startswith("MP_SMTP_RELAY")], f"{name}: MP_SMTP_RELAY_* must be unset (no forwarding)")
+    known = {n for svc in EXPECTED for n in fleet[svc]}
+    for name, env in everyone.items():                                # any OTHER container of the project: no relay credential
+        if name not in known:
+            need(not (env.get("SIGN_RELAY_TOKEN") or env.get("SIGN_RELAY_URL") or env.get("SIGN_MAIL_DISPATCHER") == "1"),
+                 f"{name}: unexpected container holds the relay credential or dispatcher flag")
     return bad
 
 
-def main(argv=None, get_env=env_of):
+def main(argv=None, get_replicas=replicas):
     p = argparse.ArgumentParser()
     p.add_argument("--project", default="fleet-dealroom-proto")
+    p.add_argument("--approved", default=APPROVED, help="the relay's approved.json (the mailbox and message domain Send must use)")
     a = p.parse_args(argv)
-    bad = check(get_env, a.project)
+    bad = check(get_replicas, a.project, json.load(open(a.approved)))
     for b in bad:
         print("FAIL", b)
     print("RESULT", "FAIL" if bad else "OK")

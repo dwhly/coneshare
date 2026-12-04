@@ -5,14 +5,15 @@ delegation) validates it again and sends it through the Gmail API as the sender 
 credential: it holds only a bearer for the relay (`SIGN_RELAY_TOKEN`, mounted into send-poll alone).
 """
 import base64
-import concurrent.futures
 import email
 import ipaddress
 import json
+import http.client
 import re
+import socket
+import threading
 import urllib.error
 import urllib.parse
-import urllib.request
 from email.policy import default as policy
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -22,12 +23,12 @@ from django.conf import settings
 DEADLINE_SECONDS = 60
 CAPABILITY = re.compile(r'^/s/[A-Za-z0-9_-]{43}$')
 URL_TEXT = re.compile(r'(?i)\b(?:https?|ftp)://[^\s<>"\')\]]+|\bwww\.[^\s<>"\')\]]+')
-SCHEME_TOKEN = re.compile(r'(?i)(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]{1,15}):(?=[^\s])[^\s<>"\')\]]*')
+SCHEME_TOKEN = re.compile(r'(?i)(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*):(?=[^\s])[^\s<>"\')\]]*')
 DOC_EXTENSIONS = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'csv'}
 EMAIL_TEXT = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 TLDS = ('com net org io co us uk de fr ai app dev edu gov info biz me xyz ly to cc tv ca au in nz eu ch nl se no dk jp '
         'cn ru br mx es it online site tech cloud page link sh test example invalid local').split()
-DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,24})(?![\w-])')
+DOMAIN_TEXT = re.compile(r'(?i)(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,63})(?![\w-])')
 
 
 class LinkRefused(Exception):
@@ -93,12 +94,14 @@ def _sender_address(message, address):
     return False
 
 
-def validate_final(raw, *, origin, report, recipient, personal):
+def validate_final(raw, *, origin, report, recipient, personal, filenames=()):
     """Parse the FINAL serialized message (decoded MIME) and refuse any destination outside the contract.
 
     Clickable destinations allowed: the personal link and /s/access (generated from the recipient origin), the report
     mailto, exactly-configured vetted URLs, and `cid:` references that resolve to an inline part of this message.
-    Free text may not carry URL-like or domain-like text that a mail client would autolink.
+    Free text may not carry URL-like or domain-like text that a mail client would autolink. Every URL-like token is compared
+    WHOLE (no trailing-punctuation stripping, no length bounds). A document name such as `Mutual NDA — signed.pdf` is exempt
+    only when it is one of this message's own attachment or listed file names (`filenames` plus the attachment parts).
     """
     message = email.message_from_bytes(raw, policy=policy)
     exact = {personal, origin.rstrip('/') + '/s/access', 'mailto:' + report, *getattr(settings, 'SIGN_MAIL_ALLOWED_LINKS', ())}
@@ -106,6 +109,7 @@ def validate_final(raw, *, origin, report, recipient, personal):
         raise LinkRefused()
     cids = {str(p.get('Content-ID')).strip('<>') for p in message.walk()
             if p.get('Content-ID') and (p.get_content_disposition() or '') == 'inline'}
+    names = {str(n).lower() for n in filenames} | {str(p.get_filename()).lower() for p in message.walk() if p.get_filename()}
     texts, urls = [], []
     for part in message.walk():
         kind = part.get_content_type()
@@ -126,10 +130,10 @@ def validate_final(raw, *, origin, report, recipient, personal):
             raise LinkRefused()
     for text in texts:                       # any scheme token or URL-like free text: allowed only when the WHOLE token IS an exact destination
         for url in URL_TEXT.findall(text):
-            if not _url_allowed(url.rstrip('.,;:)'), exact, cids):
+            if not _url_allowed(url, exact, cids):
                 raise LinkRefused()
         for match in SCHEME_TOKEN.finditer(text):
-            if not _url_allowed(match.group(0).rstrip('.,;:)'), exact, cids):
+            if not _url_allowed(match.group(0), exact, cids):
                 raise LinkRefused()
     allowed_text = {report.lower(), recipient.lower()}
     for text in texts:
@@ -139,14 +143,9 @@ def validate_final(raw, *, origin, report, recipient, personal):
                 raise LinkRefused()
         residue = SCHEME_TOKEN.sub(' ', EMAIL_TEXT.sub(' ', stripped))
         for match in DOMAIN_TEXT.finditer(residue):                    # fail closed: any dotted word with an alphabetic suffix autolinks somewhere
-            if match.group(1).lower() not in DOC_EXTENSIONS:
+            if not (match.group(1).lower() in DOC_EXTENSIONS and any(match.group(0).lower() in name for name in names)):
                 raise LinkRefused()
     return True
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None                            # the bearer never follows a redirect
 
 
 def _check_url(url):
@@ -162,44 +161,59 @@ def _check_url(url):
         raise RelayUncertain('relay_url_not_allowed')
 
 
-def _request(path, body, timeout):
+def _request(path, body, timeout=None):
+    """One exchange with the relay under an END-TO-END deadline (connect, send, every read, teardown). A watchdog shuts the
+    socket down when the budget is spent, so a stalled or trickling relay cannot outlive the call, and no thread is left
+    running behind it. No redirect is followed and no environment proxy is used (http.client uses neither)."""
+    total = DEADLINE_SECONDS if timeout is None else min(timeout, DEADLINE_SECONDS)
     url = settings.SIGN_RELAY_URL.rstrip('/') + path
     _check_url(url)
-    request = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
-        method='POST' if body is not None else 'GET',
-        headers={'Authorization': 'Bearer ' + settings.SIGN_RELAY_TOKEN, 'Content-Type': 'application/json'})
+    parts = urlsplit(url)
+    connection_class = http.client.HTTPSConnection if parts.scheme == 'https' else http.client.HTTPConnection
+    connection = connection_class(parts.hostname, parts.port, timeout=min(total, 10))
+    expired = threading.Event()
+
+    def stop():
+        expired.set()
+        sock = connection.sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    timer = threading.Timer(total, stop)
+    timer.daemon = True
+    timer.start()
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect).open(request, timeout=timeout) as response:
-            return response.status, json.loads(response.read() or b'{}')
-    except urllib.error.HTTPError as exc:
+        connection.connect()
+        connection.sock.settimeout(total)
+        connection.request('POST' if body is not None else 'GET', (parts.path or '/') + ('?' + parts.query if parts.query else ''),
+                           body=json.dumps(body).encode() if body is not None else None,
+                           headers={'Authorization': 'Bearer ' + settings.SIGN_RELAY_TOKEN, 'Content-Type': 'application/json'})
+        response = connection.getresponse()
+        raw = response.read(1 << 20)
         try:
-            payload = json.loads(exc.read() or b'{}')
+            payload = json.loads(raw or b'{}')
         except ValueError:
             payload = {}
-        return exc.code, payload
-    except urllib.error.URLError as exc:
-        if isinstance(exc.reason, ConnectionRefusedError):
-            raise RelayNotReached() from exc
-        raise RelayUncertain() from exc
-
-
-def _with_deadline(call):
-    """Wall-clock deadline over connect, I/O and teardown (urllib's timeout is per operation only)."""
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    future = pool.submit(call)
-    try:
-        return future.result(timeout=DEADLINE_SECONDS)
-    except concurrent.futures.TimeoutError as exc:
+        return response.status, payload if isinstance(payload, dict) else {}
+    except ConnectionRefusedError as exc:
+        if expired.is_set():
+            raise RelayUncertain() from exc
+        raise RelayNotReached() from exc
+    except Exception as exc:
         raise RelayUncertain() from exc
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        timer.cancel()
+        connection.close()
 
 
 def send(raw, *, message_id, recipient, mode_epoch):
     """Hand one validated message to the relay -> gmail id. Raises RelayRefused / RelayNotReached / RelayUncertain."""
     body = {'raw': base64.urlsafe_b64encode(raw).decode(), 'message_id': message_id, 'to': [recipient], 'mode_epoch': mode_epoch}
     try:
-        status, payload = _with_deadline(lambda: _request('/send', body, 30))
+        status, payload = _request('/send', body, 55)
     except (RelayNotReached, RelayUncertain):
         raise
     except Exception as exc:
@@ -218,7 +232,7 @@ def send(raw, *, message_id, recipient, mode_epoch):
 def status(message_id):
     """-> {'state': 'accepted'|'bounced'|'unknown', 'detail': str}. A lookup miss stays `unknown`, never delivered."""
     try:
-        code, payload = _with_deadline(lambda: _request('/status?message_id=' + urllib.parse.quote(message_id, safe=''), None, 20))
+        code, payload = _request('/status?message_id=' + urllib.parse.quote(message_id, safe=''), None, 20)
     except Exception:
         return {'state': 'unknown', 'detail': 'relay_unreachable'}
     state = payload.get('state') if code == 200 else None

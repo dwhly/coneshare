@@ -27,9 +27,12 @@ import email
 import fcntl
 import hashlib
 import hmac
+import http.client
+import io
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import uuid
@@ -39,6 +42,7 @@ import urllib.parse
 import urllib.request
 from email.policy import default as policy
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APPROVAL_FILE = os.path.join(HERE, "approved.json")
@@ -52,11 +56,60 @@ KEEP_HEADERS = {"from", "to", "subject", "date", "message-id", "mime-version", "
 STRICT = policy.clone(raise_on_defect=True)
 ADDR = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 DSN_QUERY = "from:(mailer-daemon OR postmaster) newer_than:4d"
+DSN_MAX_PAGES = 50                      # per scan; the page token is persisted so the next scan resumes
+DSN_SEEN_DAYS = 6                       # seen report ids are kept slightly longer than the search window
+DSN_RESUME_SECONDS = 600                # a Gmail page token is only trusted this long
+DSN_SENDERS = ("mailer-daemon@googlemail.com",)     # who may report a failure (approved.json `dsn_senders` overrides)
+HTTP_TOTAL_SECONDS = 45                 # end-to-end budget for one Gmail call (Send's own deadline is 60 s)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
+def bounded_fetch(method, url, headers, data, total=HTTP_TOTAL_SECONDS, max_bytes=MAX_BODY):
+    """One HTTP exchange with an END-TO-END deadline (connect, send, every read, teardown): a watchdog shuts the socket down
+    when the budget is spent, so a stalled or trickling peer cannot hold the call (urllib's timeout is per operation only).
+    No redirect is followed, no environment proxy is used. -> parsed JSON; HTTP >= 300 raises urllib.error.HTTPError;
+    an exhausted budget raises TimeoutError."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("bad url")
+    conn_class = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    conn = conn_class(parts.hostname, parts.port, timeout=min(total, 10))
+    fired = threading.Event()
+
+    def stop():
+        fired.set()
+        sock = conn.sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    timer = threading.Timer(total, stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        conn.connect()
+        conn.sock.settimeout(total)
+        conn.request(method, (parts.path or "/") + ("?" + parts.query if parts.query else ""), body=data, headers=headers)
+        response = conn.getresponse()
+        payload = response.read(max_bytes + 1)
+        if len(payload) > max_bytes:
+            raise ValueError("response too large")
+        if response.status >= 300:
+            raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, io.BytesIO(payload))
+        return json.loads(payload or b"{}")
+    except (urllib.error.HTTPError, ValueError):
+        raise
+    except Exception as exc:
+        if fired.is_set():
+            raise TimeoutError("deadline exceeded") from exc
+        raise
+    finally:
+        timer.cancel()
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 class Refused(Exception):
@@ -90,11 +143,39 @@ def raw_headers(raw: bytes):
 
 PART_HEADERS = {"content-type", "content-transfer-encoding", "content-disposition", "content-id", "mime-version"}
 IMAGE_OK = {"image/png", "image/jpeg", "image/gif"}
+IMAGE_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/gif": b"GIF8"}
+TEXT_CTE = {"7bit", "8bit", "quoted-printable", "base64"}
+CONTENT_ID = re.compile(r"<[A-Za-z0-9._-]+@[A-Za-z0-9.-]+>")
 
 
-def _part_ok(part, root=False):
-    """Every part: explicit Content-Type, each part header once and allowlisted, no parser defects.
-    (The root's own header block was already validated name by name in `validate`.)"""
+def _param_names(raw):
+    """Parameter names exactly as written, so a repeated name (which the parsed mapping would silently collapse) is visible."""
+    if raw.count('"') % 2:
+        raise Refused("part_header_defect")
+    return [n.lower() for n in re.findall(r";\s*([^\s=;]+)\s*=", re.sub(r'"[^"]*"', '""', raw))]
+
+
+def _header(part, name, params_allowed=(), required_params=()):
+    """-> (value, params) for a part header read as written: ASCII only, no encoded words, no parser defect, every parameter
+    name unique and from the allowed set."""
+    raw = [str(v) for k, v in part.raw_items() if k.lower() == name]
+    if not raw:
+        return None, {}
+    raw = raw[0]
+    if re.search(r"[^\x20-\x7e\t\r\n]", raw) or "=?" in raw:
+        raise Refused("part_header_value_invalid")
+    names = _param_names(raw)
+    parsed = part[name]
+    base = {re.sub(r"\*\d*\*?$", "", n) for n in names}                  # RFC 2231 `filename*=utf-8''...` is the same parameter
+    if getattr(parsed, "defects", None) or len(names) != len(set(names)) or not base <= set(params_allowed) \
+            or not set(required_params) <= base:
+        raise Refused("part_header_defect")
+    return str(parsed).split(";", 1)[0].strip().lower(), {k.lower(): v for k, v in getattr(parsed, "params", {}).items()}
+
+
+def _part_ok(part, root=False, *, kind=None, **_):
+    """Every part: explicit Content-Type, each part header once and allowlisted, no parser defects, and header VALUES
+    pinned for the part's type. (The root's own header block was already validated name by name in `validate`.)"""
     names = [k.lower() for k, _ in part.items()]
     if "content-type" not in names:
         raise Refused("part_content_type_missing")
@@ -102,6 +183,45 @@ def _part_ok(part, root=False):
         raise Refused("part_header_not_allowed")
     if part.defects:
         raise Refused("mime_defect")
+    ctype = part.get_content_type()
+    if root:
+        extra = {"content-disposition", "content-id", "content-transfer-encoding"} & set(names)
+        if extra:
+            raise Refused("part_header_not_allowed")
+    if ctype.startswith("multipart/"):
+        allowed = ("boundary", "type") if ctype == "multipart/related" else ("boundary",)
+        _, params = _header(part, "content-type", allowed, ("boundary",))
+        if ctype == "multipart/related" and params.get("type", "text/html").lower() != "text/html":
+            raise Refused("part_header_defect")
+        if {"content-disposition", "content-id", "content-transfer-encoding"} & set(names):
+            raise Refused("part_header_not_allowed")
+    elif ctype in ("text/plain", "text/html"):
+        _, params = _header(part, "content-type", ("charset",), ("charset",))
+        if params["charset"].lower() not in ("utf-8", "us-ascii"):
+            raise Refused("part_charset_not_allowed")
+        cte, _ = _header(part, "content-transfer-encoding")
+        if cte is not None and cte not in TEXT_CTE:
+            raise Refused("part_encoding_not_allowed")
+        if {"content-disposition", "content-id"} & set(names):
+            raise Refused("part_header_not_allowed")
+    elif ctype == "application/pdf":
+        _header(part, "content-type", ("name",))
+        cte, _ = _header(part, "content-transfer-encoding")
+        disposition, dparams = _header(part, "content-disposition", ("filename",), ("filename",))
+        if cte != "base64" or disposition != "attachment" or "content-id" in names:
+            raise Refused("part_attachment_invalid")
+    elif ctype in IMAGE_OK:
+        _header(part, "content-type")
+        cte, _ = _header(part, "content-transfer-encoding")
+        disposition, _ = _header(part, "content-disposition")
+        cid = [str(v).strip() for k, v in part.raw_items() if k.lower() == "content-id"]
+        if cte != "base64" or disposition != "inline" or len(cid) != 1 or not CONTENT_ID.fullmatch(cid[0]):
+            raise Refused("part_image_invalid")
+    else:
+        raise Refused("mime_type_not_allowed")
+    mv, _ = _header(part, "mime-version")
+    if mv is not None and mv != "1.0":
+        raise Refused("part_header_defect")
 
 
 def _leaf_ok(part):
@@ -117,8 +237,9 @@ def _leaf_ok(part):
         if not data.startswith(b"%PDF-"):
             raise Refused("pdf_payload_invalid")
     elif kind in IMAGE_OK:
-        if not part.get_payload(decode=True):
-            raise Refused("image_payload_empty")
+        data = part.get_payload(decode=True) or b""
+        if not data.startswith(IMAGE_MAGIC[kind]):
+            raise Refused("image_payload_invalid")
     else:
         raise Refused("mime_type_not_allowed")
 
@@ -243,7 +364,9 @@ class State:
             self.d = {}
         self.d.setdefault("messages", {})
         self.d.setdefault("days", {})
-        self.d.setdefault("dsn_seen", [])
+        self.d.setdefault("dsn_seen", {})
+        if isinstance(self.d["dsn_seen"], list):          # older state files kept a bare list
+            self.d["dsn_seen"] = {i: time.time() for i in self.d["dsn_seen"]}
         self.d.setdefault("gate", {"quiesced": False, "min_epoch": 0, "transition": ""})
 
     def save(self):
@@ -275,11 +398,8 @@ class Relay:
     def _http(method, url, token, body=None):
         if not url.startswith("https://gmail.googleapis.com/"):
             raise RuntimeError("refusing a non-Gmail URL")
-        req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-        # The delegated bearer never follows a redirect and never goes through an environment proxy.
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect).open(req, timeout=60) as r:
-            return json.loads(r.read())
+        return bounded_fetch(method, url, {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                             json.dumps(body).encode() if body is not None else None)
 
     # --- send ---
     def send(self, payload):
@@ -330,6 +450,18 @@ class Relay:
         self.audit("gmail.send.attempt", sender=mailbox, message_id=message_id, to=[recipient], subj=subj)
         try:
             token = self.access_token(mailbox, [self.ap.get("scope", FULL_SCOPE)])
+        except Exception as exc:
+            self.audit("gmail.send.error", sender=mailbox, message_id=message_id, error=type(exc).__name__)
+            raise Refused("gmail_unresolved", 502)         # state stays `attempting`: never resent
+        try:
+            check_mode(self.mode_file, recipient)          # FINAL outer-mode read, after every slow step, right before Gmail
+        except Refused as exc:
+            del self.st.d["messages"][message_id]          # nothing was submitted: the id stays retryable
+            self.st.d["days"][day] = max(0, self.st.d["days"].get(day, 1) - 1)
+            self.st.save()
+            self.audit("relay.refused_before_submission", sender=mailbox, message_id=message_id, reason=exc.code)
+            raise
+        try:
             out = self.http("POST", SEND_URL, token, {"raw": base64.urlsafe_b64encode(raw).decode()})
         except urllib.error.HTTPError as exc:
             self.audit("gmail.send.error", sender=mailbox, message_id=message_id, error="HTTP" + str(exc.code))
@@ -411,54 +543,83 @@ class Relay:
 
     # --- status ---
     def status(self, message_id):
+        """Reads recorded state only. The mailbox scan runs on its own thread (`dsn_loop`), never on a request."""
         with self.mutex:
             rec = self.st.d["messages"].get(message_id)
             if not rec or not rec.get("gmail_id"):
                 return {"state": "unknown"}
-            if time.time() - self.last_dsn > 60 and self.live:
-                self.last_dsn = time.time()
-                try:
-                    self.poll_dsn()
-                except Exception as exc:
-                    self.audit("gmail.dsn.error", error=type(exc).__name__)
             if rec.get("bounce"):
                 return {"state": "bounced", "detail": rec["bounce"], "gmail_id": rec["gmail_id"]}
             return {"state": "accepted", "gmail_id": rec["gmail_id"]}
 
+    def dsn_senders(self):
+        return tuple(x.lower() for x in self.ap.get("dsn_senders", DSN_SENDERS))
+
     def poll_dsn(self):
-        """GET only, bounded cursor (5 pages of 100). A bounce is recorded only when a FAILED block names exactly the
-        recorded envelope recipient and the report's original Message-ID is unambiguous."""
+        """GET only. Scans every page of the search window (no early stop at a page that was seen before), at most
+        DSN_MAX_PAGES per call: the page token is persisted so the next call resumes. Seen report ids are pruned by age.
+        No lock is held while Gmail is being read. A bounce is recorded only when the report has provenance (see
+        `dsn_provenance`), a FAILED block names exactly the recorded recipient, and the original Message-ID is unambiguous."""
         mailbox = self.ap["mailbox"]
         token = self.access_token(mailbox, [self.ap.get("scope", FULL_SCOPE)])
-        by_id = {}
-        for mid, rec in self.st.d["messages"].items():
-            by_id[mid] = mid
-            if rec.get("rfc_id"):
-                by_id[rec["rfc_id"]] = mid
-        page_token, items = "", []
-        for _ in range(20):                                    # up to 2000 reports; stops early at a page that is all seen already
+        now = time.time()
+        with self.mutex:
+            by_id = {}
+            for mid, rec in self.st.d["messages"].items():
+                by_id[mid] = mid
+                if rec.get("rfc_id"):
+                    by_id[rec["rfc_id"]] = mid
+            seen = {k: v for k, v in self.st.d["dsn_seen"].items() if now - v < DSN_SEEN_DAYS * 86400}
+            resume = self.st.d.get("dsn_resume") or {}
+        page_token = resume.get("token", "") if now - resume.get("at", 0) < DSN_RESUME_SECONDS else ""
+        fresh = []
+        for _ in range(DSN_MAX_PAGES):
             url = f"{API}/messages?maxResults=100&q=" + urllib.parse.quote(DSN_QUERY) + ("&pageToken=" + urllib.parse.quote(page_token) if page_token else "")
             listing = self.http("GET", url, token)
-            got = listing.get("messages", [])
-            items += got
+            fresh += [g["id"] for g in listing.get("messages", []) if g["id"] not in seen and g["id"] not in fresh]
             page_token = listing.get("nextPageToken", "")
-            if not page_token or (got and all(g["id"] in self.st.d["dsn_seen"] for g in got)):
+            if not page_token:
                 break
-        for item in items:
-            gid = item["id"]
-            if gid in self.st.d["dsn_seen"]:
-                continue
+        hits = []
+        for gid in fresh:
             raw = self.http("GET", f"{API}/messages/{gid}?format=raw", token).get("raw", "")
+            seen[gid] = time.time()
             hit = parse_dsn(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
-            self.st.d["dsn_seen"] = (self.st.d["dsn_seen"] + [gid])[-1000:]
-            if not hit or hit["original_id"] not in by_id:
-                continue
-            key = by_id[hit["original_id"]]
-            rec = self.st.d["messages"][key]
-            if rec.get("to", "").lower() in hit["failed"] and not rec.get("bounce"):
-                rec["bounce"] = hit["failed"][rec["to"].lower()]
-                self.audit("gmail.dsn.bounce", message_id=key, detail=rec["bounce"])
-        self.st.save()
+            if hit:
+                hits.append(hit)
+        with self.mutex:
+            self.st.d["dsn_seen"] = seen
+            self.st.d["dsn_resume"] = {"token": page_token, "at": now} if page_token else {}
+            for hit in hits:
+                key = by_id.get(hit["original_id"])
+                if key is None:
+                    continue
+                rec = self.st.d["messages"][key]
+                if rec.get("bounce") or not self.dsn_provenance(hit, rec):
+                    continue
+                to = rec.get("to", "").lower()
+                if to in hit["failed"]:
+                    rec["bounce"] = hit["failed"][to]
+                    self.audit("gmail.dsn.bounce", message_id=key, detail=rec["bounce"])
+            self.st.save()
+
+    def dsn_provenance(self, hit, rec):
+        """The report must come from the provider's own bounce sender, and the returned message must be the one we sent:
+        From exactly the approved mailbox, To exactly the recorded recipient."""
+        if hit.get("sender") not in self.dsn_senders():
+            return False
+        return hit.get("orig_from") == [self.ap["mailbox"].lower()] and hit.get("orig_to") == [rec.get("to", "").lower()]
+
+
+def dsn_loop(relay, every=60):
+    """Background scan: off the request path, so a slow mailbox read can never delay /quiesce or /status."""
+    while True:
+        time.sleep(every)
+        if relay.live:
+            try:
+                relay.poll_dsn()
+            except Exception as exc:
+                relay.audit("gmail.dsn.error", error=type(exc).__name__)
 
 
 REASONS = {"5.1.1": "recipient address rejected", "5.1.2": "recipient domain not found", "5.1.3": "recipient address invalid",
@@ -466,10 +627,28 @@ REASONS = {"5.1.1": "recipient address rejected", "5.1.2": "recipient domain not
            "5.4.4": "no route to recipient domain", "5.7.1": "rejected by recipient policy"}
 
 
+def _one(block, name):
+    """The single value of a report field, or None when it is absent or repeated (ambiguous)."""
+    values = block.get_all(name, [])
+    return str(values[0]).strip() if len(values) == 1 else None
+
+
+def _addresses(msg, name):
+    values = msg.get_all(name, [])
+    if len(values) != 1:
+        return None
+    try:
+        return [a.addr_spec.lower() for a in values[0].addresses]
+    except Exception:
+        return None
+
+
 def parse_dsn(raw: bytes):
-    """-> {'original_id', 'failed': {recipient: '5.x.x reason'}} for a failed-delivery report, else None.
-    Only the report's DIRECT children are read (the delivery-status section and the returned-headers section), blocks are
-    never merged, and the original id must be ONE real Message-ID header of the returned message."""
+    """-> {'original_id', 'failed': {recipient: '5.x.x reason'}, 'sender', 'orig_from', 'orig_to'} for a failed-delivery
+    report, else None. Only the report's DIRECT children are read (the delivery-status section and the returned-headers
+    section), blocks are never merged, a repeated field (Action, Status, Final-Recipient) in a failed block or a recipient
+    reported twice with different statuses makes the whole report ambiguous, and the original id must be ONE real
+    Message-ID header of the returned message. `sender`, `orig_from` and `orig_to` feed the provenance check."""
     try:
         msg = email.message_from_bytes(raw, policy=policy)
     except Exception:
@@ -483,25 +662,36 @@ def parse_dsn(raw: bytes):
         return None
     failed = {}
     for block in status_parts[0].get_payload():
-        if str(block.get("Action", "")).strip().lower() != "failed":
+        actions = block.get_all("Action", [])
+        if not any(str(a).strip().lower() == "failed" for a in actions):
             continue
-        addr = str(block.get("Final-Recipient", "")).split(";", 1)[-1].strip().lower()
-        status = str(block.get("Status", "")).strip()
-        if ADDR.match(addr) and re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status):
-            failed[addr] = status + " " + REASONS.get(status, "delivery failed")
+        action, recipient, status = _one(block, "Action"), _one(block, "Final-Recipient"), _one(block, "Status")
+        if None in (action, recipient, status):
+            return None                                           # repeated or missing field in a failed block
+        if action.lower() != "failed":
+            continue
+        addr = recipient.split(";", 1)[-1].strip().lower()
+        if not (ADDR.match(addr) and re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status)):
+            continue
+        entry = status + " " + REASONS.get(status, "delivery failed")
+        if failed.get(addr, entry) != entry:
+            return None                                           # the same recipient with conflicting statuses
+        failed[addr] = entry
     body = returned[0].get_payload()
     inner = body[0] if isinstance(body, list) and body else None
     try:
-        if inner is not None:
-            ids = inner.get_all("message-id", [])
-        else:
-            ids = email.message_from_string(str(body) + "\n\n", policy=policy).get_all("message-id", [])
+        if inner is None:
+            inner = email.message_from_string(str(body) + "\n\n", policy=policy)
+        ids = inner.get_all("message-id", [])
+        orig_from, orig_to = _addresses(inner, "from"), _addresses(inner, "to")
+        sender = _addresses(msg, "from")
     except Exception:
         return None
     ids = [str(i).strip() for i in ids]
     if not failed or len(ids) != 1 or not re.fullmatch(r"<[^>\s]+>", ids[0]):
         return None
-    return {"original_id": ids[0], "failed": failed}
+    return {"original_id": ids[0], "failed": failed, "orig_from": orig_from, "orig_to": orig_to,
+            "sender": sender[0] if sender and len(sender) == 1 else None}
 
 
 # ---------------- HTTP ----------------
@@ -576,6 +766,14 @@ def make_handler(relay, token, admin_token=None):
     return H
 
 
+class _Server(ThreadingMixIn, HTTPServer):
+    daemon_threads = True                 # a slow request never queues the restriction endpoint behind it
+
+
+def make_server(host, port, handler):
+    return _Server((host, port), handler)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Sign mail relay (Send -> Gmail API as the approved mailbox).")
     p.add_argument("--bind", required=True, help="host:port (a tailnet or loopback address, never 0.0.0.0)")
@@ -606,7 +804,8 @@ def main(argv=None):
                   access_token=dwd.access_token, live=a.live, max_per_day=a.max_per_day)
     dwd._audit("relay.start", sender=approval["mailbox"], live=a.live, bind=a.bind)
     print("sign-relay", "LIVE" if a.live else "dry-run", "as", approval["mailbox"], "on", a.bind, flush=True)
-    HTTPServer((host, int(port)), make_handler(relay, token, admin)).serve_forever()
+    threading.Thread(target=dsn_loop, args=(relay,), daemon=True).start()
+    make_server(host, int(port), make_handler(relay, token, admin)).serve_forever()
 
 
 if __name__ == "__main__":
