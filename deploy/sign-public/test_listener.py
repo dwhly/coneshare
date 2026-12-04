@@ -139,7 +139,7 @@ def forged(header):
 
 
 def raw_path_guard(without):
-    pattern = {"percent": "%|", "dots": "|/\\.\\.?(/|$)"}[without]
+    pattern = {"percent": "%|", "dots": "|/\\.\\.?(/|$)", "semicolon": ";|", "backslash": "[\\x5c]|"}[without]
     def mutate(t):
         import re
         line = re.search(r'if \(\$sign_raw_path ~ "(.*)"\) \{ return 404; \}', t)
@@ -156,7 +156,9 @@ MUTATIONS = {
     "no method check": (lambda t: t.replace('if ($request_method !~ ^(GET|POST)$) { return 405; }', ''), ["method PUT", "method DELETE", "method PATCH", "listener-generated 405 status"]),
     "no percent guard": (raw_path_guard("percent"), ["vector /s/acces%73"]),
     "no dot-segment guard": (raw_path_guard("dots"), ["vector /admin/../s/access", "vector /s/./access", "vector /sign/../s/access", "vector /assets/./x.js"]),
-    "no raw path rule at all": (lambda t: _re.sub(r'  if \(\$sign_raw_path ~ .*\n', '', t), ["vector /s/acces%73", "vector /admin/../s/access", "vector /s/./access"]),
+    "no semicolon guard": (raw_path_guard("semicolon"), ["vector /api/files/token/t;v=1/envelopeItem/i"]),
+    "no backslash guard": (raw_path_guard("backslash"), ["vector /api/files/token/t\\x/envelopeItem/i"]),
+    "no raw path rule at all": (lambda t: _re.sub(r'  if \(\$sign_raw_path ~ .*\n', '', t), ["vector /s/acces%73", "vector /admin/../s/access", "vector /s/./access", "vector /api/files/token/t;v=1/envelopeItem/i", "vector /api/files/token/t\\x/envelopeItem/i"]),
     "no projection": (lambda t: t.replace('if ($sign_projected = 0) { return 404; }', ''), ["deny GET /admin/", "deny GET /mcp", "deny GET /signup", "listener-generated 404 status"]),
     "admin projected": (lambda t: t.replace('  default 0;\n', '  default 0;\n  "~^/admin/$" 1;\n', 1), ["deny GET /admin/", "listener-generated 404 status"]),
     "xff passthrough": (lambda t: t.replace('proxy_set_header X-Forwarded-For $sign_client_ip;', ''), forged("X-Forwarded-For") + ["exactly one X-Forwarded-For line reaches Send (203.0.113.9)", "exactly one X-Forwarded-For line reaches Send (2001:db8::1)"]),
@@ -187,7 +189,7 @@ def test_every_control_is_mutation_proven(name):
         out = probe(sock)
     passes, fails, completed = parse(out)
     assert completed and out.returncode == 1, f"{name}: the probe did not run to completion: {out.stdout[-300:]} {out.stderr[-300:]}"
-    assert not any(k.startswith("transport") or "[transport " in v for k, v in fails.items()), f"{name}: an unrelated transport failure"
+    assert not any(v.startswith("transport ") for v in fails.values()), f"{name}: a transport failure is not an observed outcome: {fails}"
     missing = [label for label in designated if label not in fails]
     assert not missing, f"{name}: designated assertions did not fail: {missing}; failed instead: {sorted(fails)[:6]}"
     for label in designated:
@@ -216,14 +218,15 @@ COLLATERAL = {
 
 
 def test_redundant_raw_path_guards_are_defence_in_depth_not_the_only_barrier():
-    """Backslash, `//` and `;` are refused by the raw-path rule AND by every projection regex: removing them changes no verdict."""
+    """`//` is refused by the raw-path rule AND by every projection regex (a `//` yields an empty segment none of them accept):
+    removing it changes no verdict. (Percent, dot segments, `;` and backslash are NOT redundant: see the per-guard mutations.)"""
     def drop(alt):
         def mutate(t):
             m = _re.search(r'if \(\$sign_raw_path ~ "(.*)"\) \{ return 404; \}', t)
             assert alt in m.group(1)
             return t.replace(m.group(1), m.group(1).replace(alt, "", 1))
         return mutate
-    for alt in ("[\\x5c]|", "//|", ";|"):
+    for alt in ("//|",):
         with serve(drop(alt)) as sock:
             out = probe(sock)
             received = list(RECEIVED)

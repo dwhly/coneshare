@@ -59,9 +59,9 @@ HOST_SCOPE = re.compile(r'^\(http\.host eq "([^"]+)"\)( and .*)?$')
 
 
 def scoped_to(expr, host):
-    """True only when the expression is EXACTLY the host condition, optionally narrowed by further `and` terms (never `or`/`not`)."""
-    want = f'(http.host eq "{host}")'
-    return expr == want or (expr.startswith(want + " and ") and not re.search(r"\b(or|not)\b", expr[len(want):]))
+    """True only when the expression is EXACTLY the host condition: no narrowing term of any kind (a rule that covers only part
+    of the host's traffic, a path or an address, is not the control the README requires)."""
+    return expr == f'(http.host eq "{host}")'
 
 
 def may_match(expr, host):
@@ -73,12 +73,13 @@ def may_match(expr, host):
 
 
 def rate_ok(rule, host, method, prefix, per_minute):
+    """The expression must be EXACTLY: host AND method AND path-prefix, nothing else (no address or other narrowing, no or/not)."""
     expr, rl = rule.get("expression", ""), rule.get("ratelimit") or {}
     period, count = rl.get("period"), rl.get("requests_per_period")
-    if not (rule.get("enabled") and rule.get("action") == "block" and scoped_to(expr, host)):
+    if not (rule.get("enabled") and rule.get("action") == "block"):
         return False
-    if f'http.request.method eq "{method}"' not in expr or f'starts_with(http.request.uri.path, "{prefix}")' not in expr \
-            or re.search(r"\b(or|not)\b", expr.split(" and ", 1)[1] if " and " in expr else ""):
+    terms = expr.split(" and ")
+    if sorted(terms) != sorted([f'(http.host eq "{host}")', f'http.request.method eq "{method}"', f'starts_with(http.request.uri.path, "{prefix}")']):
         return False
     if not (isinstance(period, int) and isinstance(count, int) and 0 < period <= 600 and count > 0):
         return False

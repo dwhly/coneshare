@@ -102,7 +102,7 @@ def test_the_poller_identity_must_match_the_relays_approved_mailbox_and_domain()
 def test_an_unlisted_container_with_the_relay_credential_is_refused():
     def extra(s):
         s["other"] = {f"{P}-newsvc-1": {"SIGN_RELAY_TOKEN": "t" * 40}}
-    assert any("newsvc" in l for l in run(extra))
+    assert any("newsvc" in l and "relay credential" in l for l in run(extra))
 
 
 def test_an_uninspectable_stack_fails_closed():
@@ -111,3 +111,11 @@ def test_an_uninspectable_stack_fails_closed():
     out = pfm.check(boom, P, APPROVED)
     assert out and "cannot inspect" in out[0]
     assert pfm.main(["--project", P, "--approved", os.path.join(os.path.dirname(__file__), "..", "sign-relay", "approved.json")], get_replicas=boom) == 1
+
+
+def test_no_container_other_than_the_sole_poller_may_hold_the_relay_credential():
+    for svc, extra in (("sign", {"SIGN_RELAY_TOKEN": "t" * 40}), ("sign", {"SIGN_RELAY_URL": "http://127.0.0.1:1"}), ("mailpit", {"SIGN_RELAY_TOKEN": "t"}),
+                       ("sign", {"SIGN_MAIL_DISPATCHER": "1"}), ("send-mcp", {"SIGN_MAIL_DISPATCHER": "1"})):
+        name = next(iter(GOOD[svc]))
+        bad = run(lambda s: s[svc][name].update(extra))
+        assert any(name in line and ("relay credential" in line or "dispatcher" in line) for line in bad), (svc, extra, bad)

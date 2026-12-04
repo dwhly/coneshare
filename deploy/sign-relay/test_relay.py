@@ -714,3 +714,84 @@ def test_a_report_without_provenance_never_marks_a_bounce(env, mutate):
     r.send(body())
     r.poll_dsn()
     assert r.status(MID)["state"] == "accepted"
+
+
+# ---------------------------------------------------------------- round 7 findings (failing-first)
+def _trickle_body_server(head=b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n"):
+    """HTTP/1.0 (connection-close framing): the response body trickles forever. http.client drops its own socket reference
+    after the headers, so a watchdog that looks at `conn.sock` would go blind exactly here."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    seen = {}
+    def serve():
+        c, _ = srv.accept()
+        c.settimeout(5)
+        try:
+            c.recv(65536)
+            c.sendall(head)
+            for _ in range(100):                                          # at most ~5 s, so a missing deadline fails instead of hanging
+                c.sendall(b" ")
+                time.sleep(0.05)
+            c.close()
+        except OSError:
+            seen["closed"] = True
+    import threading
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    return srv, t, seen
+
+
+def test_a_trickling_connection_close_body_cannot_outlive_the_deadline():
+    srv, t, seen = _trickle_body_server()
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        R.bounded_fetch("GET", "http://127.0.0.1:%d/x" % srv.getsockname()[1], {}, None, total=0.5)
+    assert time.monotonic() - started < 3
+    t.join(3)
+    assert seen.get("closed")
+
+
+def test_a_bounce_for_a_message_sent_during_the_scan_is_matched_not_lost(env):
+    """Finding: matching used a snapshot taken before the network reads; the bounce was marked seen and never matched."""
+    setmode(env, "open")
+    box = Mailbox([dsn_bytes("<rfc-gid-1@mail.gmail.com>")])
+    r = relay_over(env, box, "race.json")
+    def listing_then_send(method, url, token, body=None):
+        if method == "GET" and "/messages?maxResults" in url and not r.st.d["messages"]:
+            r.st.d["messages"][MID] = {"state": "sent", "to": SIGNER, "sha256": "x", "gmail_id": "gid-1", "rfc_id": "<rfc-gid-1@mail.gmail.com>"}
+        return box(method, url, token, body)
+    r.http = listing_then_send
+    r.poll_dsn()
+    assert r.status(MID)["state"] == "bounced"
+
+
+def test_a_report_whose_message_is_not_yet_known_is_retried_for_a_grace_period(env):
+    setmode(env, "open")
+    box = Mailbox([dsn_bytes("<rfc-gid-1@mail.gmail.com>")])
+    r = relay_over(env, box, "grace.json")
+    r.send(body())
+    del r.st.d["messages"][MID]["rfc_id"]                                 # the metadata call has not recorded Gmail's Message-ID yet
+    r.poll_dsn()
+    assert r.status(MID)["state"] == "accepted"
+    r.st.d["messages"][MID]["rfc_id"] = "<rfc-gid-1@mail.gmail.com>"       # now it has
+    r.poll_dsn()
+    assert r.status(MID)["state"] == "bounced"
+
+
+def test_an_unmatched_report_is_dropped_after_the_grace_period(env):
+    setmode(env, "open")
+    box = Mailbox([dsn_bytes("<someone-elses@mail.gmail.com>")])
+    r = relay_over(env, box, "drop.json")
+    r.poll_dsn()
+    assert "d0" in r.st.d["dsn_unmatched"] and "d0" not in r.st.d["dsn_seen"]
+    r.st.d["dsn_unmatched"]["d0"] = time.time() - 3600
+    r.poll_dsn()
+    assert "d0" in r.st.d["dsn_seen"] and "d0" not in r.st.d["dsn_unmatched"]
+
+
+def test_a_failed_block_contradicted_by_a_delivered_block_for_the_same_recipient_is_ambiguous():
+    both = dsn_bytes(MID).replace(b"--B\r\nContent-Type: message/rfc822", b"Final-Recipient: rfc822; signer@example.test\r\nAction: delivered\r\nStatus: 2.0.0\r\n\r\n--B\r\nContent-Type: message/rfc822", 1)
+    assert R.parse_dsn(both) is None
+    other = dsn_bytes(MID).replace(b"--B\r\nContent-Type: message/rfc822", b"Final-Recipient: rfc822; other@example.test\r\nAction: delivered\r\nStatus: 2.0.0\r\n\r\n--B\r\nContent-Type: message/rfc822", 1)
+    assert R.parse_dsn(other)["failed"].keys() == {"signer@example.test"}      # a DIFFERENT recipient delivered: not a contradiction

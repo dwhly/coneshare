@@ -59,6 +59,7 @@ DSN_QUERY = "from:(mailer-daemon OR postmaster) newer_than:4d"
 DSN_MAX_PAGES = 50                      # per scan; the page token is persisted so the next scan resumes
 DSN_SEEN_DAYS = 6                       # seen report ids are kept slightly longer than the search window
 DSN_RESUME_SECONDS = 600                # a Gmail page token is only trusted this long
+DSN_UNMATCHED_GRACE = 600               # a failure report we cannot match yet is re-read for this long, then dropped
 DSN_SENDERS = ("mailer-daemon@googlemail.com",)     # who may report a failure (approved.json `dsn_senders` overrides)
 HTTP_TOTAL_SECONDS = 45                 # end-to-end budget for one Gmail call (Send's own deadline is 60 s)
 
@@ -75,9 +76,11 @@ def bounded_fetch(method, url, headers, data, total=HTTP_TOTAL_SECONDS, max_byte
     conn = conn_class(parts.hostname, parts.port, timeout=min(total, 10))
     fired = threading.Event()
 
+    held = {}                                       # our OWN reference: http.client drops conn.sock after the headers of a close-framed reply
+
     def stop():
         fired.set()
-        sock = conn.sock
+        sock = held.get("sock") or conn.sock
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
@@ -89,10 +92,13 @@ def bounded_fetch(method, url, headers, data, total=HTTP_TOTAL_SECONDS, max_byte
     timer.start()
     try:
         conn.connect()
+        held["sock"] = conn.sock
         conn.sock.settimeout(total)
         conn.request(method, (parts.path or "/") + ("?" + parts.query if parts.query else ""), body=data, headers=headers)
         response = conn.getresponse()
         payload = response.read(max_bytes + 1)
+        if fired.is_set():
+            raise TimeoutError("deadline exceeded")
         if len(payload) > max_bytes:
             raise ValueError("response too large")
         if response.status >= 300:
@@ -365,6 +371,7 @@ class State:
         self.d.setdefault("messages", {})
         self.d.setdefault("days", {})
         self.d.setdefault("dsn_seen", {})
+        self.d.setdefault("dsn_unmatched", {})
         if isinstance(self.d["dsn_seen"], list):          # older state files kept a bare list
             self.d["dsn_seen"] = {i: time.time() for i in self.d["dsn_seen"]}
         self.d.setdefault("gate", {"quiesced": False, "min_epoch": 0, "transition": ""})
@@ -564,12 +571,8 @@ class Relay:
         token = self.access_token(mailbox, [self.ap.get("scope", FULL_SCOPE)])
         now = time.time()
         with self.mutex:
-            by_id = {}
-            for mid, rec in self.st.d["messages"].items():
-                by_id[mid] = mid
-                if rec.get("rfc_id"):
-                    by_id[rec["rfc_id"]] = mid
             seen = {k: v for k, v in self.st.d["dsn_seen"].items() if now - v < DSN_SEEN_DAYS * 86400}
+            unmatched = dict(self.st.d.get("dsn_unmatched", {}))
             resume = self.st.d.get("dsn_resume") or {}
         page_token = resume.get("token", "") if now - resume.get("at", 0) < DSN_RESUME_SECONDS else ""
         fresh = []
@@ -580,20 +583,29 @@ class Relay:
             page_token = listing.get("nextPageToken", "")
             if not page_token:
                 break
-        hits = []
+        hits = {}
         for gid in fresh:
             raw = self.http("GET", f"{API}/messages/{gid}?format=raw", token).get("raw", "")
-            seen[gid] = time.time()
             hit = parse_dsn(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
-            if hit:
-                hits.append(hit)
+            hits[gid] = hit
         with self.mutex:
-            self.st.d["dsn_seen"] = seen
-            self.st.d["dsn_resume"] = {"token": page_token, "at": now} if page_token else {}
-            for hit in hits:
-                key = by_id.get(hit["original_id"])
+            by_id = {}                                    # CURRENT state, under the lock: a message sent during the scan is matched
+            for mid, rec in self.st.d["messages"].items():
+                by_id[mid] = mid
+                if rec.get("rfc_id"):
+                    by_id[rec["rfc_id"]] = mid
+            unmatched_now = {}
+            for gid, hit in hits.items():
+                key = by_id.get(hit["original_id"]) if hit else None
                 if key is None:
+                    # Not a report we can match YET (Gmail's own Message-ID may not be recorded) -> retry for a grace period, then drop.
+                    first = unmatched.get(gid, now)
+                    if hit and now - first < DSN_UNMATCHED_GRACE:
+                        unmatched_now[gid] = first
+                        continue
+                    seen[gid] = now
                     continue
+                seen[gid] = now
                 rec = self.st.d["messages"][key]
                 if rec.get("bounce") or not self.dsn_provenance(hit, rec):
                     continue
@@ -601,6 +613,9 @@ class Relay:
                 if to in hit["failed"]:
                     rec["bounce"] = hit["failed"][to]
                     self.audit("gmail.dsn.bounce", message_id=key, detail=rec["bounce"])
+            self.st.d["dsn_seen"] = seen
+            self.st.d["dsn_unmatched"] = unmatched_now
+            self.st.d["dsn_resume"] = {"token": page_token, "at": now} if page_token else {}
             self.st.save()
 
     def dsn_provenance(self, hit, rec):
@@ -660,23 +675,23 @@ def parse_dsn(raw: bytes):
     returned = [k for k in kids if k.get_content_type() in ("message/rfc822", "text/rfc822-headers")]
     if len(status_parts) != 1 or len(returned) != 1:
         return None
-    failed = {}
+    failed, outcomes = {}, {}
     for block in status_parts[0].get_payload():
-        actions = block.get_all("Action", [])
-        if not any(str(a).strip().lower() == "failed" for a in actions):
-            continue
+        recipients = block.get_all("Final-Recipient", [])
+        if not recipients:
+            continue                                              # the per-message block carries no recipient
         action, recipient, status = _one(block, "Action"), _one(block, "Final-Recipient"), _one(block, "Status")
         if None in (action, recipient, status):
-            return None                                           # repeated or missing field in a failed block
+            return None                                           # repeated or missing field in a recipient block
+        addr = recipient.split(";", 1)[-1].strip().lower()
+        outcomes.setdefault(addr, set()).add((action.lower(), status))
+        if len(outcomes[addr]) > 1:
+            return None                                           # the same recipient reported twice with different outcomes
         if action.lower() != "failed":
             continue
-        addr = recipient.split(";", 1)[-1].strip().lower()
         if not (ADDR.match(addr) and re.fullmatch(r"5\.\d{1,3}\.\d{1,3}", status)):
             continue
-        entry = status + " " + REASONS.get(status, "delivery failed")
-        if failed.get(addr, entry) != entry:
-            return None                                           # the same recipient with conflicting statuses
-        failed[addr] = entry
+        failed[addr] = status + " " + REASONS.get(status, "delivery failed")
     body = returned[0].get_payload()
     inner = body[0] if isinstance(body, list) and body else None
     try:

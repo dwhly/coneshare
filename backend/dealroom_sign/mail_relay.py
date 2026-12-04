@@ -173,9 +173,11 @@ def _request(path, body, timeout=None):
     connection = connection_class(parts.hostname, parts.port, timeout=min(total, 10))
     expired = threading.Event()
 
+    held = {}                                  # our OWN socket reference: http.client drops connection.sock after a close-framed reply's headers
+
     def stop():
         expired.set()
-        sock = connection.sock
+        sock = held.get('sock') or connection.sock
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
@@ -187,12 +189,15 @@ def _request(path, body, timeout=None):
     timer.start()
     try:
         connection.connect()
+        held['sock'] = connection.sock
         connection.sock.settimeout(total)
         connection.request('POST' if body is not None else 'GET', (parts.path or '/') + ('?' + parts.query if parts.query else ''),
                            body=json.dumps(body).encode() if body is not None else None,
                            headers={'Authorization': 'Bearer ' + settings.SIGN_RELAY_TOKEN, 'Content-Type': 'application/json'})
         response = connection.getresponse()
         raw = response.read(1 << 20)
+        if expired.is_set():
+            raise TimeoutError('deadline exceeded')
         try:
             payload = json.loads(raw or b'{}')
         except ValueError:

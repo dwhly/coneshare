@@ -22,9 +22,10 @@ from routes import ALLOWED_SAMPLES, DENIED_SAMPLES  # noqa: E402
 
 VECTORS = ["/s/%2e%2e/admin", "/s/%2Fadmin", "/assets/../admin/", "/assets/./x.js", "//admin/", "/s//" + "A" * 43,
            "/s/access;x=1", "/api/trpc/a%2fb", "/s/" + "A" * 43 + "%00", "/sign/x\\y", "/ASSETS/x.js", "/S/access",
-           "/s/access/..", "/s/access/.", "/s/acces%73", "/admin/../s/access", "/s/./access", "/sign/../s/access"]
-# Independent vectors for the guards in the listener's raw-path rule. The first two are the ones whose removal is OBSERVABLE (the
-# normalised path would be projected); backslash, `//` and `;` are also refused by every projection regex (defence in depth).
+           "/s/access/..", "/s/access/.", "/s/acces%73", "/admin/../s/access", "/s/./access", "/sign/../s/access",
+           "/api/files/token/t;v=1/envelopeItem/i", "/api/files/token/t\\x/envelopeItem/i"]
+# Independent vectors for the guards in the listener's raw-path rule. Percent, dot segments, `;` and backslash are each OBSERVABLE: the
+# file routes' `[^/]+` segments would project them. `//` is redundant (no projection regex can match it).
 HARDENING = (("referrer-policy", None), ("x-content-type-options", "nosniff"), ("x-frame-options", "DENY"),
              ("strict-transport-security", "max-age=31536000"))
 FORGED = {"X-Forwarded-For": "6.6.6.6", "X-Forwarded-Host": "evil", "Forwarded": "for=6.6.6.6", "X-Real-IP": "6.6.6.6",

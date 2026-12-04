@@ -159,6 +159,21 @@ def test_edge_verification_checks_effective_scope_order_and_rate_parameters():
     wide = good_rulesets()
     wide["http_request_cache_settings"]["rules"][0]["expression"] = EXPR + ' and not http.request.uri.path eq "/s/"'
     cases["negated narrowing (cache)"] = wide
+    # narrowing is not coverage: a bypass or config rule limited to a path or an address leaves the recipient paths uncovered
+    for phase, extra in (("http_request_cache_settings", ' and starts_with(http.request.uri.path, "/health")'),
+                         ("http_config_settings", ' and starts_with(http.request.uri.path, "/health")'),
+                         ("http_request_cache_settings", ' and ip.src eq 192.0.2.1')):
+        narrow = good_rulesets()
+        narrow[phase]["rules"][0]["expression"] += extra
+        cases["narrowed " + phase + extra] = narrow
+    enable_then_narrow = good_rulesets()
+    enable_then_narrow["http_request_cache_settings"]["rules"] = [
+        {"enabled": True, "action": "set_cache_settings", "expression": EXPR, "action_parameters": {"cache": True}},
+        {"enabled": True, "action": "set_cache_settings", "expression": EXPR + ' and starts_with(http.request.uri.path, "/health")', "action_parameters": {"cache": False}}]
+    cases["host-wide cache-enabling rule then a /health-only bypass"] = enable_then_narrow
+    narrow_rate = good_rulesets()
+    narrow_rate["http_ratelimit"]["rules"][0]["expression"] += " and ip.src eq 192.0.2.1"
+    cases["rate rule covering one address only"] = narrow_rate
     # a LATER enabled rule that matches the host and re-enables caching overrides the earlier bypass
     later = good_rulesets()
     later["http_request_cache_settings"]["rules"].append({"enabled": True, "action": "set_cache_settings", "expression": "true",

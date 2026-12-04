@@ -85,8 +85,6 @@ def check(get_replicas, project, approved=None):
         mailpit_django(name, env)
     for svc in SEND_OTHERS:
         for name, env in fleet[svc].items():
-            need(not env.get("SIGN_RELAY_TOKEN") and not env.get("SIGN_RELAY_URL"), f"{name}: must not hold the relay credential")
-            need(env.get("SIGN_MAIL_DISPATCHER") != "1", f"{name}: must not be a dispatcher")
             mailpit_django(name, env)
     for name, env in fleet["sign"].items():
         host, _, port = (env.get("NEXT_PRIVATE_SMTP_HOST") or "").partition(":")
@@ -96,11 +94,11 @@ def check(get_replicas, project, approved=None):
         need(env.get("FLEET_PIN_INSTANCE_MAIL") == "1", f"{name}: FLEET_PIN_INSTANCE_MAIL must be 1 (organisation transports ignored)")
     for name, env in fleet["mailpit"].items():
         need(not [k for k in env if k.startswith("MP_SMTP_RELAY")], f"{name}: MP_SMTP_RELAY_* must be unset (no forwarding)")
-    known = {n for svc in EXPECTED for n in fleet[svc]}
-    for name, env in everyone.items():                                # any OTHER container of the project: no relay credential
-        if name not in known:
-            need(not (env.get("SIGN_RELAY_TOKEN") or env.get("SIGN_RELAY_URL") or env.get("SIGN_MAIL_DISPATCHER") == "1"),
-                 f"{name}: unexpected container holds the relay credential or dispatcher flag")
+    for name, env in everyone.items():                                # EVERY container except the sole poller: no relay credential, no dispatcher
+        if name in poll:
+            continue
+        need(not (env.get("SIGN_RELAY_TOKEN") or env.get("SIGN_RELAY_URL")), f"{name}: must not hold the relay credential")
+        need(env.get("SIGN_MAIL_DISPATCHER") != "1", f"{name}: must not be a dispatcher")
     return bad
 
 

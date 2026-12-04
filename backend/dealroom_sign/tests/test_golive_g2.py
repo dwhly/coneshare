@@ -690,3 +690,36 @@ def test_the_relay_call_has_an_end_to_end_deadline_and_tears_the_connection_down
     thread.join(5)
     assert state['closed'], state                                        # the socket was closed, not left running in a thread
     assert not [t for t in threading.enumerate() if t.name.startswith('ThreadPoolExecutor')]
+
+
+def test_a_trickling_connection_close_relay_body_cannot_outlive_the_deadline(settings):
+    """HTTP/1.0 framing: http.client forgets its socket after the headers, so the watchdog must hold its own reference."""
+    import socket
+    import time as _t
+    srv = socket.socket()
+    srv.bind(('127.0.0.1', 0))
+    srv.listen(1)
+    state = {}
+
+    def serve():
+        conn, _ = srv.accept()
+        conn.settimeout(5)
+        try:
+            conn.recv(65536)
+            conn.sendall(b'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n')
+            for _ in range(100):                                          # at most ~5 s, so a missing deadline fails instead of hanging
+                conn.sendall(b' ')
+                _t.sleep(0.05)
+            conn.close()
+        except OSError:
+            state['closed'] = True
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    settings.SIGN_RELAY_URL = 'http://127.0.0.1:%d' % srv.getsockname()[1]
+    with patch.object(mail_relay, 'DEADLINE_SECONDS', 0.6):
+        started = _t.monotonic()
+        with pytest.raises(mail_relay.RelayUncertain):
+            mail_relay.send(b'raw', message_id='<a@amforge.com>', recipient='a@x.test', mode_epoch=1)
+        assert _t.monotonic() - started < 3
+    t.join(3)
+    assert state.get('closed')
