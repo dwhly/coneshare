@@ -1,0 +1,2 @@
+FAILED dealroom_sign/tests/test_access_log_redaction.py::test_gunicorn_access_log_never_records_paths_queries_or_referrers[repo]
+FAILED dealroom_sign/tests/test_access_log_redaction.py::test_a_bearer_path_never_reaches_the_formatted_access_line
